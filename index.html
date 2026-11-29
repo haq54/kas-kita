@@ -167,6 +167,9 @@ nav button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 nav { margin-bottom: calc(8px - var(--g, 14px)); }
 #modebar { margin-top: 0; margin-bottom: calc(10px - var(--g, 14px)); padding: 2px; gap: 2px; box-shadow: none;
   border-width: max(1px, calc(var(--bw) * .5)); background: color-mix(in srgb, var(--surface) 55%, transparent); }
+/* Indikator aktif bilah utama: lengkungnya mengikuti wadah (kapsul penuh, atau wadah - padding 4px) */
+:root[data-ui="glassmorphism"] #nav button, :root[data-ui="aurora-gradient"] #nav button, :root[data-ui="aurora-terang"] #nav button, :root[data-ui="neumorphism"] #nav button { border-radius: 9999px; }
+:root[data-ui="y2k-chrome"] #nav button { border-radius: calc(var(--r) - 4px); }
 #note:empty { display: none; }   /* wadah kosong tidak ikut menambah gap */
 #modebar button { height: 26px; font-size: calc(.78rem * var(--fz, 1)); font-weight: 600; }
 
@@ -3337,7 +3340,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
             }).join('') + '</div>' +
           '<p class="sm">Contoh: saldo kas <b class="mono">Rp 1.250.000</b></p></div>';
     } else if (sub === 'tentang') {
-      h = '<div class="card"><p><b>Kaskita</b> &middot; versi 4.7</p>' +
+      h = '<div class="card"><p><b>Kaskita</b> &middot; versi 4.8</p>' +
           '<p class="sm">Catatan kas disimpan di server dan bisa dilihat siapa saja yang tahu kode room: nama anggota, NIM, dan status bayar. Hanya Host dan bendahara yang bisa mengubahnya. Jaga kode room, dan jangan membagikannya di tempat umum.</p></div>';
     }
     $('#view').innerHTML = '<div class="wrap"><div class="shead"><h2>' + (sub ? SET_JUDUL[sub] : 'Pengaturan') +
