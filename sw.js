@@ -1,4 +1,4 @@
-var V='kaskita-v40',SHELL=['./','index.html','themes.css?v=50','app.js?v=50'];
+var V='kaskita-v41',SHELL=['./','index.html','themes.css?v=50','app.js?v=50'];
 /* Catatan rilis: nomor ?v= di index.html, SHELL ini, dan nama cache V dinaikkan bersama setiap kali themes.css / app.js berubah. */
 /* Tiap berkas dimasukkan sendiri-sendiri: satu berkas yang gagal tidak lagi membatalkan seluruh pemasangan. */
 self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return Promise.all(SHELL.map(function(u){return c.add(new Request(u,{cache:'reload'})).catch(function(){})}))}).then(function(){return self.skipWaiting()}))});
@@ -41,7 +41,7 @@ function cf(r){
 self.addEventListener('fetch',function(e){
  var r=e.request,u=new URL(r.url);
  if(r.method!=='GET')return;
- if(u.origin===location.origin){e.respondWith(swr(e,r));return}
+ if(u.origin===location.origin){if(r.mode==='navigate')baru=false;e.respondWith(swr(e,r));return} /* halaman baru dimuat = pembaruan sebelumnya sudah dipakai; penanda dihapus, nanti dinyalakan lagi bila ada perubahan baru */
  if(u.hostname==='www.gstatic.com'||u.hostname==='fonts.gstatic.com'){e.respondWith(cf(r));return}
  if(u.hostname==='fonts.googleapis.com'){ /* CSS font berubah menurut browser: segarkan di latar belakang */
   e.respondWith(caches.open(V).then(function(c){return c.match(r).then(function(m){var net=fetch(r).then(function(res){if(res&&(res.ok||res.type==='opaque'))c.put(r,res.clone());return res});if(m)return m;return net})}));return}
