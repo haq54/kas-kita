@@ -21,6 +21,7 @@ window.kkFont(_g); } catch (e) {}</script>
 <style>
 /* ===== Tema ===== */
 :root {
+  --pegas: cubic-bezier(.34, 1.56, .64, 1);   /* kurva pegas, sama dengan gaya liquid-glass */
   color-scheme: light;
   --bg-img: none;
   --r: 10px; --rf: 8px; --rb: 8px; --rn: 7px; --bw: 1px; --sh: none; --shb: none;
@@ -113,12 +114,21 @@ h2 { font: 600 calc(1.05rem * var(--fz, 1))/1.3 var(--fd); margin: 0; }
 .hero {
   position: relative; display: flex; align-items: center; gap: 10px;
   margin: calc(-20px - env(safe-area-inset-top, 0px)) calc(-1 * max(14px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(14px, env(safe-area-inset-left, 0px)));
-  padding: calc(10px + env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) 14px max(14px, env(safe-area-inset-left, 0px));
+  padding: calc(10px + env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px));
   margin-bottom: calc(10px - var(--g, 14px));   /* jarak bersih 10px ke bilah tab, apa pun gap gayanya */
-  touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; will-change: transform;
+  touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none;
+  padding-bottom: calc(14px + var(--tarik, 0px));          /* tarikan jari = tambahan tinggi di bawah; sisi atas tetap menempel */
+  transform-origin: 50% 0; transition: padding-bottom .55s var(--pegas, cubic-bezier(.34, 1.56, .64, 1)), transform .14s ease-out;
   background: var(--accent); color: var(--accent-ink);
   border: var(--bw) solid var(--line); border-top: 0; border-radius: 0 0 26px 26px; box-shadow: var(--sh);
 }
+/* Efek tekan terpisah: kotak mengecil halus, tombol room/peran punya efek tekan sendiri.
+   Gaya kaku mengganti keduanya lewat --hero-box-tekan / --hero-btn-tekan (themes.css). */
+.hero.menarik { transition: none; }
+.hero.menekan { transform: var(--hero-box-tekan, scale(.985)); }
+.hero #rpill, .hero #role { transition: transform .14s ease-out; }
+.hero #rpill.tekan, .hero #role.tekan { transform: var(--hero-btn-tekan, scale(.93)); }
+@media (prefers-reduced-motion: reduce) { .hero, .hero #rpill, .hero #role { transition: none !important; } }
 .mascot { width: 44px; height: 44px; flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25)); }
 .mascot svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .hero-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
@@ -132,7 +142,7 @@ h2 { font: 600 calc(1.05rem * var(--fz, 1))/1.3 var(--fd); margin: 0; }
 .hero #rpill #ttl { min-width: 0; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hero #role { padding: 5px 10px 5px 8px; font-size: calc(.72rem * var(--fz, 1)); border-left: 1px solid color-mix(in srgb, var(--accent-ink) 35%, transparent); }
 @media (max-width: 370px) { .hero { gap: 8px; } .hero #rpill #ttl { max-width: 40px; } .hero #rpill { padding-left: 7px; } .hero #role { padding: 5px 8px 5px 6px; } }
-.grip { position: absolute; left: 50%; bottom: 5px; width: 32px; height: 3px; margin-left: -16px; border-radius: 3px; background: var(--accent-ink); opacity: .35; }
+.grip { pointer-events: none; position: absolute; left: 50%; bottom: 5px; width: 32px; height: 3px; margin-left: -16px; border-radius: 3px; background: var(--accent-ink); opacity: .35; }
 .dvc { padding: 0; gap: 0; overflow: hidden; margin-top: 8px; }
 .dvr { display: flex; align-items: stretch; }
 .dvmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 14px; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
@@ -356,12 +366,12 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 .lgc .btn { width: 100%; }
 .lnk { background: none; border: 0; color: var(--accent); text-decoration: underline; font-size: calc(.88rem * var(--fz, 1)); cursor: pointer; align-self: center; padding: 6px; }
 </style>
-<link rel="stylesheet" href="themes.css?v=50">
+<link rel="stylesheet" href="themes.css?v=51">
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="app.js?v=50"></script>
+<script defer src="app.js?v=51"></script>
 </head>
 
 <body>

@@ -412,3 +412,7 @@
 :root[data-ui="glassmorphism"] .card.ibk.urg { background: rgba(120, 20, 30, .45); --out: #FFC9C4; }
 /* banner tunggakan Kas di Glassmorphism: latar marun sama dengan kartu iuran mendesak + garis tepi merah lembut transparan */
 :root[data-ui="glassmorphism"] .alert.red.tung { background: rgba(120, 20, 30, .45); border: 1px solid rgba(255, 150, 145, .38); color: #FFC9C4; }
+
+/* ===== Efek tekan kotak sapaan pada gaya kaku: kotak tidak mengecil, tombol room/peran bergeser seperti .btn ===== */
+:root[data-ui="neobrutalism"], :root[data-ui="manga"], :root[data-ui="pixel-art"] { --hero-box-tekan: none; --hero-btn-tekan: translate(3px, 3px); }
+:root[data-ui="y2k-chrome"], :root[data-ui="bauhaus"], :root[data-ui="terminal"] { --hero-box-tekan: none; --hero-btn-tekan: translate(2px, 2px); }

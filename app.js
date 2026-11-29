@@ -733,23 +733,36 @@
   }
   /* Ketuk atau tarik ke bawah kotak sapaan = buka Pengaturan (pil room dan lencana punya fungsi sendiri) */
   (function () {
-    var hr = $('#hero'), y0 = null, x0 = 0, dy = 0, seret = false, tSeret = 0;
+    var hr = $('#hero'), y0 = null, x0 = 0, dy = 0, seret = false, tSeret = 0, raf = 0;
+    var kurang = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
     function bukaPengaturan() { if (tab !== 'set') openSet(''); }
+    function lepasTekan() { hr.classList.remove('menekan'); }
+    function pasangTarik() { raf = 0; hr.style.setProperty('--tarik', Math.max(0, Math.min(dy * .5, 36)) + 'px'); }
+    /* Efek tekan kotak hanya bila sentuhan mulai di luar tombol room/peran; tombol punya efek sendiri (:active) */
+    hr.addEventListener('pointerdown', function (e) { if (!e.target.closest('.hero-r') && tab !== 'set') hr.classList.add('menekan'); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { hr.addEventListener(n, lepasTekan); });
+    ['#rpill', '#role'].forEach(function (q) {
+      var el = $(q), lepas = function () { el.classList.remove('tekan'); };
+      el.addEventListener('pointerdown', function (e) { e.stopPropagation(); el.classList.add('tekan'); });   /* tidak tembus ke kotak; efek tekan tombol sendiri */
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { el.addEventListener(n, lepas); });
+    });
     hr.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1 || tab === 'set' || e.target.closest('.hero-r')) { y0 = null; return; }
-      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; seret = false; hr.style.transition = 'none';
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; seret = false;
     }, { passive: true });
     hr.addEventListener('touchmove', function (e) {
       if (y0 === null) return;
       dy = e.touches[0].clientY - y0;
-      if (!seret && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(e.touches[0].clientX - x0)) seret = true;
-      if (seret) hr.style.transform = 'translateY(' + Math.max(0, Math.min(dy * .5, 30)) + 'px)';
+      if (!seret && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(e.touches[0].clientX - x0)) { seret = true; lepasTekan(); if (!(kurang && kurang.matches)) hr.classList.add('menarik'); }
+      if (seret && !(kurang && kurang.matches) && !raf) raf = requestAnimationFrame(pasangTarik);
     }, { passive: true });
     function selesai() {
       if (y0 === null) return;
       var buka = seret && dy > 40;
       if (seret) tSeret = Date.now();
-      y0 = null; seret = false; hr.style.transition = 'transform .2s'; hr.style.transform = '';
+      y0 = null; seret = false; lepasTekan();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      hr.classList.remove('menarik'); hr.style.removeProperty('--tarik');   /* kembali dengan kurva pegas (transition di CSS) */
       if (buka) bukaPengaturan();
     }
     hr.addEventListener('touchend', selesai); hr.addEventListener('touchcancel', selesai);
@@ -2521,7 +2534,7 @@
             }).join('') + '</div>' +
           '<p class="sm">Contoh: saldo kas <b class="mono">Rp 1.250.000</b></p></div>';
     } else if (sub === 'tentang') {
-      h = '<div class="card"><p><b>Kaskita</b> &middot; versi 5.0</p>' +
+      h = '<div class="card"><p><b>Kaskita</b> &middot; versi 5.1</p>' +
           '<p class="sm">Catatan kas disimpan di server dan bisa dilihat siapa saja yang tahu kode room: nama anggota, NIM, dan status bayar. Hanya Host dan bendahara yang bisa mengubahnya. Jaga kode room, dan jangan membagikannya di tempat umum.</p></div>';
     }
     $('#view').innerHTML = '<div class="wrap"><div class="shead"><h2>' + (sub ? SET_JUDUL[sub] : 'Pengaturan') +
