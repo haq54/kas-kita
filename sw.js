@@ -1,8 +1,10 @@
-var V='kaskita-v33',SHELL=['./','index.html'];
+var V='kaskita-v35',SHELL=['./','index.html'];
 /* Tiap berkas dimasukkan sendiri-sendiri: satu berkas yang gagal tidak lagi membatalkan seluruh pemasangan. */
 self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return Promise.all(SHELL.map(function(u){return c.add(new Request(u,{cache:'reload'})).catch(function(){})}))}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n!==V}).map(function(n){return caches.delete(n)}))}).then(function(){return self.clients.claim()}))});
-function kabar(){return self.clients.matchAll().then(function(l){l.forEach(function(c){c.postMessage({t:'baru'})})})}
+var baru=false; /* true setelah terdeteksi isi halaman berubah; halaman boleh menanyakannya kapan saja */
+function kabar(){baru=true;return self.clients.matchAll().then(function(l){l.forEach(function(c){c.postMessage({t:'baru'})})})}
+self.addEventListener('message',function(e){if(e.data&&e.data.t==='tanya'&&baru&&e.source)e.source.postMessage({t:'baru'})});
 /* Berkas situs sendiri: tampil dari cache dulu, diperbarui di latar belakang (selalu divalidasi ulang, tidak lewat cache HTTP).
    Bila isi halaman berubah, halaman diberi tahu agar menampilkan banner "Versi baru siap". */
 function swr(e,r){

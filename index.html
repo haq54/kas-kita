@@ -109,7 +109,30 @@ h1 { font: 700 calc(1.6rem * var(--fz, 1))/1.2 var(--fd); margin: 0; }
 h2 { font: 600 calc(1.05rem * var(--fz, 1))/1.3 var(--fd); margin: 0; }
 
 .wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+/* ===== Kotak sapaan (header): satu baris, latar warna aksen ===== */
+.hero {
+  position: relative; display: flex; align-items: center; gap: 10px;
+  margin: calc(-20px - env(safe-area-inset-top, 0px)) calc(-1 * max(14px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(14px, env(safe-area-inset-left, 0px)));
+  padding: calc(10px + env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) 24px max(14px, env(safe-area-inset-left, 0px));
+  background: var(--accent); color: var(--accent-ink);
+  border: var(--bw) solid var(--line); border-top: 0; border-radius: 0 0 26px 26px; box-shadow: var(--sh);
+}
+.hero + nav { position: relative; z-index: 2; margin-top: -26px; }   /* -12px menumpuk + 14px jarak bawaan (gap) = nav menutupi sudut lengkung bawah kotak sapaan */
+.mascot { width: 44px; height: 44px; flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25)); }
+.mascot svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.hero-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.hero-txt.pilih { cursor: pointer; }
+.sapa { font-size: calc(.74rem * var(--fz, 1)); opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hnama { font: 700 calc(1.02rem * var(--fz, 1))/1.25 var(--fd); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hsub { font-size: calc(.68rem * var(--fz, 1)); opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero-r { flex: none; display: inline-flex; align-items: stretch; max-width: 46%; border: 1px solid color-mix(in srgb, var(--accent-ink) 35%, transparent); border-radius: 99px; background: color-mix(in srgb, var(--accent-ink) 13%, transparent); overflow: hidden; }
+.hero #rpill, .hero #role { background: none; border: 0; border-radius: 0; box-shadow: none; color: inherit; font-weight: 600; cursor: pointer; }
+.hero #rpill { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 5px 7px 5px 9px; font-size: calc(.76rem * var(--fz, 1)); }
+.hero #rpill svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hero #rpill #ttl { min-width: 0; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hero #role { padding: 5px 10px 5px 8px; font-size: calc(.72rem * var(--fz, 1)); border-left: 1px solid color-mix(in srgb, var(--accent-ink) 35%, transparent); }
+@media (max-width: 370px) { .hero { gap: 8px; } .hero #rpill #ttl { max-width: 40px; } .hero #rpill { padding-left: 7px; } .hero #role { padding: 5px 8px 5px 6px; } }
+.grip { position: absolute; left: 50%; bottom: 15px; width: 32px; height: 3px; margin-left: -16px; border-radius: 3px; background: var(--accent-ink); opacity: .35; }
 .dvc { padding: 0; gap: 0; overflow: hidden; margin-top: 8px; }
 .dvr { display: flex; align-items: stretch; }
 .dvmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 14px; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
@@ -125,9 +148,6 @@ header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content:
   background: none; border: 1px solid var(--line); border-radius: 99px;
   padding: 2px 10px; cursor: pointer;
 }
-/* Badge peran: hanya informasi (bukan tombol) */
-#role { cursor: default; pointer-events: none; user-select: none; -webkit-user-select: none; }
-#gear[hidden] { display: none; }
 :root[data-ui="neobrutalism"] #role { box-shadow: none; }
 
 /* ===== Navigasi ===== */
@@ -589,8 +609,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 :root[data-ui="manga"] nav button { background: #fff; border: 2px solid #000; }
 :root[data-ui="manga"] nav button[aria-pressed=true], :root[data-ui="manga"] .seg button[aria-pressed=true] { background: #E60012; color: #fff; border: 2px solid #000; }
 :root[data-ui="manga"] .seg button { border: 2px solid transparent; }
-:root[data-ui="manga"] header { border-bottom: 3px solid #000; padding-bottom: 6px; background: repeating-linear-gradient(45deg, rgba(230, 0, 18, .16) 0 1px, transparent 1px 6px); }
-:root[data-ui="manga"] header::after { content: ""; flex-basis: 100%; height: 5px; margin-top: 2px; background: #E60012; }
+:root[data-ui="manga"] .hero { border-bottom: 3px solid #000; }
 :root[data-ui="manga"] input, :root[data-ui="manga"] select, :root[data-ui="manga"] textarea, :root[data-ui="manga"] .selbtn, :root[data-ui="manga"] .btn.ghost, :root[data-ui="manga"] .chips button, :root[data-ui="manga"] .themes button, :root[data-ui="manga"] .sizes button { border: 2px solid #000; }
 :root[data-ui="manga"] .btn:not(.ghost) { background: #E60012; border: 2px solid #000; }
 :root[data-ui="manga"] .btn:active { transform: translate(3px, 3px); box-shadow: none; }
@@ -741,12 +760,18 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 
 <body>
 <div class="wrap">
-  <header>
-    <h1 id="ttl">Kaskita</h1>
-    <div class="hb">
-      <button type="button" class="badge" id="gear">Pengaturan</button>
-      <span class="badge" id="role">Memuat…</span>
+  <header class="hero" id="hero">
+    <div class="mascot" id="mascot" aria-hidden="true"></div>
+    <div class="hero-txt" id="htxt"><span class="sapa" id="sapa"></span><b class="hnama" id="hnama"></b><span class="hsub" id="hsub" hidden>Pilih namamu di bawah</span></div>
+    <div class="hero-r">
+      <button type="button" id="rpill" aria-label="Ganti atau masuk room">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.2A7 7 0 0 1 19 9.8C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.5"/></svg>
+        <span id="ttl">Kaskita</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <button type="button" class="badge" id="role">Memuat…</button>
     </div>
+    <i class="grip" aria-hidden="true"></i>
   </header>
   <nav id="nav"></nav>
   <div class="seg" id="modebar" role="group" aria-label="Tampilan" hidden></div>
@@ -1086,8 +1111,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
       var ka = 'kk-aud-' + KODE;
       if (Date.now() - parseInt(lsGet(ka) || '0', 10) > 30 * 60000) { lsSet(ka, String(Date.now())); audit(KODE, RNAMA, 'Masuk room', asli ? 'Dev membuka room (pengurus)' : 'Dev membuka room (mode lihat)'); }
     }
-    $('#role').textContent = namaPeran();
-    $('#role').className = 'badge' + (isDev ? ' dev' : '');
+    renderHero();
     if (!canEdit && tab === 'catat') tab = 'home';
     if (!canEdit && (sub === 'anggota' || sub === 'iuran' || sub === 'data')) sub = '';
     if (!isHost && !canEdit && sub === 'kelola') sub = '';
@@ -1458,6 +1482,60 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
     if (document.fonts.ready) document.fonts.ready.then(pillSegarkan);
   }
 
+  /* ----- Kotak sapaan (header) ----- */
+  function labelPeran() { return isDev ? 'Dev' : isHost ? 'Host' : canEdit ? 'Bendahara' : 'Tamu'; }
+  function akuId() { return KODE ? (lsGet('kk-aku-' + KODE) || '') : ''; }
+  function akuAnggota() { var id = akuId(); return id ? D.filter(function (m) { return m.id === id; })[0] : null; }
+  /** Urutan nama: anggota yang dipilih ("Ini aku") > nama akun > "Anggota Kelas". */
+  function namaPengguna() {
+    var a = akuAnggota(); if (a) return a.nama;
+    var u = auth && auth.currentUser;
+    var n = u ? (u.displayName || (u.email || '').split('@')[0] || '').trim() : '';
+    return n ? n.charAt(0).toUpperCase() + n.slice(1) : '';
+  }
+  function sapaan() {
+    var j = new Date().getHours();
+    return 'Selamat ' + (j < 11 ? 'Pagi' : j < 15 ? 'Siang' : j < 18 ? 'Sore' : 'Malam') + ',';
+  }
+  /** kacamata = Host/Bendahara/Dev; memelas = anggota yang dipilih masih menunggak; selain itu senang (ramah) */
+  function ekspresi() {
+    if (isDev || isHost || canEdit) return 'kacamata';
+    var a = akuAnggota();
+    return a && isAktif(a) && a.kurang > 0 ? 'memelas' : 'senang';
+  }
+  function maskotSvg(ex) {
+    var tk = 'fill="none" stroke="#4A2F05" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"';
+    var w = {
+      senang: '<path ' + tk + ' d="M26 40Q31 33 36 40M44 40Q49 33 54 40"/><path ' + tk + ' d="M32 50Q40 60 48 50"/>' +
+              '<circle cx="24" cy="50" r="4" fill="#F28B82" opacity=".6"/><circle cx="56" cy="50" r="4" fill="#F28B82" opacity=".6"/>',
+      memelas: '<circle cx="31" cy="41" r="3.4" fill="#4A2F05"/><circle cx="49" cy="41" r="3.4" fill="#4A2F05"/>' +
+               '<circle cx="32" cy="40" r="1" fill="#fff"/><circle cx="50" cy="40" r="1" fill="#fff"/>' +
+               '<path ' + tk + ' d="M25 36L36 31M55 36L44 31"/><path ' + tk + ' d="M32 57Q36 51 40 55Q44 59 48 53"/>' +
+               '<path d="M63 20Q57 29 63 33Q69 29 63 20Z" fill="#6EC1F2" stroke="#2E86C1" stroke-width="1.5"/>',
+      kacamata: '<rect x="23" y="33" width="15" height="11" rx="3.5" fill="#1B1B1B"/><rect x="42" y="33" width="15" height="11" rx="3.5" fill="#1B1B1B"/>' +
+                '<path d="M38 37H42" stroke="#1B1B1B" stroke-width="3"/><path d="M26 36L30 36M45 36L49 36" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>' +
+                '<path ' + tk + ' d="M33 52Q40 58 47 52"/>'
+    }[ex];
+    return '<svg viewBox="0 0 80 80" focusable="false"><circle cx="40" cy="43" r="31" fill="#D9A02B"/>' +
+      '<circle cx="40" cy="40" r="31" fill="#F6C343" stroke="#B7791F" stroke-width="3"/><circle cx="40" cy="40" r="25" fill="none" stroke="#E0A526" stroke-width="2"/>' +
+      '<path d="M20 26Q24 18 33 15" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/>' + w + '</svg>';
+  }
+  function renderHero() {
+    var h = $('#hero'); if (!h) return;
+    var r = $('#role'); r.textContent = labelPeran(); r.className = 'badge' + (isDev ? ' dev' : '');
+    var ex = ekspresi(), m = $('#mascot'), nm = namaPengguna();
+    if (m.getAttribute('data-ex') !== ex) { m.setAttribute('data-ex', ex); m.innerHTML = maskotSvg(ex); }
+    $('#sapa').textContent = sapaan(); $('#hnama').textContent = nm || 'Anggota Kelas';
+    $('#hsub').hidden = !!nm || !KODE; $('#htxt').classList.toggle('pilih', !nm && !!KODE);
+  }
+  $('#htxt').onclick = function () { if (!namaPengguna() && KODE && tab !== 'anggota') { tab = 'anggota'; sub = ''; show(); window.scrollTo(0, 0); } };
+  $('#rpill').onclick = function () { if (tab === 'set' && sub === 'room') return; openSet('room'); };
+  $('#role').onclick = function () {
+    if (!isDev && !isHost && !canEdit) { if (auth && auth.currentUser) openSet('akun'); else bukaLogin(); }
+    else if (!(tab === 'set' && !sub)) openSet('');
+  };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) renderHero(); });
+
   function renderNav() {
     var t = [['home', 'Beranda'], ['anggota', 'Anggota'], ['catat', 'Catat'], ['laporan', 'Laporan']];
     if (!canEdit) t.splice(2, 1);
@@ -1475,7 +1553,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 
   /** Bangun kerangka tab aktif, lalu isi datanya. */
   function show() {
-    $('#gear').hidden = tab === 'set' && !!KODE;   /* di layar Pengaturan, tombol Kembali sudah ada */
+    renderHero();
     renderNav();
     var v = $('#view');
 
@@ -1548,6 +1626,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
   function fill() {
     if (!siap()) return;
     derive();
+    renderHero();
     keepEd();
     if (tab === 'set') {
       if (sub === 'anggota' || sub === 'room' || sub === 'pengurus' || sub === 'semua' || sub === 'bayar' || sub === 'fitur') return;   // halaman berisi isian jangan dibangun ulang saat data berubah
@@ -1739,7 +1818,8 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
           : '') +
         '</div>';
     }).join('');
-    var h = '<div class="det">' + tabel + info + riwayat;
+    var aku = '<div class="row"><button class="btn ghost sm2" type="button" data-a="aku" data-id="' + m.id + '">' + (akuId() === m.id ? 'Bukan aku' : 'Ini aku') + '</button></div>';
+    var h = '<div class="det">' + tabel + info + aku + riwayat;
     if (canEdit) {
       h += blokEdit(m, bayar.length > 0 || IP.some(function (z) { return z.mid === m.id; }),
         m.aktif === false && m.kredit > 0 ? '<p class="sm">Lebihan ' + rp(m.kredit) + ' masuk ke kas karena anggota ini nonaktif.</p>' : '');
@@ -1833,6 +1913,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
     if (a === 'ibk') { ibMenu = false; iSel = ''; fill(); window.scrollTo(0, 0); return; }
     if (a === 'ibu') { unduhRekapIB(id); return; }
     if (a === 'ibua') { unduhRekapSemuaIB(); return; }
+    if (a === 'aku') { var ak = b.dataset.id; if (akuId() === ak) lsSet('kk-aku-' + KODE, ''); else lsSet('kk-aku-' + KODE, ak); fill(); return; }
     if (a === 'xc') { unduhRekap(); return; }
     if (a === 'xs') { salin(teksRingkasKas(), b); return; }
     if (a === 'ibr') { var ir = IUR.filter(function (x) { return x.id === id; })[0]; if (ir) salin(teksRingkasIB(ir), b); return; }
@@ -2447,6 +2528,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
     var perlu = { home: '#sum', anggota: '#list', catat: '#fz', laporan: '#rep' }[tab];
     if (!$(perlu)) { showI(); return; }
     derive();
+    renderHero();
     keepEd();
     ({ home: fHomeI, anggota: fAnggotaI, catat: fCatatI, laporan: fLaporanI })[tab]();
   }
@@ -3112,7 +3194,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
             }).join('') + '</div>' +
           '<p class="sm">Contoh: saldo kas <b class="mono">Rp 1.250.000</b></p></div>';
     } else if (sub === 'tentang') {
-      h = '<div class="card"><p><b>Kaskita</b> &middot; versi 4.3</p>' +
+      h = '<div class="card"><p><b>Kaskita</b> &middot; versi 4.5</p>' +
           '<p class="sm">Catatan kas disimpan di server dan bisa dilihat siapa saja yang tahu kode room: nama anggota, NIM, dan status bayar. Hanya Host dan bendahara yang bisa mengubahnya. Jaga kode room, dan jangan membagikannya di tempat umum.</p></div>';
     }
     $('#view').innerHTML = '<div class="wrap"><div class="shead"><h2>' + (sub ? SET_JUDUL[sub] : 'Pengaturan') +
@@ -3378,7 +3460,6 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
   function bukaLogin() { $('#lgn').hidden = false; $('#lgE').focus(); }
   function tutupLogin() { $('#lgn').hidden = true; $('#lgS').value = ''; $('#lgErr').textContent = ''; }
 
-  $('#gear').onclick = function () { openSet(''); };
   $('#lgBatal').onclick = tutupLogin;
 
   $('#lgF').onsubmit = function (ev) {
@@ -3480,7 +3561,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
     }
 
     if (!fdb) {
-      $('#role').textContent = 'Hanya lihat';
+      $('#role').textContent = 'Tamu';
       $('#view').innerHTML = '<div class="alert red">Koneksi ke server gagal. Cek internet lalu muat ulang.</div>';
       return;
     }
@@ -3567,6 +3648,10 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
     navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.t === 'baru') bannerBaru(); });
     navigator.serviceWorker.addEventListener('controllerchange', function () { if (adaKontrol) bannerBaru(); adaKontrol = true; });
     document.addEventListener('click', function (e) { if (e.target && e.target.id === 'updBtn') location.reload(); });
+    /* Tanya service worker apakah sudah ada versi baru (kabarnya bisa tiba sebelum halaman siap mendengar). */
+    var tanyaSW = function () { var c = navigator.serviceWorker.controller; if (c) c.postMessage({ t: 'tanya' }); };
+    window.addEventListener('load', function () { tanyaSW(); setTimeout(tanyaSW, 2500); setTimeout(tanyaSW, 6000); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) tanyaSW(); });
   }
 })();
 /* ===== Pemilih (pengganti daftar pilihan bawaan HP): lembar bawah bertema ===== */
