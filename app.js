@@ -890,16 +890,29 @@
     if (sel && $('#en') && $('#ei')) memEd = { id: sel, nama: $('#en').value, nim: $('#ei').value };
   }
 
+  /* Animasi masuk saat tab/mode dibuka (bukan tiap data berubah): kartu naik, baris berurutan, batang tumbuh */
+  var URUT_TAB = ['home', 'anggota', 'catat', 'laporan'], tmTimer = 0;
+  function tabMasuk(arah, kartu) {
+    var v = $('#view'); if (!v) return;
+    v.classList.remove('pg-f', 'pg-b', 'msk', 'msk-f', 'msk-b', 'msk-k'); void v.offsetWidth;   /* mulai ulang bila diklik cepat */
+    v.classList.add('msk', kartu ? 'msk-k' : (arah === 'b' ? 'msk-b' : 'msk-f'));
+    clearTimeout(tmTimer);
+    tmTimer = setTimeout(function () { v.classList.remove('msk', 'msk-f', 'msk-b', 'msk-k'); }, 900);
+  }
   $('#nav').addEventListener('click', function (e) {
     var b = e.target.closest('button');
-    if (b) { tab = b.dataset.t; ed = null; dup = ''; pengingat = ''; memEd = null; edBuka = ''; iSel = ''; show(); }
+    if (b) {
+      var lama = tab;
+      tab = b.dataset.t; ed = null; dup = ''; pengingat = ''; memEd = null; edBuka = ''; iSel = ''; show();
+      if (tab !== lama) tabMasuk(URUT_TAB.indexOf(tab) < URUT_TAB.indexOf(lama) ? 'b' : 'f', tab === 'home');
+    }
   });
   $('#modebar').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-md]');
     if (!b || b.dataset.md === mode()) return;
     lsSet('kk-mode-' + KODE, b.dataset.md);
     tab = 'home'; iSel = ''; sel = null; ed = null; dup = ''; pengingat = ''; memEd = null; edBuka = '';
-    show();
+    show(); tabMasuk('f', true);
     window.scrollTo(0, 0);
   });
 
@@ -1247,7 +1260,7 @@
       b.setAttribute('aria-expanded', String(ibMenu));
       return;
     }
-    if (a === 'ibo') { ibMenu = false; iSel = id; fill(); window.scrollTo(0, 0); return; }
+    if (a === 'ibo') { ibMenu = false; iSel = id; fill(); tabMasuk('f', true); window.scrollTo(0, 0); return; }
     if (a === 'ibk') { ibMenu = false; iSel = ''; fill(); window.scrollTo(0, 0); return; }
     if (a === 'ibu') { unduhRekapIB(id); return; }
     if (a === 'ibua') { unduhRekapSemuaIB(); return; }
@@ -1261,7 +1274,7 @@
     if (!db || !canEdit) return;
     if (a === 'pen') { edBuka = (edBuka === id) ? '' : id; memEd = null; gambarAnggota(); return; }
     if (a === 'fsim' && isHost) { simpanFitur(); return; }
-    if (a === 'ibc') { qPre = iSel; tab = 'catat'; show(); window.scrollTo(0, 0); return; }
+    if (a === 'ibc') { qPre = iSel; tab = 'catat'; show(); tabMasuk('f', false); window.scrollTo(0, 0); return; }
     if (a === 'ibt') { ibMenu = false; tutupIB(id); return; }
     if (a === 'ibh' && isHost) { hapusIB(id); return; }
     if (a === 'ibp') { hapusBayarIB(id); return; }
@@ -2534,7 +2547,7 @@
             }).join('') + '</div>' +
           '<p class="sm">Contoh: saldo kas <b class="mono">Rp 1.250.000</b></p></div>';
     } else if (sub === 'tentang') {
-      h = '<div class="card"><p><b>Kaskita</b> &middot; versi 5.1</p>' +
+      h = '<div class="card"><p><b>Kaskita</b> &middot; versi 5.2</p>' +
           '<p class="sm">Catatan kas disimpan di server dan bisa dilihat siapa saja yang tahu kode room: nama anggota, NIM, dan status bayar. Hanya Host dan bendahara yang bisa mengubahnya. Jaga kode room, dan jangan membagikannya di tempat umum.</p></div>';
     }
     $('#view').innerHTML = '<div class="wrap"><div class="shead"><h2>' + (sub ? SET_JUDUL[sub] : 'Pengaturan') +
@@ -2851,7 +2864,7 @@
     if (++loaded === TOTAL_SUMBER) {
       clearTimeout(loadTimer);
       note('');
-      show();
+      show(); if (tab !== 'set') tabMasuk('f', tab === 'home');
     }
   }
 

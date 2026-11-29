@@ -293,10 +293,34 @@ textarea { min-height: 110px; resize: vertical; }
 @keyframes pgB { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: translateX(0); } }
 /* konten yang bergeser ditahan (clip + margin 14px = lebar bantalan body) agar tidak pernah memicu scroll horizontal */
 #view.pg-f, #view.pg-b { overflow-x: clip; overflow-clip-margin: 14px; }
-#view.pg-f > * { animation: pgF var(--pg-dur, 220ms) cubic-bezier(.25, 1, .5, 1); }
-#view.pg-b > * { animation: pgB var(--pg-dur, 220ms) cubic-bezier(.25, 1, .5, 1); }
+#view.pg-f > * { animation: pgF var(--pg-dur, 220ms) var(--ez, cubic-bezier(.25, 1, .5, 1)); }
+#view.pg-b > * { animation: pgB var(--pg-dur, 220ms) var(--ez, cubic-bezier(.25, 1, .5, 1)); }
+/* Animasi masuk tab/mode (class .msk dipasang JS hanya saat tab dibuka). Hanya transform & opacity.
+   Kecepatan mengikuti --pg-dur, jeda antar-baris --stg, kurva --ez (gaya retro: 80ms, steps). */
+@keyframes tabF { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes tabB { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@keyframes naik { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes tumbuh { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+#view.msk-f, #view.msk-b { overflow-x: clip; overflow-clip-margin: 14px; }
+#view.msk-f > * { animation: tabF calc(var(--pg-dur, 220ms) * .75) var(--ez, cubic-bezier(.25, 1, .5, 1)) both; }
+#view.msk-b > * { animation: tabB calc(var(--pg-dur, 220ms) * .75) var(--ez, cubic-bezier(.25, 1, .5, 1)) both; }
+/* Beranda & rincian iuran: kartu naik berurutan (maks. 6 kartu) */
+#view.msk-k .card, #view.msk-k .alert { animation: naik var(--pg-dur, 220ms) var(--ez, cubic-bezier(.25, 1, .5, 1)) both; animation-delay: calc(var(--i, 0) * var(--stg, 30ms)); }
+#view.msk-k .wrap > :nth-child(2) { --i: 1; } #view.msk-k .wrap > :nth-child(3) { --i: 2; } #view.msk-k .wrap > :nth-child(4) { --i: 3; }
+#view.msk-k .wrap > :nth-child(5) { --i: 4; } #view.msk-k .wrap > :nth-child(n+6) { --i: 5; }
+/* Daftar anggota (.m) dan riwayat (.pv): 12 baris pertama muncul berurutan; sisanya langsung tampil */
+#view.msk .m:nth-child(-n+12), #view.msk .pv:nth-child(-n+13) { animation: naik var(--pg-dur, 220ms) var(--ez, cubic-bezier(.25, 1, .5, 1)) both; animation-delay: calc(var(--i, 0) * var(--stg, 30ms) + var(--stg0, 60ms)); }
+#view.msk .m:nth-child(2), #view.msk .pv:nth-child(3) { --i: 1; } #view.msk .m:nth-child(3), #view.msk .pv:nth-child(4) { --i: 2; }
+#view.msk .m:nth-child(4), #view.msk .pv:nth-child(5) { --i: 3; } #view.msk .m:nth-child(5), #view.msk .pv:nth-child(6) { --i: 4; }
+#view.msk .m:nth-child(6), #view.msk .pv:nth-child(7) { --i: 5; } #view.msk .m:nth-child(7), #view.msk .pv:nth-child(8) { --i: 6; }
+#view.msk .m:nth-child(8), #view.msk .pv:nth-child(9) { --i: 7; } #view.msk .m:nth-child(9), #view.msk .pv:nth-child(10) { --i: 8; }
+#view.msk .m:nth-child(10), #view.msk .pv:nth-child(11) { --i: 9; } #view.msk .m:nth-child(11), #view.msk .pv:nth-child(12) { --i: 10; }
+#view.msk .m:nth-child(12), #view.msk .pv:nth-child(13) { --i: 11; }
+#view.msk .pv:nth-child(1) { --i: 0; } #view.msk .pv:nth-child(2) { --i: 0; }
+/* Batang progres terisi dari kiri saat halaman dibuka */
+#view.msk .track > i { transform-origin: 0 50%; animation: tumbuh calc(var(--pg-dur, 220ms) * 1.8) var(--ez, cubic-bezier(.25, 1, .5, 1)) both; animation-delay: calc(var(--stg0, 60ms) + 60ms); }
 .lens { position: absolute; z-index: 0; pointer-events: none; box-sizing: border-box; transition: var(--pill-transition); will-change: left, width, transform; }
-@media (prefers-reduced-motion: reduce) { :root { --pill-transition: none !important; --pg-dur: 1ms !important; } }
+@media (prefers-reduced-motion: reduce) { :root { --pill-transition: none !important; --pg-dur: 1ms !important; --stg: 0ms !important; --stg0: 0ms !important; } #view.msk *, #view.msk-f > *, #view.msk-b > *, #view.msk-k * { animation: none !important; } }
 .seg button { height: 34px; border: 0; border-radius: 7px; background: none; color: var(--muted); font-weight: 600; font-size: calc(.85rem * var(--fz, 1)); cursor: pointer; }
 .seg button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 .pen { display: flex; justify-content: flex-end; }
@@ -366,12 +390,12 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 .lgc .btn { width: 100%; }
 .lnk { background: none; border: 0; color: var(--accent); text-decoration: underline; font-size: calc(.88rem * var(--fz, 1)); cursor: pointer; align-self: center; padding: 6px; }
 </style>
-<link rel="stylesheet" href="themes.css?v=51">
+<link rel="stylesheet" href="themes.css?v=52">
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="app.js?v=51"></script>
+<script defer src="app.js?v=52"></script>
 </head>
 
 <body>

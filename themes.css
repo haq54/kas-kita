@@ -416,3 +416,6 @@
 /* ===== Efek tekan kotak sapaan pada gaya kaku: kotak tidak mengecil, tombol room/peran bergeser seperti .btn ===== */
 :root[data-ui="neobrutalism"], :root[data-ui="manga"], :root[data-ui="pixel-art"] { --hero-box-tekan: none; --hero-btn-tekan: translate(3px, 3px); }
 :root[data-ui="y2k-chrome"], :root[data-ui="bauhaus"], :root[data-ui="terminal"] { --hero-box-tekan: none; --hero-btn-tekan: translate(2px, 2px); }
+
+/* ===== Animasi masuk gaya retro: cepat dan patah-patah (--pg-dur 80ms, kurva steps, jeda baris pendek) ===== */
+:root[data-ui="terminal"], :root[data-ui="pixel-art"], :root[data-ui="brutalist"] { --pg-dur: 80ms; --ez: steps(3, end); --stg: 14ms; --stg0: 20ms; }
