@@ -1,4 +1,5 @@
-var V='kaskita-v38',SHELL=['./','index.html'];
+var V='kaskita-v40',SHELL=['./','index.html','themes.css?v=50','app.js?v=50'];
+/* Catatan rilis: nomor ?v= di index.html, SHELL ini, dan nama cache V dinaikkan bersama setiap kali themes.css / app.js berubah. */
 /* Tiap berkas dimasukkan sendiri-sendiri: satu berkas yang gagal tidak lagi membatalkan seluruh pemasangan. */
 self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return Promise.all(SHELL.map(function(u){return c.add(new Request(u,{cache:'reload'})).catch(function(){})}))}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n!==V}).map(function(n){return caches.delete(n)}))}).then(function(){return self.clients.claim()}))});
@@ -8,11 +9,11 @@ self.addEventListener('message',function(e){if(e.data&&e.data.t==='tanya'&&baru&
 /* Berkas situs sendiri: tampil dari cache dulu, diperbarui di latar belakang (selalu divalidasi ulang, tidak lewat cache HTTP).
    Bila isi halaman berubah, halaman diberi tahu agar menampilkan banner "Versi baru siap". */
 function swr(e,r){
- var navi=r.mode==='navigate',sel;
+ var navi=r.mode==='navigate',sel,u=new URL(r.url),cmp=navi||/\.(js|css)$/.test(u.pathname);
  e.waitUntil(new Promise(function(r2){sel=r2})); /* harus dipasang sekarang juga, bukan di dalam promise */
  return caches.open(V).then(function(c){
   return c.match(r,{ignoreSearch:navi}).then(function(lama){
-   var salinan=lama&&navi?lama.clone():null; /* disalin sebelum badan respons dipakai halaman */
+   var salinan=lama&&cmp?lama.clone():null; /* disalin sebelum badan respons dipakai halaman */
    var net=fetch(new Request(r,{cache:'no-cache'})).then(function(res){
     if(res&&res.ok){
      var cp=res.clone();

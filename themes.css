@@ -1,0 +1,414 @@
+/* ===== Gaya UI (atribut data-ui pada <html>) =====
+   Gaya berpalet bebas (flat-minimalis, material-you, neumorphism) mengikuti "Tema warna".
+   Gaya lain mengunci seluruh palet sendiri supaya kontras angka kas tetap terbaca. */
+:root[data-ui="material-you"] { --r: 28px; --rf: 18px; --rb: 999px; --rn: 999px; --bw: 0px; --sh: 0 1px 2px rgba(0, 0, 0, .10), 0 2px 8px rgba(0, 0, 0, .06); }
+:root[data-ui="material-you"]:not([data-theme]) { --accent: #2F6B3A; --accent-ink: #FFFFFF; --bg: #F1F6EA; --field: #EAF1E2; --surface: #FAFDF5; --line: #D5E0CA; --in: #1F6B3A; --in-soft: #D9F0D0; }
+@media (prefers-color-scheme: dark) { :root[data-ui="material-you"]:not([data-theme]) { --accent: #A8D5A0; --accent-ink: #0F2A14; --bg: #0F1613; --field: #121B17; --surface: #18221E; --line: #2A3832; --in: #5CC58D; --in-soft: #173126; } }
+:root[data-ui="material-you"] .wrap { --g: 18px; }
+:root[data-ui="material-you"] .card { padding: 20px; gap: 14px; background: color-mix(in srgb, var(--surface) 88%, var(--accent) 12%); }
+:root[data-ui="material-you"] .card:has(.big) { background: color-mix(in srgb, var(--surface) 62%, var(--accent) 38%); border-radius: 32px; padding: 22px; }
+:root[data-ui="material-you"] nav, :root[data-ui="material-you"] .seg { padding: 6px; gap: 6px; background: color-mix(in srgb, var(--surface) 86%, var(--accent) 14%); }
+:root[data-ui="material-you"] nav button[aria-pressed=true], :root[data-ui="material-you"] .seg button[aria-pressed=true] { background: color-mix(in srgb, var(--accent) 30%, var(--surface)); color: var(--ink); }
+:root[data-ui="material-you"] input, :root[data-ui="material-you"] select, :root[data-ui="material-you"] textarea { border-radius: 18px; padding: 10px 16px; border-color: transparent; background: color-mix(in srgb, var(--surface) 80%, var(--accent) 20%); }
+:root[data-ui="material-you"] .btn { padding: 0 24px; min-height: 46px; }
+:root[data-ui="material-you"] .btn.ghost { background: color-mix(in srgb, var(--surface) 80%, var(--accent) 20%); border-color: transparent; }
+:root[data-ui="material-you"] .chips button, :root[data-ui="material-you"] .selbtn { border-radius: 999px; }
+:root[data-ui="material-you"] .track { height: 16px; border: 0; background: linear-gradient(var(--line), var(--line)) center / 100% 3px no-repeat; overflow: visible; }
+:root[data-ui="material-you"] .track > i { height: 16px; border-radius: 0; background: var(--accent); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='16' viewBox='0 0 24 16'%3E%3Cpath d='M0 8 Q6 0 12 8 T24 8' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x center / 24px 16px; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='16' viewBox='0 0 24 16'%3E%3Cpath d='M0 8 Q6 0 12 8 T24 8' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x center / 24px 16px; }
+:root[data-ui="material-you"] .chip { padding: 3px 12px; }
+
+:root[data-ui="neumorphism"] {
+  --r: 24px; --rf: 16px; --rb: 16px; --rn: 14px; --bw: 0px;
+  --surface: var(--bg); --field: var(--bg);
+  --nl: rgba(255, 255, 255, 1); --nd: rgba(60, 40, 55, .42);
+  --sh: 14px 14px 30px var(--nd), -14px -14px 30px var(--nl);
+  --shb: 8px 8px 16px var(--nd), -8px -8px 16px var(--nl);
+  --shi: inset 6px 6px 12px var(--nd), inset -6px -6px 12px var(--nl);
+}
+/* mode gelap: latar sedikit diangkat agar bayangan gelap terlihat, sisi terang dipertegas */
+/* mode gelap: latar dinaikkan sedikit agar bayangan gelap terlihat, sisi terang dibuat halus supaya nyaman */
+:root[data-ui="neumorphism"][data-theme="dark"], :root[data-ui="neumorphism"][data-theme="hitam"], :root[data-ui="neumorphism"][data-theme="biru"] {
+  --nl: rgba(255, 255, 255, .085); --nd: rgba(0, 0, 0, .62); --bg-img: none;
+  --sh: 12px 12px 26px var(--nd), -10px -10px 22px var(--nl);
+  --shb: 7px 7px 15px var(--nd), -6px -6px 13px var(--nl);
+  --shi: inset 6px 6px 12px var(--nd), inset -5px -5px 10px var(--nl);
+}
+:root[data-ui="neumorphism"][data-theme="dark"] { --bg: #232E29; }
+:root[data-ui="neumorphism"][data-theme="hitam"] { --bg: #1C1D1D; }
+:root[data-ui="neumorphism"][data-theme="biru"] { --bg: #26344F; }
+@media (prefers-color-scheme: dark) {
+  :root[data-ui="neumorphism"]:not([data-theme]) {
+    --bg: #232E29; --nl: rgba(255, 255, 255, .085); --nd: rgba(0, 0, 0, .62);
+    --sh: 12px 12px 26px var(--nd), -10px -10px 22px var(--nl);
+    --shb: 7px 7px 15px var(--nd), -6px -6px 13px var(--nl);
+    --shi: inset 6px 6px 12px var(--nd), inset -5px -5px 10px var(--nl);
+  }
+}
+:root[data-ui="neumorphism"] .wrap { --g: 26px; }
+:root[data-ui="neumorphism"] .card { padding: 18px; background: linear-gradient(145deg, color-mix(in srgb, var(--bg) 86%, #fff 14%), color-mix(in srgb, var(--bg) 93%, #000 7%)); }
+/* yang cekung: kolom isian, wadah tab, jalur progres */
+:root[data-ui="neumorphism"] input, :root[data-ui="neumorphism"] select, :root[data-ui="neumorphism"] textarea, :root[data-ui="neumorphism"] .selbtn,
+:root[data-ui="neumorphism"] nav, :root[data-ui="neumorphism"] .seg, :root[data-ui="neumorphism"] .track { border: 0; box-shadow: var(--shi); background: var(--bg); }
+:root[data-ui="neumorphism"] nav, :root[data-ui="neumorphism"] .seg { padding: 6px; }
+:root[data-ui="neumorphism"] .track { height: 12px; border-radius: 8px; }
+:root[data-ui="neumorphism"] .track > i { border-radius: 8px; box-shadow: 2px 2px 5px var(--nd), 0 0 10px color-mix(in srgb, var(--in) 65%, transparent); }
+/* tab aktif: tombol timbul berteks aksen (bukan blok gelap) */
+:root[data-ui="neumorphism"] nav button[aria-pressed=true], :root[data-ui="neumorphism"] .seg button[aria-pressed=true] { background: var(--bg); color: var(--accent); box-shadow: var(--shb); }
+/* yang timbul: tombol */
+:root[data-ui="neumorphism"] .btn:not(.ghost) { background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 86%, #fff 14%), color-mix(in srgb, var(--accent) 92%, #000 8%)); box-shadow: var(--shb), 0 10px 22px color-mix(in srgb, var(--accent) 48%, transparent); }
+:root[data-ui="neumorphism"] .btn:active { box-shadow: var(--shi); transform: scale(.985); }
+:root[data-ui="neumorphism"] .btn.ghost, :root[data-ui="neumorphism"] .chips button, :root[data-ui="neumorphism"] .themes button, :root[data-ui="neumorphism"] .sizes button, :root[data-ui="neumorphism"] .uikat > button, :root[data-ui="neumorphism"] .uigaya button { border: 0; box-shadow: var(--shb); background: var(--bg); }
+:root[data-ui="neumorphism"] .chips button[aria-pressed="true"], :root[data-ui="neumorphism"] .themes button[aria-pressed="true"], :root[data-ui="neumorphism"] .sizes button[aria-pressed="true"], :root[data-ui="neumorphism"] .uikat > button[aria-expanded="true"], :root[data-ui="neumorphism"] .uigaya button[aria-pressed="true"] { box-shadow: var(--shi); color: var(--accent); }
+:root[data-ui="neumorphism"] .alert { box-shadow: var(--shi); }
+:root[data-ui="neumorphism"] .chip { box-shadow: 3px 3px 6px var(--nd), -3px -3px 6px var(--nl); }
+:root[data-ui="neumorphism"] .smenu button { border-bottom-color: color-mix(in srgb, var(--nd) 45%, transparent); }
+:root[data-ui="neumorphism"] .m, :root[data-ui="neumorphism"] .pv, :root[data-ui="neumorphism"] .grid > div, :root[data-ui="neumorphism"] th, :root[data-ui="neumorphism"] td { border-top-color: color-mix(in srgb, var(--nd) 45%, transparent); }
+
+/* -- Kategori Modern & Atmosferik -- */
+:root[data-ui="glassmorphism"] {
+  color-scheme: dark; --muka: #7DD3FC;
+  --bg: #3E4A57;
+  --bg-img: radial-gradient(60% 38% at 18% 8%, rgba(255, 255, 255, .26), transparent 70%), radial-gradient(55% 40% at 95% 30%, rgba(110, 170, 230, .38), transparent 70%), radial-gradient(70% 40% at 40% 100%, rgba(30, 40, 56, .8), transparent 70%), linear-gradient(160deg, #56677A 0%, #2E3844 58%, #3B4856 100%);
+  --surface: rgba(255, 255, 255, .13); --field: rgba(10, 16, 24, .30); --ink: #F5F8FB; --muted: #CBD5E0;
+  --line: rgba(255, 255, 255, .30); --accent: #6BB3FF; --accent-ink: #04101F; --in: #8CF0BF; --in-soft: rgba(110, 230, 170, .18);
+  --out: #FFAAA2; --out-soft: rgba(255, 130, 120, .20); --warn: #FFE29A; --warn-soft: rgba(255, 226, 154, .18);
+  --r: 24px; --rf: 14px; --rb: 14px; --rn: 12px;
+  --sh: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 0 0 1px rgba(255, 255, 255, .05), 0 12px 32px rgba(0, 0, 0, .28);
+}
+:root[data-ui="glassmorphism"] .card, :root[data-ui="glassmorphism"] nav, :root[data-ui="glassmorphism"] .seg, :root[data-ui="glassmorphism"] .smenu, :root[data-ui="glassmorphism"] .alert { -webkit-backdrop-filter: blur(22px) saturate(125%); backdrop-filter: blur(22px) saturate(125%); }
+:root[data-ui="glassmorphism"] .card:has(.big), :root[data-ui="glassmorphism"] .card:has(.track) { background: rgba(255, 255, 255, .22); }
+:root[data-ui="glassmorphism"] .grid > div { background: rgba(10, 16, 24, .28); border: 0; border-radius: 14px; padding: 10px 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
+:root[data-ui="glassmorphism"] nav button[aria-pressed=true], :root[data-ui="glassmorphism"] .seg button[aria-pressed=true] { background: none; color: #fff; box-shadow: none; }
+/* penanda tab kaca: buram solid, tenang, tanpa efek membal */
+:root[data-ui="glassmorphism"] .lens { background: rgba(255, 255, 255, .26); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 2px 8px rgba(0, 0, 0, .18); }
+:root[data-ui="glassmorphism"] input, :root[data-ui="glassmorphism"] select, :root[data-ui="glassmorphism"] textarea, :root[data-ui="glassmorphism"] .selbtn { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3); }
+:root[data-ui="glassmorphism"] .track { background: rgba(10, 16, 24, .38); border-color: rgba(255, 255, 255, .15); }
+:root[data-ui="glassmorphism"] .track > i { background: linear-gradient(90deg, #6BB3FF, #8CF0BF); }
+:root[data-ui="glassmorphism"] .btn:not(.ghost) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 6px 16px rgba(60, 130, 220, .35); }
+
+:root[data-ui="liquid-glass"] {
+  color-scheme: dark; --muka: #38bdf8;
+  --bg: #05070D;
+  --bg-img: radial-gradient(circle at 12% 10%, rgba(124, 92, 255, .55), transparent 42%), radial-gradient(circle at 92% 28%, rgba(0, 200, 255, .40), transparent 40%), radial-gradient(circle at 25% 92%, rgba(255, 90, 180, .34), transparent 46%);
+  --surface: rgba(255, 255, 255, .07); --field: rgba(255, 255, 255, .06); --ink: #F4F7FF; --muted: #B8C2DC;
+  --line: rgba(255, 255, 255, .16); --accent: #8FB8FF; --accent-ink: #060B18; --in: #7CF0B2; --in-soft: rgba(80, 220, 150, .16);
+  --out: #FF9FA0; --out-soft: rgba(255, 110, 110, .16); --warn: #FFE29A; --warn-soft: rgba(255, 226, 154, .15);
+  --r: 24px; --rf: 16px; --rb: 999px; --rn: 999px;
+  --sh: inset 1px 1px 0 rgba(255, 255, 255, .38), inset 0 0 22px rgba(255, 255, 255, .04), 0 10px 28px rgba(0, 0, 0, .38);
+}
+:root[data-ui="liquid-glass"] .card, :root[data-ui="liquid-glass"] .smenu, :root[data-ui="liquid-glass"] .alert {
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  border-top-color: rgba(255, 255, 255, .5); border-left-color: rgba(255, 255, 255, .42);
+}
+/* bilah tab: pil kaca; tab aktif = gelembung lensa yang meluncur dan memanjang (elemen .lens dibuat oleh JS) */
+:root[data-ui="liquid-glass"] nav, :root[data-ui="liquid-glass"] .seg {
+  position: relative; padding: 5px; gap: 0; border-radius: 999px;
+  background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .20); border-top-color: rgba(255, 255, 255, .5);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .35), 0 10px 26px rgba(0, 0, 0, .35);
+  touch-action: pan-y;
+}
+:root[data-ui="liquid-glass"] nav button, :root[data-ui="liquid-glass"] .seg button { position: relative; z-index: 1; border-radius: 999px; background: none; transition: color .3s; }
+:root[data-ui="liquid-glass"] nav button[aria-pressed=true], :root[data-ui="liquid-glass"] .seg button[aria-pressed=true] { background: none; color: #fff; }
+:root[data-ui="liquid-glass"] { --pill-transition: left .55s cubic-bezier(.34, 1.56, .64, 1), width .55s cubic-bezier(.34, 1.56, .64, 1), transform .55s cubic-bezier(.34, 1.56, .64, 1); }
+:root[data-ui="liquid-glass"] .lens::after { content: ""; position: absolute; left: 12%; right: 12%; top: 2px; height: 38%; border-radius: 999px; background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0)); }
+:root[data-ui="liquid-glass"] .lens {
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .08));
+  -webkit-backdrop-filter: blur(3px) saturate(200%) brightness(1.3); backdrop-filter: blur(3px) saturate(200%) brightness(1.3);
+  box-shadow: inset 1.5px 1.5px 1px rgba(255, 255, 255, .75), inset -1px -1px 1px rgba(255, 255, 255, .30), inset 0 0 16px rgba(255, 255, 255, .22), 0 6px 18px rgba(0, 0, 0, .38);
+}
+:root[data-ui="liquid-glass"] .btn:not(.ghost) { color: #fff; background: linear-gradient(180deg, rgba(143, 184, 255, .60), rgba(143, 184, 255, .30)); border: 1px solid rgba(255, 255, 255, .45); box-shadow: inset 1.5px 1.5px 1px rgba(255, 255, 255, .6), inset 0 0 14px rgba(255, 255, 255, .12), 0 6px 16px rgba(0, 0, 0, .35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+:root[data-ui="liquid-glass"] .btn.ghost, :root[data-ui="liquid-glass"] .chips button, :root[data-ui="liquid-glass"] .themes button, :root[data-ui="liquid-glass"] .sizes button { background: rgba(255, 255, 255, .06); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .35); border-color: rgba(255, 255, 255, .22); }
+:root[data-ui="liquid-glass"] input, :root[data-ui="liquid-glass"] select, :root[data-ui="liquid-glass"] textarea, :root[data-ui="liquid-glass"] .selbtn { border-radius: 18px; border-color: rgba(255, 255, 255, .2); }
+:root[data-ui="liquid-glass"] .chip { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .35); }
+:root[data-ui="liquid-glass"] .track { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); border-radius: 999px; }
+:root[data-ui="liquid-glass"] .track > i { border-radius: 999px; background: linear-gradient(90deg, #8FB8FF, #7CF0B2); box-shadow: 0 0 10px rgba(143, 184, 255, .6); }
+
+:root[data-ui="aurora-gradient"] {
+  color-scheme: dark; --muka: #38bdf8;
+  --bg: #08111F;
+  --bg-img: radial-gradient(60% 38% at 8% 0%, rgba(52, 211, 153, .38), transparent 70%), radial-gradient(55% 40% at 96% 14%, rgba(99, 102, 241, .42), transparent 70%), radial-gradient(70% 45% at 50% 100%, rgba(236, 72, 153, .30), transparent 70%);
+  --surface: rgba(12, 20, 36, .84); --field: rgba(6, 12, 24, .7); --ink: #EEF3FB; --muted: #A9B6CC;
+  --line: rgba(255, 255, 255, .13); --accent: #5EEAD4; --accent-ink: #04201C; --in: #5EEAA8; --in-soft: rgba(52, 211, 153, .16);
+  --out: #FFA2A2; --out-soft: rgba(248, 113, 113, .16); --warn: #FDE68A; --warn-soft: rgba(253, 230, 138, .14);
+  --r: 22px; --rf: 12px; --rb: 14px;
+  --sh: 0 8px 26px rgba(0, 0, 0, .32);
+}
+:root[data-ui="aurora-gradient"] .big { background: linear-gradient(90deg, #5EEAD4, #818CF8 55%, #F0ABFC); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root[data-ui="aurora-gradient"] .track > i { background: linear-gradient(90deg, #34D399, #818CF8, #F472B6); }
+:root[data-ui="aurora-gradient"] .btn:not(.ghost) { background: linear-gradient(120deg, #5EEAD4, #818CF8); color: #06101F; }
+
+:root[data-ui="aurora-terang"] {
+  color-scheme: light; --muka: #0B76B0;
+  --bg: #F3F0FF;
+  --bg-img: radial-gradient(60% 40% at 8% 0%, rgba(176, 156, 255, .55), transparent 70%), radial-gradient(55% 40% at 98% 18%, rgba(255, 170, 214, .50), transparent 70%), radial-gradient(70% 45% at 40% 100%, rgba(150, 240, 214, .55), transparent 70%);
+  --surface: rgba(255, 255, 255, .74); --field: rgba(255, 255, 255, .8); --ink: #1B1B3A; --muted: #54547A;
+  --line: rgba(110, 90, 200, .22); --accent: #5B4FE0; --accent-ink: #FFFFFF; --in: #0A7255; --in-soft: rgba(52, 211, 153, .22);
+  --out: #B0204A; --out-soft: rgba(244, 114, 182, .22); --warn: #7A5200; --warn-soft: rgba(253, 224, 120, .35);
+  --r: 24px; --rf: 14px; --rb: 16px; --rn: 12px;
+  --sh: 0 10px 30px rgba(110, 90, 200, .16), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+:root[data-ui="aurora-terang"] .card, :root[data-ui="aurora-terang"] nav, :root[data-ui="aurora-terang"] .seg, :root[data-ui="aurora-terang"] .smenu { -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); }
+:root[data-ui="aurora-terang"] .big { background: linear-gradient(90deg, #4F46E5, #0E9F8E 70%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root[data-ui="aurora-terang"] nav button[aria-pressed=true], :root[data-ui="aurora-terang"] .seg button[aria-pressed=true] { background: linear-gradient(120deg, #7C6CF0, #5B4FE0); color: #fff; box-shadow: 0 4px 12px rgba(91, 79, 224, .35); }
+:root[data-ui="aurora-terang"] .btn:not(.ghost) { background: linear-gradient(120deg, #7C6CF0, #4F46E5); box-shadow: 0 6px 16px rgba(91, 79, 224, .35); }
+:root[data-ui="aurora-terang"] .track { background: rgba(255, 255, 255, .8); }
+:root[data-ui="aurora-terang"] .track > i { background: linear-gradient(90deg, #8B5CF6, #22C1A0); }
+:root[data-ui="aurora-terang"] .chips button[aria-pressed="true"] { border-color: #5B4FE0; }
+
+:root[data-ui="skeuomorphism"] {
+  --bg: #EADFC6;
+  --bg-img: repeating-linear-gradient(0deg, rgba(120, 90, 40, .045) 0 1px, transparent 1px 3px), linear-gradient(180deg, #EFE5CE, #E6D9BC);
+  --surface: #FBF6E8; --field: #F4ECD6; --ink: #2B2418; --muted: #6A5E44;
+  --line: #B7A683; --accent: #7A4A1C; --accent-ink: #FFF8E8; --in: #2C6B38; --in-soft: #DDEBD3;
+  --out: #A12B1E; --out-soft: #F3DAD3; --warn: #7A5200; --warn-soft: #F4E3B0;
+  --r: 6px; --rf: 5px; --rb: 6px; --rn: 5px;
+  --sh: 0 1px 0 #fff inset, 0 2px 0 rgba(90, 65, 20, .12), 0 8px 16px rgba(80, 60, 20, .2);
+  --shb: 0 3px 0 #4A2A0C, 0 5px 8px rgba(60, 35, 10, .35);
+}
+:root[data-ui="skeuomorphism"] .btn:not(.ghost) { background: linear-gradient(180deg, #A06A33, #6E3F16); border: 1px solid #4A2A0C; text-shadow: 0 -1px 0 rgba(0, 0, 0, .35); }
+:root[data-ui="skeuomorphism"] .btn:not(.ghost):active { transform: translateY(2px); box-shadow: 0 1px 0 #4A2A0C; }
+:root[data-ui="skeuomorphism"] .btn.ghost { background: linear-gradient(180deg, #FFFDF5, #EDE2C4); box-shadow: 0 2px 0 #B7A683; }
+:root[data-ui="skeuomorphism"] input, :root[data-ui="skeuomorphism"] select, :root[data-ui="skeuomorphism"] textarea { box-shadow: inset 0 2px 4px rgba(90, 65, 20, .18); }
+:root[data-ui="skeuomorphism"] .m, :root[data-ui="skeuomorphism"] .pv, :root[data-ui="skeuomorphism"] .grid > div, :root[data-ui="skeuomorphism"] th, :root[data-ui="skeuomorphism"] td, :root[data-ui="skeuomorphism"] .kv, :root[data-ui="skeuomorphism"] .ed { border-top-style: dashed; }
+:root[data-ui="skeuomorphism"] .card { background: linear-gradient(180deg, #FFFBEF, #F7F0DC); }
+
+/* -- Kategori Eksperimental & Artistik -- */
+:root[data-ui="neobrutalism"] {
+  --bg: #FBF8F1; --bg-img: radial-gradient(rgba(70, 70, 70, .17) 1.3px, transparent 1.6px);
+  --surface: #FFFFFF; --field: #FFFDF6; --ink: #0B0B0B; --muted: #3A3A3A;
+  --line: #0B0B0B; --accent: #0B0B0B; --accent-ink: #FFFFFF; --in: #0A6B33; --in-soft: #B8F5C8;
+  --out: #B80000; --out-soft: #FFC9D6; --warn: #6B4300; --warn-soft: #FFE27A;
+  --r: 14px; --rf: 10px; --rb: 12px; --rn: 10px; --bw: 2.5px;
+  --sh: 4px 4px 0 #0B0B0B; --shb: 3px 3px 0 #0B0B0B;
+}
+:root[data-ui="neobrutalism"] body { background-size: 16px 16px; }
+:root[data-ui="neobrutalism"] h1 { font-weight: 800; letter-spacing: -.02em; }
+:root[data-ui="neobrutalism"] input, :root[data-ui="neobrutalism"] select, :root[data-ui="neobrutalism"] textarea, :root[data-ui="neobrutalism"] .selbtn,
+:root[data-ui="neobrutalism"] .btn, :root[data-ui="neobrutalism"] .btn.ghost, :root[data-ui="neobrutalism"] .chips button, :root[data-ui="neobrutalism"] .themes button,
+:root[data-ui="neobrutalism"] .sizes button, :root[data-ui="neobrutalism"] .uikat > button, :root[data-ui="neobrutalism"] .uigaya button, :root[data-ui="neobrutalism"] .alert { border: 2.5px solid #0B0B0B; }
+:root[data-ui="neobrutalism"] .alert { box-shadow: var(--shb); }
+:root[data-ui="neobrutalism"] .btn:not(.ghost) { background: #0B0B0B; color: #fff; }
+:root[data-ui="neobrutalism"] .btn:active { transform: translate(3px, 3px); box-shadow: none; }
+:root[data-ui="neobrutalism"] .badge { border: 2px solid #0B0B0B; background: #fff; box-shadow: 2px 2px 0 #0B0B0B; color: #0B0B0B; }
+:root[data-ui="neobrutalism"] .badge.dev { background: #FFD93D; }
+:root[data-ui="neobrutalism"] .chip { border: 2px solid #0B0B0B; box-shadow: 2px 2px 0 #0B0B0B; }
+/* tab: wadah putih bergaris, tab aktif kuning */
+:root[data-ui="neobrutalism"] nav, :root[data-ui="neobrutalism"] .seg { padding: 5px; gap: 5px; }
+:root[data-ui="neobrutalism"] nav button, :root[data-ui="neobrutalism"] .seg button { border: 2.5px solid transparent; color: #0B0B0B; }
+:root[data-ui="neobrutalism"] nav button[aria-pressed=true], :root[data-ui="neobrutalism"] .seg button[aria-pressed=true] { background: #FFD93D; color: #0B0B0B; border-color: #0B0B0B; }
+:root[data-ui="neobrutalism"] .chips button[aria-pressed="true"], :root[data-ui="neobrutalism"] .themes button[aria-pressed="true"], :root[data-ui="neobrutalism"] .sizes button[aria-pressed="true"],
+:root[data-ui="neobrutalism"] .uikat > button[aria-expanded="true"], :root[data-ui="neobrutalism"] .uigaya button[aria-pressed="true"] { background: #FFD93D; border-color: #0B0B0B; }
+/* label kecil = lencana pil hitam */
+:root[data-ui="neobrutalism"] .card > .lab:not(.in):not(.out) { align-self: flex-start; background: #0B0B0B; color: #fff; padding: 2px 11px; border-radius: 999px; letter-spacing: .1em; }
+/* progres bersegmen */
+:root[data-ui="neobrutalism"] .track { height: 20px; border: 2.5px solid #0B0B0B; border-radius: 10px; background: #fff; }
+:root[data-ui="neobrutalism"] .track > i { border-radius: 0; background: repeating-linear-gradient(90deg, #0B0B0B 0 16px, transparent 16px 20px); }
+/* kartu berwarna bergantian (kartu formulir dan daftar tetap putih) */
+:root[data-ui="neobrutalism"] .card:has(> .big), :root[data-ui="neobrutalism"] .card:has(.big) { background: #FFD93D; }
+:root[data-ui="neobrutalism"] .card:has(.track) { background: #7CC4FF; }
+:root[data-ui="neobrutalism"] .card.c-bayar { background: #8BE8B0; }
+:root[data-ui="neobrutalism"] .card.c-ingat { background: #FF9EC0; }
+:root[data-ui="neobrutalism"] .card.c-bayar .alert { background: #fff; color: #0B0B0B; }
+:root[data-ui="neobrutalism"] .card:has(.big) .in, :root[data-ui="neobrutalism"] .card.c-bayar .in { color: #05511F; }
+:root[data-ui="neobrutalism"] .card:has(.big) .out, :root[data-ui="neobrutalism"] .card.c-ingat .out { color: #8A0000; }
+:root[data-ui="neobrutalism"] .card:has(.big) .grid > div { border-top-color: #0B0B0B; }
+
+:root[data-ui="brutalist"] {
+  --bg: #FFFFFF; --surface: #FFFFFF; --field: #F0F0F0; --ink: #000000; --muted: #2B2B2B;
+  --line: #000000; --accent: #000000; --accent-ink: #FFFFFF; --in: #006B1E; --in-soft: #E4E4E4;
+  --out: #B00000; --out-soft: #E4E4E4; --warn: #5A3A00; --warn-soft: #E4E4E4;
+  --r: 0px; --rf: 0px; --rb: 0px; --rn: 0px; --bw: 2px; --sh: none; --shb: none;
+}
+:root[data-ui="brutalist"] * { border-radius: 0 !important; }
+:root[data-ui="brutalist"] input, :root[data-ui="brutalist"] select, :root[data-ui="brutalist"] textarea, :root[data-ui="brutalist"] .selbtn, :root[data-ui="brutalist"] .btn.ghost, :root[data-ui="brutalist"] .chips button, :root[data-ui="brutalist"] .themes button, :root[data-ui="brutalist"] .sizes button, :root[data-ui="brutalist"] .chip { border: 2px solid #000; }
+:root[data-ui="brutalist"] h1, :root[data-ui="brutalist"] h2 { text-transform: uppercase; letter-spacing: .02em; }
+
+:root[data-ui="terminal"] {
+  color-scheme: dark; --muka: #38bdf8;
+  --bg: #0A0A0A; --surface: #0D120D; --field: #080A08; --ink: #22C55E; --muted: #5BB77B;
+  --line: #1E7B3F; --accent: #22C55E; --accent-ink: #0A0A0A; --in: #4ADE80; --in-soft: rgba(34, 197, 94, .14);
+  --out: #FF6B6B; --out-soft: rgba(255, 107, 107, .14); --warn: #FACC15; --warn-soft: rgba(250, 204, 21, .13);
+  --r: 2px; --rf: 2px; --rb: 2px; --rn: 2px; --sh: none;
+}
+:root[data-ui="terminal"] .card, :root[data-ui="terminal"] nav, :root[data-ui="terminal"] .smenu { border-style: dashed; border-color: #22C55E; }
+:root[data-ui="terminal"] .big, :root[data-ui="terminal"] h1 { text-shadow: 0 0 8px rgba(34, 197, 94, .45); }
+:root[data-ui="terminal"] h2::before { content: "> "; }
+:root[data-ui="terminal"] nav button[aria-pressed=true] { background: #22C55E; color: #0A0A0A; }
+
+:root[data-ui="pixel-art"] {
+  color-scheme: dark; --muka: #38bdf8;
+  --bg: #1A1244; --bg-img: linear-gradient(rgba(255, 255, 255, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .035) 1px, transparent 1px);
+  --surface: #2A1D78; --field: #1D1458; --ink: #F8F8F8; --muted: #CFCFFF;
+  --line: #FFFFFF; --accent: #FFD93D; --accent-ink: #1A1A1A; --in: #5CFF9D; --in-soft: rgba(92, 255, 157, .16);
+  --out: #FF8FA3; --out-soft: rgba(255, 143, 163, .18); --warn: #FFD93D; --warn-soft: rgba(255, 217, 61, .16);
+  --r: 0px; --rf: 0px; --rb: 0px; --rn: 0px; --bw: 3px;
+  --sh: 4px 4px 0 #000, 8px 8px 0 rgba(0, 0, 0, .45); --shb: 3px 3px 0 #000, 6px 6px 0 rgba(0, 0, 0, .4);
+}
+:root[data-ui="pixel-art"] * { border-radius: 0 !important; }
+:root[data-ui="pixel-art"] body { background-size: 16px 16px; font-size: calc(1rem * var(--fz, 1)); }
+:root[data-ui="pixel-art"] h1, :root[data-ui="pixel-art"] h2, :root[data-ui="pixel-art"] .lab { letter-spacing: 0; }
+:root[data-ui="pixel-art"] .card:has(.big) { background: #3D2BA3; border-color: #fff; }
+:root[data-ui="pixel-art"] input, :root[data-ui="pixel-art"] select, :root[data-ui="pixel-art"] textarea, :root[data-ui="pixel-art"] .selbtn, :root[data-ui="pixel-art"] .btn.ghost, :root[data-ui="pixel-art"] .chips button, :root[data-ui="pixel-art"] .themes button, :root[data-ui="pixel-art"] .sizes button { border: 3px solid #fff; }
+:root[data-ui="pixel-art"] .btn { border: 3px solid #000; font-weight: 600; }
+:root[data-ui="pixel-art"] .btn:not(.ghost) { background: #FFD93D; color: #1A1A1A; }
+:root[data-ui="pixel-art"] .btn:active { transform: translate(3px, 3px); box-shadow: none; }
+:root[data-ui="pixel-art"] nav button[aria-pressed=true], :root[data-ui="pixel-art"] .seg button[aria-pressed=true] { background: #FFD93D; color: #1A1A1A; }
+:root[data-ui="pixel-art"] .track { height: 20px; border: 3px solid #fff; background: #0B0830; }
+:root[data-ui="pixel-art"] .track > i { background: repeating-linear-gradient(90deg, #5CFF9D 0 10px, transparent 10px 13px); }
+:root[data-ui="pixel-art"] .chip { border: 2px solid #fff; }
+
+:root[data-ui="manga"] {
+  --bg: #FFFFFF; --bg-img: repeating-linear-gradient(135deg, rgba(0, 0, 0, .07) 0 1px, transparent 1px 7px);
+  --surface: #FFFFFF; --field: #F2F2F2; --ink: #000000; --muted: #2F2F2F;
+  --line: #000000; --accent: #E60012; --accent-ink: #FFFFFF; --in: #1A5E2C; --in-soft: #E6E6E6;
+  --out: #B10F1B; --out-soft: #FFE1E3; --warn: #5A3A00; --warn-soft: #E6E6E6;
+  --r: 2px; --rf: 2px; --rb: 2px; --rn: 2px; --bw: 3px; --sh: 3px 3px 0 #000; --shb: 3px 3px 0 #000;
+}
+:root[data-ui="manga"] nav { background: repeating-linear-gradient(45deg, rgba(0, 0, 0, .13) 0 1px, #fff 1px 5px); }
+:root[data-ui="manga"] nav button { background: #fff; border: 2px solid #000; }
+:root[data-ui="manga"] nav button[aria-pressed=true], :root[data-ui="manga"] .seg button[aria-pressed=true] { background: #E60012; color: #fff; border: 2px solid #000; }
+:root[data-ui="manga"] .seg button { border: 2px solid transparent; }
+:root[data-ui="manga"] .hero { border-bottom: 3px solid #000; }
+:root[data-ui="manga"] input, :root[data-ui="manga"] select, :root[data-ui="manga"] textarea, :root[data-ui="manga"] .selbtn, :root[data-ui="manga"] .btn.ghost, :root[data-ui="manga"] .chips button, :root[data-ui="manga"] .themes button, :root[data-ui="manga"] .sizes button { border: 2px solid #000; }
+:root[data-ui="manga"] .btn:not(.ghost) { background: #E60012; border: 2px solid #000; }
+:root[data-ui="manga"] .btn:active { transform: translate(3px, 3px); box-shadow: none; }
+:root[data-ui="manga"] .card:has(.big) { background: linear-gradient(225deg, #E60012 0 42px, transparent 43px), #fff; }
+:root[data-ui="manga"] .card > .lab:not(.in):not(.out) { align-self: flex-start; background: #E60012; color: #fff; padding: 1px 9px; border: 2px solid #000; }
+:root[data-ui="manga"] .chip { border: 2px solid #000; }
+:root[data-ui="manga"] .track { border: 2px solid #000; height: 14px; border-radius: 0; }
+:root[data-ui="manga"] .track > i { background: repeating-linear-gradient(45deg, #E60012 0 4px, #000 4px 5px); border-radius: 0; }
+:root[data-ui="manga"] h1, :root[data-ui="manga"] h2 { font-weight: 800; }
+:root[data-ui="manga"] h2 { border-left: 6px solid #E60012; padding-left: 8px; }
+
+:root[data-ui="y2k-chrome"] {
+  --bg: #DDE2EA; --bg-img: linear-gradient(135deg, #E9EDF3 0%, #FFFFFF 38%, #C6CCD8 68%, #F3F5F9 100%);
+  --surface: #F1F3F7; --field: #FFFFFF; --ink: #0B1B3A; --muted: #46526A;
+  --line: #8D97A8; --accent: #2563EB; --accent-ink: #FFFFFF; --in: #0A6338; --in-soft: #DAF0E5;
+  --out: #B91C1C; --out-soft: #F8DEDE; --warn: #7A5200; --warn-soft: #F7E8BF;
+  --r: 14px; --rf: 10px; --rb: 999px; --rn: 999px;
+  --sh: inset 0 1px 0 #fff, 0 3px 10px rgba(37, 99, 235, .14);
+  --shb: inset 0 1px 0 rgba(255, 255, 255, .6), 0 2px 6px rgba(37, 99, 235, .35);
+}
+:root[data-ui="y2k-chrome"] .card, :root[data-ui="y2k-chrome"] nav, :root[data-ui="y2k-chrome"] .smenu { background: linear-gradient(180deg, #FFFFFF 0%, #E4E8EF 55%, #F5F7FA 100%); }
+:root[data-ui="y2k-chrome"] .btn:not(.ghost) { background: linear-gradient(180deg, #6C9BFA 0%, #2563EB 52%, #1D4ED8 100%); border: 1px solid #1E40AF; text-shadow: 0 -1px 0 rgba(0, 0, 0, .3); }
+:root[data-ui="y2k-chrome"] .btn.ghost { background: linear-gradient(180deg, #FFFFFF, #DDE2EA); }
+:root[data-ui="y2k-chrome"] nav button[aria-pressed=true] { background: linear-gradient(180deg, #6C9BFA, #2563EB 55%, #1D4ED8); color: #fff; }
+
+:root[data-ui="vaporwave"] {
+  color-scheme: dark; --muka: #22D3EE;
+  --bg: #2A0A4A;
+  --bg-img: radial-gradient(ellipse 170px 170px at 50% 100%, #FFD34D 0%, #FF9A56 42%, #FF4FA3 78%, transparent 80%), repeating-linear-gradient(90deg, rgba(34, 211, 238, .13) 0 1px, transparent 1px 38px), linear-gradient(180deg, #2B0B4E 0%, #4A1470 58%, #7A1E8C 100%);
+  --surface: rgba(30, 9, 62, .92); --field: rgba(20, 5, 44, .8); --ink: #FDE9FF; --muted: #D8BDF4;
+  --line: rgba(244, 114, 182, .55); --accent: #F472B6; --accent-ink: #2A0A4A; --in: #22D3EE; --in-soft: rgba(34, 211, 238, .16);
+  --out: #FF9DBB; --out-soft: rgba(255, 120, 170, .18); --warn: #FDE68A; --warn-soft: rgba(253, 230, 138, .15);
+  --r: 12px; --rf: 8px; --rb: 8px; --rn: 8px;
+  --c1: #22D3EE; --c2: #F472B6;
+  --sh: 0 0 14px color-mix(in srgb, var(--c1) 45%, transparent), 0 0 30px color-mix(in srgb, var(--c2) 25%, transparent);
+  --shb: 0 0 12px color-mix(in srgb, var(--c2) 60%, transparent);
+}
+:root[data-ui="vaporwave"] body { background-attachment: fixed; }
+:root[data-ui="vaporwave"] h1, :root[data-ui="vaporwave"] h2, :root[data-ui="vaporwave"] .big { font-style: italic; }
+:root[data-ui="vaporwave"] .big, :root[data-ui="vaporwave"] h1 { text-shadow: 0 0 12px rgba(34, 211, 238, .55); }
+/* garis tepi gradasi dua warna, warna berganti per kartu */
+:root[data-ui="vaporwave"] .card, :root[data-ui="vaporwave"] nav, :root[data-ui="vaporwave"] .seg, :root[data-ui="vaporwave"] .smenu {
+  border: 2px solid transparent; box-shadow: 0 0 14px color-mix(in srgb, var(--c1) 45%, transparent), 0 0 28px color-mix(in srgb, var(--c2) 22%, transparent);
+  background: linear-gradient(rgba(30, 9, 62, .94), rgba(30, 9, 62, .94)) padding-box, linear-gradient(135deg, var(--c1), var(--c2)) border-box;
+}
+:root[data-ui="vaporwave"] .wrap > :nth-child(4n+1) { --c1: #22D3EE; --c2: #F472B6; }
+:root[data-ui="vaporwave"] .wrap > :nth-child(4n+2) { --c1: #F472B6; --c2: #A78BFA; }
+:root[data-ui="vaporwave"] .wrap > :nth-child(4n+3) { --c1: #FBBF24; --c2: #F472B6; }
+:root[data-ui="vaporwave"] .wrap > :nth-child(4n+4) { --c1: #A78BFA; --c2: #22D3EE; }
+:root[data-ui="vaporwave"] nav, :root[data-ui="vaporwave"] .seg { --c1: #22D3EE; --c2: #F472B6; }
+:root[data-ui="vaporwave"] nav button[aria-pressed=true], :root[data-ui="vaporwave"] .seg button[aria-pressed=true] { background: linear-gradient(120deg, #F472B6, #A78BFA); color: #2A0A4A; }
+:root[data-ui="vaporwave"] .btn:not(.ghost) { background: linear-gradient(120deg, #F472B6, #22D3EE); color: #2A0A4A; }
+:root[data-ui="vaporwave"] .track > i { background: linear-gradient(90deg, #22D3EE, #F472B6); box-shadow: 0 0 10px rgba(244, 114, 182, .6); }
+
+:root[data-ui="bauhaus"] {
+  --bg: #F3EBDD; --surface: #FFFFFF; --field: #FAF5EA; --ink: #111111; --muted: #444444;
+  --line: #111111; --accent: #D62828; --accent-ink: #FFFFFF; --in: #1346C4; --in-soft: #D6E2FF;
+  --out: #C81E1E; --out-soft: #FFD9D9; --warn: #6B5200; --warn-soft: #FFE56B;
+  --r: 0px; --rf: 0px; --rb: 0px; --rn: 0px; --bw: 2px; --sh: none;
+}
+:root[data-ui="bauhaus"] * { border-radius: 0 !important; }
+:root[data-ui="bauhaus"] h1 { font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+:root[data-ui="bauhaus"] h2 { font-weight: 800; text-transform: uppercase; letter-spacing: .05em; font-size: calc(.95rem * var(--fz, 1)); border-bottom: 3px solid #111; padding-bottom: 4px; }
+:root[data-ui="bauhaus"] .card { border-left-width: 10px; }
+:root[data-ui="bauhaus"] .wrap > .card:nth-of-type(3n+1) { border-left-color: #D62828; }
+:root[data-ui="bauhaus"] .wrap > .card:nth-of-type(3n+2) { border-left-color: #F2C200; }
+:root[data-ui="bauhaus"] .wrap > .card:nth-of-type(3n) { border-left-color: #1346C4; }
+/* kartu saldo: biru kobalt dengan lingkaran kuning dan setengah lingkaran merah */
+:root[data-ui="bauhaus"] .card:has(.big) {
+  background: radial-gradient(circle at 90% 20%, #F2C200 0 34px, transparent 35px), radial-gradient(circle at 100% 100%, #D62828 0 52px, transparent 53px), #1D4FB8;
+  color: #fff; border-color: #111; border-left-width: 2px;
+}
+:root[data-ui="bauhaus"] .card:has(.big) .lab, :root[data-ui="bauhaus"] .card:has(.big) .big { color: #fff; }
+:root[data-ui="bauhaus"] .card:has(.big) .sm { color: #E4ECFF; }
+:root[data-ui="bauhaus"] .card:has(.big) .in { color: #B9F6CA; }
+:root[data-ui="bauhaus"] .card:has(.big) .out { color: #FFD0D0; }
+:root[data-ui="bauhaus"] .card:has(.big) .grid > div { border-top-color: rgba(255, 255, 255, .6); }
+:root[data-ui="bauhaus"] input, :root[data-ui="bauhaus"] select, :root[data-ui="bauhaus"] textarea, :root[data-ui="bauhaus"] .selbtn, :root[data-ui="bauhaus"] .btn.ghost, :root[data-ui="bauhaus"] .chips button, :root[data-ui="bauhaus"] .themes button, :root[data-ui="bauhaus"] .sizes button { border: 2px solid #111; }
+:root[data-ui="bauhaus"] .chip { border: 2px solid #111; }
+:root[data-ui="bauhaus"] .chip.lunas { background: #1346C4; color: #fff; }
+:root[data-ui="bauhaus"] .chip.kurang { background: #F2C200; color: #111; }
+:root[data-ui="bauhaus"] .chip.belum { background: #D62828; color: #fff; }
+:root[data-ui="bauhaus"] nav button[aria-pressed=true], :root[data-ui="bauhaus"] .seg button[aria-pressed=true] { background: #111; color: #F2C200; }
+:root[data-ui="bauhaus"] .btn:not(.ghost) { background: #D62828; }
+:root[data-ui="bauhaus"] .btn:not(.ghost):nth-of-type(2n) { background: #1346C4; }
+:root[data-ui="bauhaus"] .track { height: 14px; border: 2px solid #111; background: #fff; }
+:root[data-ui="bauhaus"] .track > i { background: #1346C4; }
+
+:root[data-ui="hand-drawn"] {
+  --bg: #FBF7EC; --bg-img: radial-gradient(rgba(60, 50, 30, .05) 1px, transparent 1.2px); --bg-size: 14px;
+  --surface: #FFFEFA; --field: #FAF5E6; --ink: #2B2B2B; --muted: #5B5648;
+  --line: #2B2B2B; --accent: #2F5FD0; --accent-ink: #FFFFFF; --in: #2A7A33; --in-soft: #E1F1DD;
+  --out: #C0281F; --out-soft: #FBE1DC; --warn: #7A5200; --warn-soft: #F8EBC2;
+  --r: 255px 15px 225px 15px / 15px 225px 15px 255px; --rf: 14px 5px 12px 5px / 5px 12px 5px 14px; --rb: 14px 5px 12px 5px / 5px 12px 5px 14px; --rn: 12px 4px 10px 4px / 4px 10px 4px 12px; --bw: 2px;
+}
+:root[data-ui="hand-drawn"] body { background-size: 14px 14px; }
+:root[data-ui="hand-drawn"] .card { padding: 18px 20px; }
+:root[data-ui="hand-drawn"] input, :root[data-ui="hand-drawn"] select, :root[data-ui="hand-drawn"] textarea, :root[data-ui="hand-drawn"] .selbtn, :root[data-ui="hand-drawn"] .btn.ghost { border: 2px solid #2B2B2B; }
+
+/* -- Gerak kapsul tab: retro = tegas & kaku -- */
+:root[data-ui="terminal"], :root[data-ui="pixel-art"], :root[data-ui="brutalist"] { --pill-transition: left .1s linear, width .1s linear, transform .1s linear; --pg-dur: 80ms; }
+
+/* -- Tipografi per gaya UI: --font-main (teks) dan --font-mono (angka/label) -- */
+:root[data-ui="material-you"] { --font-main: "Outfit", system-ui, sans-serif; }
+:root[data-ui="glassmorphism"], :root[data-ui="liquid-glass"], :root[data-ui="aurora-gradient"], :root[data-ui="aurora-terang"] { --font-main: "DM Sans", system-ui, sans-serif; --font-mono: "Space Mono", ui-monospace, monospace; }
+:root[data-ui="skeuomorphism"] { --font-main: "Lora", Georgia, serif; --font-mono: "Courier Prime", "Courier New", monospace; }
+:root[data-ui="neobrutalism"], :root[data-ui="brutalist"] { --font-main: "Space Grotesk", system-ui, sans-serif; --font-mono: "Space Mono", ui-monospace, monospace; }
+:root[data-ui="terminal"] { --font-main: "Fira Code", ui-monospace, "Courier New", monospace; --font-mono: "Fira Code", ui-monospace, "Courier New", monospace; }
+:root[data-ui="pixel-art"] { --font-main: "Silkscreen", ui-monospace, "Courier New", monospace; --font-mono: "Silkscreen", ui-monospace, "Courier New", monospace; --fz: .85; }
+:root[data-ui="manga"] { --font-main: "Comic Neue", "Comic Sans MS", cursive; --font-mono: "Space Mono", ui-monospace, monospace; }
+:root[data-ui="y2k-chrome"], :root[data-ui="vaporwave"] { --font-main: "Syne", system-ui, sans-serif; --font-mono: "Chakra Petch", ui-monospace, monospace; }
+:root[data-ui="bauhaus"] { --font-main: "Josefin Sans", system-ui, sans-serif; --font-mono: "IBM Plex Mono", ui-monospace, monospace; }
+:root[data-ui="hand-drawn"] { --font-main: "Patrick Hand", "Segoe Print", "Comic Sans MS", cursive; --font-mono: "Kalam", "Segoe Print", cursive; --fz: 1.1; }
+
+/* -- Pemilih gaya di Pengaturan > Tampilan -- */
+.uikat { display: flex; flex-direction: column; gap: 8px; }
+.uikat > button {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding: 12px 14px;
+  border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); cursor: pointer;
+}
+.uikat > button b { display: block; font: 600 1rem/1.3 var(--fd); }
+.uikat > button small { display: block; color: var(--muted); font-size: calc(.82rem * var(--fz, 1)); margin-top: 2px; }
+.uikat > button[aria-expanded="true"] { border-color: var(--accent); }
+.uikat > button svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .15s; }
+.uikat > button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.uigaya { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 2px 0 6px; }
+.uigaya button { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: calc(.85rem * var(--fz, 1)); cursor: pointer; text-align: left; }
+.uigaya button[aria-pressed="true"] { border-color: var(--accent); }
+.uigaya .sw { display: block; width: 100%; height: 34px; border-radius: 8px; border: 1px solid rgba(128, 128, 128, .45); }
+.uigaya small { color: var(--muted); font-weight: 400; font-size: calc(.75rem * var(--fz, 1)); }
+.themes.kunci { opacity: .4; pointer-events: none; }
+/* Kartu iuran mendesak (tenggat H-7 / lewat, masih ada yang belum lunas): palet sama dengan banner tunggakan Kas (.alert.red) */
+:root[data-ui] .card.ibk.urg { background: var(--out-soft); color: var(--out); }
+:root[data-ui] .card.ibk.urg b, :root[data-ui] .card.ibk.urg .sm, :root[data-ui] .card.ibk.urg .sm b { color: var(--out); }
+:root[data-ui] .card.ibk.urg .tg { font-weight: 700; }
+:root[data-ui] .card.ibk.urg .track > i { background: var(--out); }
+/* penyesuaian kontras (>= 4,5) untuk dua gaya yang paletnya berbeda */
+:root[data-ui="bauhaus"] .card.ibk.urg { --out: #B01E1E; }
+:root[data-ui="glassmorphism"] .card.ibk.urg { background: rgba(120, 20, 30, .45); --out: #FFC9C4; }
+/* banner tunggakan Kas di Glassmorphism: latar marun sama dengan kartu iuran mendesak + garis tepi merah lembut transparan */
+:root[data-ui="glassmorphism"] .alert.red.tung { background: rgba(120, 20, 30, .45); border: 1px solid rgba(255, 150, 145, .38); color: #FFC9C4; }
