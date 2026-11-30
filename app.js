@@ -700,28 +700,45 @@
     var j = new Date().getHours();
     return 'Selamat ' + (j < 11 ? 'Pagi' : j < 15 ? 'Siang' : j < 18 ? 'Sore' : 'Malam') + ',';
   }
-  /** kacamata = Host/Bendahara/Dev; memelas = anggota yang dipilih masih menunggak; selain itu senang (ramah) */
+  /** Berkas gambar maskot kucing per kondisi (harus sama dengan daftar SHELL di sw.js). */
+  var MASKOT = {
+    pengurus: '(Batch 2) gambar 1.png',
+    tamu: '(batch 1) gambar 6.png',
+    lunas: '(batch 2) gambar 7.png',
+    dimuka: '(batch 2) gambar 2.png',
+    kurang: '(batch 1) gambar 5.png',
+    belum: '(batch 1) gambar 7.png',
+    tunggak: '(batch 1) gambar 3.png',
+    offline: '(batch 1) gambar 9.png',
+    laporan: '(batch 2) gambar 5.png',
+    tentang: '(batch 2) gambar 6.png',
+    kosong: '(batch 2) gambar 8.png',
+    hapus: '(batch 1) gambar 2.png'
+  };
+  /** Kondisi maskot; yang paling atas menang: hapus > offline/kas minus > Tentang > kosong > laporan/target 100% > peran > status anggota */
   function ekspresi() {
-    if (isDev || isHost || canEdit) return 'kacamata';
+    if (armed) return 'hapus';
+    var st = $('#stale');
+    if ((st && !st.hidden) || (siap() && mode() !== 'iuran' &&
+        sum(P, jml) + sum(X.filter(function (x) { return x.kind === 'masuk'; }), jml) - sum(X.filter(function (x) { return x.kind !== 'masuk'; }), jml) < 0)) return 'offline';
+    if (tab === 'set' && sub === 'tentang') return 'tentang';
+    if ($('#view .ks')) return 'kosong';
+    if (tab === 'laporan') return 'laporan';
+    if (tab !== 'set' && mode() === 'iuran' && iSel) {
+      try {
+        var ib = IUR.filter(function (x) { return x.id === iSel; })[0], rg = ib && ib.per > 0 ? ringI(ib) : null;
+        if (rg && rg.n > 0 && rg.lunas === rg.n) return 'laporan';
+      } catch (e) {}
+    }
+    if (isDev || isHost || canEdit) return 'pengurus';
     var a = akuAnggota();
-    return a && isAktif(a) && a.kurang > 0 ? 'memelas' : 'senang';
+    if (!a) return 'tamu';
+    if (!isAktif(a) || a.kurang === 0) return a.dimuka > 0 ? 'dimuka' : 'lunas';
+    if (a.st === 'kurang') return 'kurang';
+    return a.rows.filter(function (r) { return !r.fut && r.c < r.n; }).length > 1 ? 'tunggak' : 'belum';
   }
   function maskotSvg(ex) {
-    var tk = 'fill="none" stroke="#4A2F05" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"';
-    var w = {
-      senang: '<path ' + tk + ' d="M26 40Q31 33 36 40M44 40Q49 33 54 40"/><path ' + tk + ' d="M32 50Q40 60 48 50"/>' +
-              '<circle cx="24" cy="50" r="4" fill="#F28B82" opacity=".6"/><circle cx="56" cy="50" r="4" fill="#F28B82" opacity=".6"/>',
-      memelas: '<circle cx="31" cy="41" r="3.4" fill="#4A2F05"/><circle cx="49" cy="41" r="3.4" fill="#4A2F05"/>' +
-               '<circle cx="32" cy="40" r="1" fill="#fff"/><circle cx="50" cy="40" r="1" fill="#fff"/>' +
-               '<path ' + tk + ' d="M25 36L36 31M55 36L44 31"/><path ' + tk + ' d="M32 57Q36 51 40 55Q44 59 48 53"/>' +
-               '<path d="M63 20Q57 29 63 33Q69 29 63 20Z" fill="#6EC1F2" stroke="#2E86C1" stroke-width="1.5"/>',
-      kacamata: '<rect x="23" y="33" width="15" height="11" rx="3.5" fill="#1B1B1B"/><rect x="42" y="33" width="15" height="11" rx="3.5" fill="#1B1B1B"/>' +
-                '<path d="M38 37H42" stroke="#1B1B1B" stroke-width="3"/><path d="M26 36L30 36M45 36L49 36" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>' +
-                '<path ' + tk + ' d="M33 52Q40 58 47 52"/>'
-    }[ex];
-    return '<svg viewBox="0 0 80 80" focusable="false"><circle cx="40" cy="43" r="31" fill="#D9A02B"/>' +
-      '<circle cx="40" cy="40" r="31" fill="#F6C343" stroke="#B7791F" stroke-width="3"/><circle cx="40" cy="40" r="25" fill="none" stroke="#E0A526" stroke-width="2"/>' +
-      '<path d="M20 26Q24 18 33 15" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/>' + w + '</svg>';
+    return '<img src="' + encodeURI(MASKOT[ex] || MASKOT.tamu) + '" alt="" width="44" height="44" decoding="async" draggable="false">';
   }
   function renderHero() {
     var h = $('#hero'); if (!h) return;
@@ -732,6 +749,14 @@
     $('#hsub').hidden = !!nm || !KODE;
     $('#hedit').hidden = !(canEdit && KODE);   /* hanya Host/Pengurus; tamu mengaturnya lewat kartu STATUS KAS SAYA */
   }
+  /* Maskot mengikuti isi layar: render ulang saat #view berubah (tab, daftar kosong, tombol Yakin?) atau banner #stale muncul/hilang */
+  (function () {
+    var raf = 0, jadwal = function () { if (!raf) raf = requestAnimationFrame(function () { raf = 0; renderHero(); }); };
+    if (!window.MutationObserver) return;
+    var v = $('#view'), st = $('#stale');
+    if (v) new MutationObserver(jadwal).observe(v, { childList: true, subtree: true });
+    if (st) new MutationObserver(jadwal).observe(st, { attributes: true, attributeFilter: ['hidden'] });
+  })();
   /* Ketuk atau tarik ke bawah kotak sapaan = buka Pengaturan (pil room dan lencana punya fungsi sendiri) */
   (function () {
     var hr = $('#hero'), y0 = null, x0 = 0, dy = 0, seret = false, tSeret = 0, raf = 0;
@@ -1142,7 +1167,7 @@
     }).join('');
 
     $('#list').innerHTML = html ||
-      '<p class="sm">' + (M.length ? 'Tidak ada yang cocok.' : 'Belum ada anggota.' + (canEdit ? ' Ketuk Tambah atau impor anggota di bawah.' : '')) + '</p>';
+      '<p class="sm ks">' + (M.length ? 'Tidak ada yang cocok.' : 'Belum ada anggota.' + (canEdit ? ' Ketuk Tambah atau impor anggota di bawah.' : '')) + '</p>';
   }
 
   function detail(m) {
@@ -1560,7 +1585,7 @@
                '<button class="btn ghost sm2 del" data-a="' + h.a + '" data-id="' + h.id + '">' +
                  (armed === h.a + h.id ? 'Yakin?' : 'Hapus') + '</button>' +
              '</span></div>';
-    }).join('') || '<p class="sm">Belum ada catatan.</p>') +
+    }).join('') || '<p class="sm ks">Belum ada catatan.</p>') +
       (semuaH.length > histN ? '<button class="btn ghost" type="button" data-a="more" style="margin-top:8px">Tampilkan lebih banyak</button>' : '');
     if ($('#hjm')) maskRupiah($('#hjm'));
   }
@@ -1986,7 +2011,7 @@
       '<div class="card"><h2>Rekap</h2><p class="sm">Bagikan atau simpan ringkasan iuran ini.</p>' +
         '<div class="row"><button class="btn ghost" type="button" data-a="ibr" data-id="' + i.id + '">Salin ringkasan</button>' +
         '<button class="btn ghost" type="button" data-a="ibu" data-id="' + i.id + '">Unduh rekap (CSV)</button></div></div>' +
-      '<div class="card" id="ibpes"><h2>Peserta</h2>' + (peserta || '<p class="sm">Belum ada anggota.</p>') + '</div>' +
+      '<div class="card" id="ibpes"><h2>Peserta</h2>' + (peserta || '<p class="sm ks">Belum ada anggota.</p>') + '</div>' +
       '<div class="card"><h2>Pembayaran</h2>' + (bayar || '<p class="sm">Belum ada pembayaran.</p>') + '</div>' +
       '<div class="card"><h2>Pengeluaran</h2>' + (keluarList || '<p class="sm">Belum ada pengeluaran.' + (canEdit && !i.tutup ? ' Catat di tab Catat.' : '') + '</p>') + '</div>';
   }
@@ -2017,7 +2042,7 @@
       var row = '<div class="m" data-s="' + m.id + '"><div><b>' + esc(m.nama) + '</b><small>' + esc(m.nim || 'tanpa NIM') + '</small></div>' +
         '<div style="text-align:right">' + chip + '</div></div>';
       return sel === m.id ? row + detailI(m) : row;
-    }).join('') || '<p class="sm">' + (M.length ? 'Tidak ada yang cocok.' : 'Belum ada anggota.' + (canEdit ? ' Ketuk Tambah atau impor anggota di bawah.' : '')) + '</p>';
+    }).join('') || '<p class="sm ks">' + (M.length ? 'Tidak ada yang cocok.' : 'Belum ada anggota.' + (canEdit ? ' Ketuk Tambah atau impor anggota di bawah.' : '')) + '</p>';
   }
   function detailI(m) {
     var tabel = IUR.length
@@ -2069,7 +2094,7 @@
         '<span class="mono ' + h.t + '">' + (h.t === 'in' ? '+' : '-') + rp(h.j) + '</span>' +
         (h.kunci ? '<span class="sm">terkunci</span>'
                  : '<span class="acts"><button class="btn ghost sm2 del" data-a="' + h.a + '" data-id="' + h.id + '">' + (armed === h.a + h.id ? 'Yakin?' : 'Hapus') + '</button></span>') + '</div>';
-    }).join('') || '<p class="sm">Belum ada catatan.</p>') +
+    }).join('') || '<p class="sm ks">Belum ada catatan.</p>') +
       (semuaH.length > histN ? '<button class="btn ghost" type="button" data-a="more" style="margin-top:8px">Tampilkan lebih banyak</button>' : '');
   }
   /** Isi otomatis jumlah dengan sisa yang belum dibayar (bila iuran bernominal tetap). */
