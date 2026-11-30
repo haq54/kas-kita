@@ -1,4 +1,4 @@
-var V='kaskita-v43',SHELL=['./','index.html','themes.css?v=52','app.js?v=52'];
+var V='kaskita-v44',SHELL=['./','index.html','themes.css?v=53','app.js?v=53'];
 /* Catatan rilis: nomor ?v= di index.html, SHELL ini, dan nama cache V dinaikkan bersama setiap kali themes.css / app.js berubah. */
 /* Tiap berkas dimasukkan sendiri-sendiri: satu berkas yang gagal tidak lagi membatalkan seluruh pemasangan. */
 self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return Promise.all(SHELL.map(function(u){return c.add(new Request(u,{cache:'reload'})).catch(function(){})}))}).then(function(){return self.skipWaiting()}))});

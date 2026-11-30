@@ -730,6 +730,7 @@
     if (m.getAttribute('data-ex') !== ex) { m.setAttribute('data-ex', ex); m.innerHTML = maskotSvg(ex); }
     $('#sapa').textContent = sapaan(); $('#hnama').textContent = nm || 'Anggota Kelas';
     $('#hsub').hidden = !!nm || !KODE;
+    $('#hedit').hidden = !(canEdit && KODE);   /* hanya Host/Pengurus; tamu mengaturnya lewat kartu STATUS KAS SAYA */
   }
   /* Ketuk atau tarik ke bawah kotak sapaan = buka Pengaturan (pil room dan lencana punya fungsi sendiri) */
   (function () {
@@ -739,15 +740,16 @@
     function lepasTekan() { hr.classList.remove('menekan'); }
     function pasangTarik() { raf = 0; hr.style.setProperty('--tarik', Math.max(0, Math.min(dy * .5, 36)) + 'px'); }
     /* Efek tekan kotak hanya bila sentuhan mulai di luar tombol room/peran; tombol punya efek sendiri (:active) */
-    hr.addEventListener('pointerdown', function (e) { if (!e.target.closest('.hero-r') && tab !== 'set') hr.classList.add('menekan'); });
+    hr.addEventListener('pointerdown', function (e) { if (!e.target.closest('.hero-r, #hedit') && tab !== 'set') hr.classList.add('menekan'); });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { hr.addEventListener(n, lepasTekan); });
-    ['#rpill', '#role'].forEach(function (q) {
+    $('#hedit').onclick = function () { if (akuAnggota()) bukaMenuGanti(); else bukaPilihAnggota(); };   /* pensil: nickname bila sudah tertaut, kalau belum pilih nama dulu */
+    ['#rpill', '#role', '#hedit'].forEach(function (q) {
       var el = $(q), lepas = function () { el.classList.remove('tekan'); };
       el.addEventListener('pointerdown', function (e) { e.stopPropagation(); el.classList.add('tekan'); });   /* tidak tembus ke kotak; efek tekan tombol sendiri */
       ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { el.addEventListener(n, lepas); });
     });
     hr.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1 || tab === 'set' || e.target.closest('.hero-r')) { y0 = null; return; }
+      if (e.touches.length !== 1 || tab === 'set' || e.target.closest('.hero-r, #hedit')) { y0 = null; return; }
       y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; seret = false;
     }, { passive: true });
     hr.addEventListener('touchmove', function (e) {
@@ -767,7 +769,7 @@
     }
     hr.addEventListener('touchend', selesai); hr.addEventListener('touchcancel', selesai);
     hr.addEventListener('click', function (e) {
-      if (e.target.closest('.hero-r') || Date.now() - tSeret < 500) return;
+      if (e.target.closest('.hero-r, #hedit') || Date.now() - tSeret < 500) return;
       bukaPengaturan();
     });
   })();
@@ -2547,7 +2549,7 @@
             }).join('') + '</div>' +
           '<p class="sm">Contoh: saldo kas <b class="mono">Rp 1.250.000</b></p></div>';
     } else if (sub === 'tentang') {
-      h = '<div class="card"><p><b>Kaskita</b> &middot; versi 5.2</p>' +
+      h = '<div class="card"><p><b>Kaskita</b> &middot; versi 5.3</p>' +
           '<p class="sm">Catatan kas disimpan di server dan bisa dilihat siapa saja yang tahu kode room: nama anggota, NIM, dan status bayar. Hanya Host dan bendahara yang bisa mengubahnya. Jaga kode room, dan jangan membagikannya di tempat umum.</p></div>';
     }
     $('#view').innerHTML = '<div class="wrap"><div class="shead"><h2>' + (sub ? SET_JUDUL[sub] : 'Pengaturan') +
