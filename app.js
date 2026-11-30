@@ -702,7 +702,7 @@
   }
   /** Berkas gambar maskot kucing per kondisi (harus sama dengan daftar SHELL di sw.js). */
   var MASKOT = {
-    pengurus: '(Batch 2) gambar 1.png',
+    pengurus: '(batch 2) gambar 1.png',
     tamu: '(batch 1) gambar 6.png',
     lunas: '(batch 2) gambar 7.png',
     dimuka: '(batch 2) gambar 2.png',
