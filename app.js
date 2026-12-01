@@ -785,7 +785,7 @@
       l.appendChild(a);
     });
   }
-  /** Tahap 2: pilih gambar untuk satu kondisi (dari Pengaturan > Tampilan) */
+  /** Tahap 2: pilih gambar untuk satu kondisi (dari Pengaturan > Tampilan): grid 3 kolom berisi gambar saja */
   function bukaPetaMaskot(c) {
     lbBuka(LABEL_MASKOT[c], false, function (l) {
       l.innerHTML = '';
@@ -793,10 +793,27 @@
         var o = petaMaskot(); if (v) o[c] = v; else delete o[c];
         lsSet('kk-mpeta', JSON.stringify(o)); lbTutup(); renderHero(); if (tab === 'set' && sub === 'tampilan') fSet();
       };
-      barisPilihMaskot(l, c, 'Bawaan', 'Gambar asli untuk kondisi ini', !p[c], function () { simpan(''); });
-      Object.keys(MASKOT).forEach(function (k) {
-        if (k !== c) barisPilihMaskot(l, k, LABEL_MASKOT[k], '', p[c] === k, function () { simpan(k); });
-      });
+      var g = document.createElement('div'); g.setAttribute('role', 'listbox');
+      g.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:4px 0 0';
+      var ubin = function (k, terpilih, aksi) {   /* k kosong = ubin "Bawaan" (satu-satunya yang bertulisan) */
+        var b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'option');
+        b.setAttribute('aria-selected', String(terpilih)); b.setAttribute('aria-label', k ? LABEL_MASKOT[k] : 'Bawaan');
+        b.style.cssText = 'position:relative;aspect-ratio:1;display:flex;align-items:center;justify-content:center;padding:8px;cursor:pointer;' +
+          'background:var(--field);color:var(--ink);font-weight:600;border-radius:12px;border:' + (terpilih ? '3px solid var(--accent)' : '1px solid var(--line)');
+        if (k) {
+          var im = document.createElement('img'); im.src = encodeURI(MASKOT[k]); im.alt = ''; im.draggable = false;
+          im.style.cssText = 'width:100%;height:100%;object-fit:contain;pointer-events:none'; b.appendChild(im);
+        } else b.textContent = 'Bawaan';
+        if (terpilih) {
+          var ck = document.createElement('span'); ck.textContent = '\u2713'; ck.setAttribute('aria-hidden', 'true');
+          ck.style.cssText = 'position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;line-height:1;background:var(--accent);color:var(--accent-ink)';
+          b.appendChild(ck);
+        }
+        b.addEventListener('click', aksi); g.appendChild(b);
+      };
+      ubin('', !p[c], function () { simpan(''); });
+      Object.keys(MASKOT).forEach(function (k) { if (k !== c) ubin(k, p[c] === k, function () { simpan(k); }); });
+      l.appendChild(g);
     });
   }
   /** Kartu "Maskot" di Pengaturan > Tampilan */
