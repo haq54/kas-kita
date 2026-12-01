@@ -150,8 +150,7 @@
   }
 
   function note(msg, cls) {
-    var n = $('#note'); n.textContent = '';
-    if (msg) { var d = document.createElement('div'); d.className = 'alert ' + (cls || ''); d.textContent = msg; n.appendChild(d); }
+    $('#note').innerHTML = msg ? '<div class="alert ' + (cls || '') + '">' + msg + '</div>' : '';
   }
 
   /** Tombol dua ketukan: true bila ketukan kedua terjadi dalam 3,5 detik. */
@@ -202,7 +201,7 @@
   function simpan(isi, aksi, ket) {
     var b = db.batch();
     isi(b);
-    b.set(db.collection('log').doc(), { ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi), uid: auth.currentUser.uid });
+    b.set(db.collection('log').doc(), { ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi) });
     if (isDev) audit(KODE, RNAMA, aksi, ket, b);
     return tulis(b.commit());
   }
@@ -330,26 +329,7 @@
     }).catch(function () { msg.className = 'err'; msg.textContent = 'Belum bisa menghubungi server. Cek internet.'; });
   }
 
-  /** Rules mewajibkan email terverifikasi untuk membuat room; muat ulang status dan token dulu. */
-  function emailTerverifikasi(u) {
-    if (isDev || u.emailVerified) return Promise.resolve(true);
-    return u.reload().then(function () {
-      if (!auth.currentUser.emailVerified) return false;
-      return auth.currentUser.getIdToken(true).then(function () { return true; });
-    }).catch(function () { return false; });
-  }
   function buatRoom(tombol) {
-    var u = auth && auth.currentUser, msg = $('#rmsg');
-    if (!u) { buatRoomLangsung(tombol); return; }
-    msg.className = 'sm'; msg.textContent = 'Memeriksa email…';
-    emailTerverifikasi(u).then(function (ok) {
-      if (ok) { buatRoomLangsung(tombol); return; }
-      msg.className = 'err';
-      msg.textContent = 'Email belum terverifikasi. Buka tautan di email dari Firebase (cek folder spam), lalu ketuk Buat room lagi. Email baru sudah dikirim ulang.';
-      try { u.sendEmailVerification().catch(function () {}); } catch (e) {}
-    });
-  }
-  function buatRoomLangsung(tombol) {
     var u = auth && auth.currentUser, msg = $('#rmsg');
     if (!u) { msg.className = 'err'; msg.textContent = 'Masuk atau daftar akun dulu.'; return; }
     var nama = $('#rn').value.trim().replace(/\s+/g, ' ').slice(0, 40);
@@ -362,14 +342,14 @@
       var root = fdb.collection('groups').doc(kode), b = fdb.batch();
       var roles = { label: {} };
       roles[u.uid] = 'host';
-      roles.label[u.uid] = 'Host';
+      roles.label[u.uid] = u.email || 'Host';
       b.set(root, { nama: nama, pembuat: u.uid, dibuat: Date.now() });
       b.set(root.collection('akses').doc('roles'), roles);
       return b.commit();
     }).then(function () {
       var r = ruang(kodeBaru), b2 = fdb.batch();
       b2.set(r.doc('cfg/main'), { base: periode === 'minggu' ? 5000 : 10000, naik: [], periode: periode });
-      b2.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama, uid: u.uid });
+      b2.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama });
       return b2.commit();
     }).then(function () { pilihRoom(kodeBaru, nama); })
       .catch(function () {
@@ -434,8 +414,8 @@
   function namaBerkas(ext) { return 'kas-' + (KODE || 'room').toLowerCase() + '-' + today() + '.' + ext; }
   function unduhCadangan() {
     var isi = { versi: 2, room: RNAMA, kode: KODE, waktu: new Date().toISOString(), cfg: CFG, fitur: FITUR, bayar: BAYAR, members: M, pay: P, exp: X, log: LOG, iur: IUR, ipay: IP, iexp: IX };
-    unduh(namaBerkas('json').replace('kas-', 'arsip-'), JSON.stringify(isi, null, 1), 'application/json');
-    var dm = $('#dmsg'); if (dm) dm.textContent = 'Arsip diunduh: ' + M.length + ' anggota, ' + P.length + ' catatan kas, ' + X.length + ' catatan lain, ' + IUR.length + ' iuran bersama.';
+    unduh(namaBerkas('json'), JSON.stringify(isi, null, 1), 'application/json');
+    var dm = $('#dmsg'); if (dm) dm.textContent = 'Cadangan diunduh: ' + M.length + ' anggota, ' + P.length + ' catatan kas, ' + X.length + ' catatan lain, ' + IUR.length + ' iuran bersama.';
   }
   function teksRingkasKas() {
     var saldo = sum(P, jml) + sum(X.filter(function (x) { return x.kind === 'masuk'; }), jml) - sum(X.filter(function (x) { return x.kind !== 'masuk'; }), jml);
@@ -448,7 +428,7 @@
     return t.join('\n');
   }
   function unduhRekap() {
-    var q = csvQ;
+    var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
     var baris = [['Nama', 'NIM', 'Status', 'Mulai ditagih', 'Total dibayar', 'Total ditagih', 'Kurang', 'Bayar di muka'].map(q).join(',')];
     D.slice().sort(byNama).forEach(function (m) {
       baris.push([m.nama, m.nim, isAktif(m) ? (m.kurang > 0 ? 'Belum lunas' : 'Lunas') : 'Nonaktif', m.mulai, m.paid, m.tagih, m.kurang, m.dimuka].map(q).join(','));
@@ -735,8 +715,8 @@
     kosong: '(batch 2) gambar 8.png',
     hapus: '(batch 1) gambar 2.png'
   };
-  /** Kondisi maskot; yang paling atas menang: hapus > offline/kas minus > Tentang > kosong > laporan/target 100% > peran > status anggota */
-  function ekspresi() {
+  /** Kondisi aplikasi saat ini (kunci MASKOT); yang paling atas menang: hapus > offline/kas minus > Tentang > kosong > laporan/iuran 100% di Beranda > pengurus (belum tertaut atau di Pengaturan) > status anggota */
+  function kondisiMaskot() {
     if (armed) return 'hapus';
     var st = $('#stale');
     if ((st && !st.hidden) || (siap() && mode() !== 'iuran' &&
@@ -744,18 +724,98 @@
     if (tab === 'set' && sub === 'tentang') return 'tentang';
     if ($('#view .ks')) return 'kosong';
     if (tab === 'laporan') return 'laporan';
-    if (tab !== 'set' && mode() === 'iuran' && iSel) {
+    if (tab === 'home' && mode() === 'iuran' && siapIB()) {   /* Beranda iuran: ada iuran berjalan yang pesertanya lunas semua */
       try {
-        var ib = IUR.filter(function (x) { return x.id === iSel; })[0], rg = ib && ib.per > 0 ? ringI(ib) : null;
-        if (rg && rg.n > 0 && rg.lunas === rg.n) return 'laporan';
+        if (IUR.some(function (ib) { if (ib.tutup || !(ib.per > 0)) return false; var rg = ringI(ib); return rg.n > 0 && rg.lunas === rg.n; })) return 'laporan';
       } catch (e) {}
     }
-    if (isDev || isHost || canEdit) return 'pengurus';
-    var a = akuAnggota();
+    var a = akuAnggota(), pengurus = isDev || isHost || canEdit;
+    if (pengurus && (!a || tab === 'set')) return 'pengurus';   /* pengurus yang sudah tertaut sebagai anggota melihat gambar statusnya sendiri di luar Pengaturan */
     if (!a) return 'tamu';
     if (!isAktif(a) || a.kurang === 0) return a.dimuka > 0 ? 'dimuka' : 'lunas';
     if (a.st === 'kurang') return 'kurang';
     return a.rows.filter(function (r) { return !r.fut && r.c < r.n; }).length > 1 ? 'tunggak' : 'belum';
+  }
+  var LABEL_MASKOT = {
+    pengurus: 'Pengurus', tamu: 'Tamu belum pilih nama', lunas: 'Anggota lunas', dimuka: 'Lunas + bayar di muka',
+    kurang: 'Kurang / cicil sebagian', belum: 'Belum bayar 1 periode', tunggak: 'Menunggak lebih dari 1 periode',
+    offline: 'Offline atau kas minus', laporan: 'Laporan atau target 100%', tentang: 'Pengaturan > Tentang',
+    kosong: 'Daftar atau pencarian kosong', hapus: 'Konfirmasi hapus'
+  };
+  /** Pilihan pengguna (disimpan di perangkat ini): kk-mkunci = gambar dikunci ('' = otomatis); kk-mpeta = {kondisi: gambar} */
+  function kunciMaskot() { var k = lsGet('kk-mkunci'); return k && MASKOT.hasOwnProperty(k) ? k : ''; }
+  function petaMaskot() {
+    var o = {}; try { o = JSON.parse(lsGet('kk-mpeta') || '{}') || {}; } catch (e) {}
+    var h = {}; Object.keys(o).forEach(function (c) { if (MASKOT.hasOwnProperty(c) && MASKOT.hasOwnProperty(o[c])) h[c] = o[c]; });
+    return h;
+  }
+  /** Gambar yang tampil: dikunci > dipetakan per kondisi > bawaan sesuai kondisi */
+  function ekspresi() {
+    var k = kunciMaskot(); if (k) return k;
+    var c = kondisiMaskot(); return petaMaskot()[c] || c;
+  }
+  function gambarMaskotEl(k, px) {
+    var i = document.createElement('img'); i.src = encodeURI(MASKOT[k]); i.alt = ''; i.width = px; i.height = px; i.draggable = false;
+    i.style.cssText = 'width:' + px + 'px;height:' + px + 'px;object-fit:contain;flex:none';
+    return i;
+  }
+  /** Baris pilihan di lembar bawah: gambar kecil + judul + keterangan; tanda "terpilih" lewat aria-selected */
+  function barisPilihMaskot(l, k, judul, ket, terpilih, aksi) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'sho'; b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', String(terpilih));
+    var kiri = document.createElement('span'); kiri.style.cssText = 'display:flex;align-items:center;gap:12px;min-width:0';
+    if (k) kiri.appendChild(gambarMaskotEl(k, 40));
+    var tk = document.createElement('span'), t = document.createElement('span'); t.textContent = judul; tk.appendChild(t);
+    if (ket) { var sm = document.createElement('small'); sm.textContent = ket; tk.appendChild(sm); }
+    kiri.appendChild(tk); b.appendChild(kiri);
+    b.addEventListener('click', aksi); l.appendChild(b);
+  }
+  /** Tahap 1: ketuk maskot di header = Otomatis atau kunci ke satu gambar */
+  function bukaPilihMaskot() {
+    lbBuka('Maskot', false, function (l) {
+      l.innerHTML = '';
+      var kunci = kunciMaskot();
+      barisPilihMaskot(l, '', 'Otomatis (sesuai kondisi)', 'Sekarang: ' + LABEL_MASKOT[kondisiMaskot()], !kunci, function () { lsSet('kk-mkunci', ''); lbTutup(); renderHero(); });
+      Object.keys(MASKOT).forEach(function (k) {
+        barisPilihMaskot(l, k, 'Kunci ke gambar ini', LABEL_MASKOT[k], kunci === k, function () { lsSet('kk-mkunci', k); lbTutup(); renderHero(); });
+      });
+      var a = document.createElement('button'); a.type = 'button'; a.className = 'lnk'; a.textContent = 'Atur gambar per kondisi';
+      a.style.margin = '8px 12px 0';
+      a.addEventListener('click', function () { lbTutup(); if (!(tab === 'set' && sub === 'tampilan')) openSet('tampilan'); });
+      l.appendChild(a);
+    });
+  }
+  /** Tahap 2: pilih gambar untuk satu kondisi (dari Pengaturan > Tampilan) */
+  function bukaPetaMaskot(c) {
+    lbBuka(LABEL_MASKOT[c], false, function (l) {
+      l.innerHTML = '';
+      var p = petaMaskot(), simpan = function (v) {
+        var o = petaMaskot(); if (v) o[c] = v; else delete o[c];
+        lsSet('kk-mpeta', JSON.stringify(o)); lbTutup(); renderHero(); if (tab === 'set' && sub === 'tampilan') fSet();
+      };
+      barisPilihMaskot(l, c, 'Bawaan', 'Gambar asli untuk kondisi ini', !p[c], function () { simpan(''); });
+      Object.keys(MASKOT).forEach(function (k) {
+        if (k !== c) barisPilihMaskot(l, k, LABEL_MASKOT[k], '', p[c] === k, function () { simpan(k); });
+      });
+    });
+  }
+  /** Kartu "Maskot" di Pengaturan > Tampilan */
+  function kartuMaskotSet() {
+    var p = petaMaskot(), kunci = kunciMaskot();
+    return '<div class="card"><p class="sm">Maskot (berlaku di perangkat ini)</p>' +
+      (kunci ? '<div class="alert">Maskot sedang dikunci ke gambar &ldquo;' + esc(LABEL_MASKOT[kunci]) + '&rdquo;, jadi pilihan di bawah belum dipakai. <button class="lnk" type="button" data-mk-oto>Kembali ke otomatis</button></div>' : '') +
+      '<div class="smenu">' + Object.keys(MASKOT).map(function (c) {
+        var k = p[c] || c;
+        return '<button type="button" data-mk="' + c + '"><img src="' + esc(encodeURI(MASKOT[k])) + '" alt="" width="36" height="36" style="width:36px;height:36px;object-fit:contain;flex:none;stroke:none">' +
+          '<span><b>' + esc(LABEL_MASKOT[c]) + '</b><small>' + (p[c] ? esc(LABEL_MASKOT[p[c]]) : 'Bawaan') + '</small></span></button>';
+      }).join('') + '</div>' +
+      '<button class="btn ghost" type="button" data-mk-reset>Kembalikan semua ke bawaan</button></div>';
+  }
+  function pasangMaskotSet() {
+    var v = $('#view');
+    Array.prototype.forEach.call(v.querySelectorAll('[data-mk]'), function (b) { b.onclick = function () { bukaPetaMaskot(b.getAttribute('data-mk')); }; });
+    var r = v.querySelector('[data-mk-reset]'); if (r) r.onclick = function () { lsSet('kk-mpeta', '{}'); lsSet('kk-mkunci', ''); renderHero(); fSet(); };
+    var o = v.querySelector('[data-mk-oto]'); if (o) o.onclick = function () { lsSet('kk-mkunci', ''); renderHero(); fSet(); };
   }
   function maskotSvg(ex) {
     return '<img src="' + encodeURI(MASKOT[ex] || MASKOT.tamu) + '" alt="" width="44" height="44" decoding="async" draggable="false">';
@@ -785,8 +845,15 @@
     function lepasTekan() { hr.classList.remove('menekan'); }
     function pasangTarik() { raf = 0; hr.style.setProperty('--tarik', Math.max(0, Math.min(dy * .5, 36)) + 'px'); }
     /* Efek tekan kotak hanya bila sentuhan mulai di luar tombol room/peran; tombol punya efek sendiri (:active) */
-    hr.addEventListener('pointerdown', function (e) { if (!e.target.closest('.hero-r, #hedit') && tab !== 'set') hr.classList.add('menekan'); });
+    hr.addEventListener('pointerdown', function (e) { if (!e.target.closest('.hero-r, #hedit, #mascot') && tab !== 'set') hr.classList.add('menekan'); });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { hr.addEventListener(n, lepasTekan); });
+    (function () {   /* ketuk maskot = pilih gambar (bukan buka Pengaturan) */
+      var mk = $('#mascot'); if (!mk) return;
+      mk.removeAttribute('aria-hidden'); mk.setAttribute('role', 'button'); mk.setAttribute('tabindex', '0'); mk.setAttribute('aria-label', 'Ganti maskot');
+      mk.style.cursor = 'pointer';
+      mk.addEventListener('click', function (e) { e.stopPropagation(); bukaPilihMaskot(); });
+      mk.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bukaPilihMaskot(); } });
+    })();
     $('#hedit').onclick = function () { if (akuAnggota()) bukaMenuGanti(); else bukaPilihAnggota(); };   /* pensil: nickname bila sudah tertaut, kalau belum pilih nama dulu */
     ['#rpill', '#role', '#hedit'].forEach(function (q) {
       var el = $(q), lepas = function () { el.classList.remove('tekan'); };
@@ -794,7 +861,7 @@
       ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { el.addEventListener(n, lepas); });
     });
     hr.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1 || tab === 'set' || e.target.closest('.hero-r, #hedit')) { y0 = null; return; }
+      if (e.touches.length !== 1 || tab === 'set' || e.target.closest('.hero-r, #hedit, #mascot')) { y0 = null; return; }
       y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; seret = false;
     }, { passive: true });
     hr.addEventListener('touchmove', function (e) {
@@ -814,7 +881,7 @@
     }
     hr.addEventListener('touchend', selesai); hr.addEventListener('touchcancel', selesai);
     hr.addEventListener('click', function (e) {
-      if (e.target.closest('.hero-r, #hedit') || Date.now() - tSeret < 500) return;
+      if (e.target.closest('.hero-r, #hedit, #mascot') || Date.now() - tSeret < 500) return;
       bukaPengaturan();
     });
   })();
@@ -2207,11 +2274,7 @@
     else t.push('', 'Semua anggota sudah lunas.');
     return t.join('\n');
   }
-  function csvQ(v) {
-    v = String(v == null ? '' : v);
-    if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;   // netralkan rumus Excel
-    return '"' + v.replace(/"/g, '""') + '"';
-  }
+  function csvQ(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
   function unduhRekapIB(id) {
     var i = IUR.filter(function (x) { return x.id === id; })[0];
     if (!i) return;
@@ -2433,7 +2496,7 @@
       if (isDev) it.push(['semua', 'Semua room', 'Khusus Dev: lihat dan masuk ke room mana pun']);
       if (isHost || canEdit) it.push(['kelola', 'Kelola room', isHost ? 'Fitur, pengurus, metode bayar, dan anggota' : 'Anggota dan nominal kas']);
       it.push(['tampilan', 'Tampilan', 'Gaya UI, tema warna, dan ukuran teks']);
-      if (canEdit) it.push(['data', 'Data', 'Arsip data (JSON)']);
+      if (canEdit) it.push(['data', 'Data', 'Cadangan universal (JSON)']);
       it.push(['tentang', 'Tentang', 'Versi dan privasi']);
       h = menuSet(it);
     } else if (sub === 'kelola') {
@@ -2448,7 +2511,7 @@
       h = menuSet(ik);
     } else if (sub === 'semua') {
       h = '<div class="card"><p class="sm">Semua room di Kaskita. Ketuk nama untuk masuk (mode lihat dulu; aktifkan edit di Beranda bila perlu). Semua tindakanmu tercatat.</p><div id="dvList"><p class="sm">Memuat…</p></div></div>' +
-          '<div class="card"><h2>Pulihkan room</h2><p class="sm">Pilih file cadangan pemulih (.json) hasil Semua room, ketuk &#8942;, lalu Unduh cadangan. Arsip dari Pengaturan &gt; Data tidak bisa dipakai di sini.</p><input type="file" id="dvf" accept=".json,application/json"><div id="dvPv"></div></div>' +
+          '<div class="card"><h2>Pulihkan room</h2><p class="sm">Pilih file cadangan (.json) hasil Unduh cadangan.</p><input type="file" id="dvf" accept=".json,application/json"><div id="dvPv"></div></div>' +
           '<div class="card"><h2>Jejak audit Dev</h2><div id="dvAudit"><p class="sm">Memuat…</p></div></div>';
     } else if (sub === 'akun') {
       var u1 = auth && auth.currentUser;
@@ -2562,9 +2625,9 @@
             '<div class="row"><input id="cb" inputmode="numeric" placeholder="Kas awal"><button class="btn" type="button" data-a="sb">Simpan</button></div>' +
           '</div>';
     } else if (sub === 'data') {
-      h = '<div class="card"><h2>Arsip data</h2>' +
-            '<p class="sm">Simpan salinan utuh semua data room ini sebagai satu berkas arsip JSON: kas rutin, ' + (fitur().iuran ? 'semua ' + NAMA_IB.toLowerCase() + ' beserta peserta dan pengeluarannya, ' : '') + 'anggota, pengaturan, dan riwayat transaksi. Simpan di tempat aman, misalnya Drive. Berkas ini hanya arsip untuk dibaca atau disimpan, <b>bukan cadangan pemulih</b> dan tidak bisa dipakai memulihkan room.</p>' +
-            '<button class="btn" type="button" data-a="xj">Unduh arsip (JSON)</button><p id="dmsg" class="sm"></p></div>';
+      h = '<div class="card"><h2>Cadangan universal</h2>' +
+            '<p class="sm">Simpan salinan utuh semua data room ini sebagai satu berkas JSON: kas rutin, ' + (fitur().iuran ? 'semua ' + NAMA_IB.toLowerCase() + ' beserta peserta dan pengeluarannya, ' : '') + 'anggota, pengaturan, dan riwayat transaksi. Simpan di tempat aman, misalnya Drive.</p>' +
+            '<button class="btn" type="button" data-a="xj">Unduh cadangan (JSON)</button><p id="dmsg" class="sm"></p></div>';
     } else if (sub === 'tampilan') {
       var sw = {
         auto: 'linear-gradient(135deg,#F2F4F1 50%,#0F1613 50%)',
@@ -2596,13 +2659,14 @@
             UKURAN.map(function (k) {
               return '<button type="button" data-u="' + k + '" aria-pressed="' + (k === uk) + '">' + un[k] + '</button>';
             }).join('') + '</div>' +
-          '<p class="sm">Contoh: saldo kas <b class="mono">Rp 1.250.000</b></p></div>';
+          '<p class="sm">Contoh: saldo kas <b class="mono">Rp 1.250.000</b></p></div>' + kartuMaskotSet();
     } else if (sub === 'tentang') {
       h = '<div class="card"><p><b>Kaskita</b> &middot; versi 5.3</p>' +
           '<p class="sm">Catatan kas disimpan di server dan bisa dilihat siapa saja yang tahu kode room: nama anggota, NIM, dan status bayar. Hanya Host dan bendahara yang bisa mengubahnya. Jaga kode room, dan jangan membagikannya di tempat umum.</p></div>';
     }
     $('#view').innerHTML = '<div class="wrap"><div class="shead"><h2>' + (sub ? SET_JUDUL[sub] : 'Pengaturan') +
       '</h2>' + (KODE ? '<button class="lnk" type="button" data-a="sback">&larr; Kembali</button>' : '') + '</div>' + h + '</div>';
+    if (sub === 'tampilan') pasangMaskotSet();
     if (sub === 'room') cekDataLama();
     if (sub === 'semua') { dhKode = ''; dvBuka = ''; dvInfo = {}; dvPulih = null; muatSemuaRoom(); muatAudit(); if ($('#dvf')) $('#dvf').onchange = bacaCadangan; }
     if (sub === 'iuran') { maskRupiah($('#cn')); maskRupiah($('#cb')); updIuran(); }
@@ -2761,27 +2825,6 @@
   }
 
   /** Pulihkan room dari file cadangan. */
-  /** Periksa isi cadangan sebelum ditulis ke Firestore: peran hanya host/bendahara, ID dokumen aman, bentuk data wajar. */
-  function cadanganAman(d) {
-    var uidOk = /^[A-Za-z0-9]{1,128}$/, i, j, k;
-    if (d.akses) {
-      if (typeof d.akses !== 'object' || Array.isArray(d.akses)) return false;
-      for (k in d.akses) {
-        if (k === 'label') { if (!d.akses.label || typeof d.akses.label !== 'object') return false; continue; }
-        if (!uidOk.test(k) || ['host', 'bendahara'].indexOf(d.akses[k]) < 0) return false;
-      }
-    }
-    var kol = ['members', 'pay', 'exp', 'iur', 'ipay', 'iexp', 'log'];
-    for (i = 0; i < kol.length; i++) {
-      var a = d[kol[i]];
-      if (a == null) continue;
-      if (!Array.isArray(a) || a.length > 20000) return false;
-      for (j = 0; j < a.length; j++) {
-        if (!a[j] || !idAman(a[j].id) || !a[j].d || typeof a[j].d !== 'object') return false;
-      }
-    }
-    return true;
-  }
   function bacaCadangan() {
     var f = $('#dvf') && $('#dvf').files[0], pv = $('#dvPv');
     dvPulih = null;
@@ -2790,13 +2833,13 @@
     fr.onload = function () {
       try {
         var d = JSON.parse(fr.result);
-        if (d.versi !== 3 || !kodeSah(d.kode) || typeof d.nama !== 'string' || !Array.isArray(d.members) || !cadanganAman(d)) throw new Error('x');
+        if (d.versi !== 3 || !kodeSah(d.kode) || typeof d.nama !== 'string' || !Array.isArray(d.members)) throw new Error('x');
         dvPulih = d;
         var ada = (DVLIST || []).some(function (r) { return r.kode === d.kode; });
         pv.innerHTML = '<div class="det"><p class="sm"><b>' + esc(d.nama) + '</b> (' + esc(d.kode) + ')<br>' + d.members.length + ' anggota, ' + (d.pay || []).length + ' catatan kas, ' + (d.exp || []).length + ' catatan lain, ' + (d.log || []).length + ' riwayat.</p>' +
           (ada ? '<p class="err">Room ini masih ada. Data dengan id sama akan ditimpa, riwayat yang sudah ada tidak diubah.</p>' : '<p class="sm">Room ini akan dibuat kembali.</p>') +
           '<button class="btn" type="button" data-a="dvr">Pulihkan</button><p id="dvPm" class="sm"></p></div>';
-      } catch (e) { pv.innerHTML = '<p class="err">File bukan cadangan pemulih Kaskita yang sah. Pakai file hasil Semua room, ketuk &#8942;, lalu Unduh cadangan (bukan arsip dari Pengaturan &gt; Data).</p>'; }
+      } catch (e) { pv.innerHTML = '<p class="err">File bukan cadangan room Kaskita yang sah.</p>'; }
     };
     fr.readAsText(f);
   }
@@ -2909,15 +2952,12 @@
   $('#lgDaftar').onclick = function () {
     var er = $('#lgErr'), email = $('#lgE').value.trim(), pw = $('#lgS').value;
     if (!auth) return;
-    if (!email || pw.length < 8) { er.textContent = 'Isi email dan kata sandi (minimal 8 karakter, dengan huruf besar, huruf kecil, angka, dan simbol), lalu ketuk Daftar.'; return; }
+    if (!email || pw.length < 6) { er.textContent = 'Isi email dan kata sandi (minimal 6 karakter), lalu ketuk Daftar.'; return; }
     er.textContent = 'Mendaftar…';
-    auth.createUserWithEmailAndPassword(email, pw).then(function (c) {
-      try { c.user.sendEmailVerification().catch(function () {}); } catch (e) {}
-      return tutupLogin(c);
-    }).catch(function (x) {
+    auth.createUserWithEmailAndPassword(email, pw).then(tutupLogin).catch(function (x) {
       er.textContent =
         x.code === 'auth/email-already-in-use' ? 'Email itu sudah terdaftar. Ketuk Masuk.' :
-        x.code === 'auth/weak-password' || x.code === 'auth/password-does-not-meet-requirements' ? 'Kata sandi harus minimal 8 karakter, dengan huruf besar, huruf kecil, angka, dan simbol.' :
+        x.code === 'auth/weak-password' ? 'Kata sandi terlalu lemah (minimal 6 karakter).' :
         x.code === 'auth/invalid-email' ? 'Format email salah.' :
         x.code === 'auth/network-request-failed' ? 'Tidak ada koneksi internet.' : 'Gagal mendaftar.';
     });
@@ -2951,14 +2991,12 @@
   }
 
   /** Langganan realtime satu koleksi. */
-  /** ID dokumen masuk ke atribut HTML; hanya yang lolos pola ini diterima (sama dengan idSah di firestore.rules). */
-  function idAman(id) { return /^[A-Za-z0-9_-]{1,64}$/.test(String(id)); }
   function langganan(koleksi, simpanData, query) {
     var pertama = true;
     (query || db.collection(koleksi)).onSnapshot({ includeMetadataChanges: true }, function (s) {
       dariCache[koleksi] = !!s.metadata.fromCache;
       cekStale();
-      var ambil = function () { simpanData(s.docs.filter(function (d) { return idAman(d.id); }).map(function (d) { return Object.assign({ id: d.id }, d.data()); })); };
+      var ambil = function () { simpanData(s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })); };
       if (pertama) { pertama = false; ambil(); tandaiMuat(); return; }
       if (!s.docChanges().length) return;   // hanya status sinkron yang berubah
       ambil();
@@ -3054,7 +3092,7 @@
     ['iur', 'ipay', 'iexp'].forEach(function (c) {
       var pertama = true, simpanData = function (a) { if (c === 'iur') IUR = a; else if (c === 'ipay') IP = a; else IX = a; };
       db.collection(c).onSnapshot(function (sn) {
-        var ambil = function () { simpanData(sn.docs.filter(function (d) { return idAman(d.id); }).map(function (d) { return Object.assign({ id: d.id }, d.data()); })); };
+        var ambil = function () { simpanData(sn.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })); };
         if (pertama) { pertama = false; ambil(); IBMUAT[c] = true; if (mode() === 'iuran' || tab === 'anggota') fill(); return; }
         if (!sn.docChanges().length) return;
         ambil();
