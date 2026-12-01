@@ -434,8 +434,8 @@
   function namaBerkas(ext) { return 'kas-' + (KODE || 'room').toLowerCase() + '-' + today() + '.' + ext; }
   function unduhCadangan() {
     var isi = { versi: 2, room: RNAMA, kode: KODE, waktu: new Date().toISOString(), cfg: CFG, fitur: FITUR, bayar: BAYAR, members: M, pay: P, exp: X, log: LOG, iur: IUR, ipay: IP, iexp: IX };
-    unduh(namaBerkas('json'), JSON.stringify(isi, null, 1), 'application/json');
-    var dm = $('#dmsg'); if (dm) dm.textContent = 'Cadangan diunduh: ' + M.length + ' anggota, ' + P.length + ' catatan kas, ' + X.length + ' catatan lain, ' + IUR.length + ' iuran bersama.';
+    unduh(namaBerkas('json').replace('kas-', 'arsip-'), JSON.stringify(isi, null, 1), 'application/json');
+    var dm = $('#dmsg'); if (dm) dm.textContent = 'Arsip diunduh: ' + M.length + ' anggota, ' + P.length + ' catatan kas, ' + X.length + ' catatan lain, ' + IUR.length + ' iuran bersama.';
   }
   function teksRingkasKas() {
     var saldo = sum(P, jml) + sum(X.filter(function (x) { return x.kind === 'masuk'; }), jml) - sum(X.filter(function (x) { return x.kind !== 'masuk'; }), jml);
@@ -2433,7 +2433,7 @@
       if (isDev) it.push(['semua', 'Semua room', 'Khusus Dev: lihat dan masuk ke room mana pun']);
       if (isHost || canEdit) it.push(['kelola', 'Kelola room', isHost ? 'Fitur, pengurus, metode bayar, dan anggota' : 'Anggota dan nominal kas']);
       it.push(['tampilan', 'Tampilan', 'Gaya UI, tema warna, dan ukuran teks']);
-      if (canEdit) it.push(['data', 'Data', 'Cadangan universal (JSON)']);
+      if (canEdit) it.push(['data', 'Data', 'Arsip data (JSON)']);
       it.push(['tentang', 'Tentang', 'Versi dan privasi']);
       h = menuSet(it);
     } else if (sub === 'kelola') {
@@ -2448,7 +2448,7 @@
       h = menuSet(ik);
     } else if (sub === 'semua') {
       h = '<div class="card"><p class="sm">Semua room di Kaskita. Ketuk nama untuk masuk (mode lihat dulu; aktifkan edit di Beranda bila perlu). Semua tindakanmu tercatat.</p><div id="dvList"><p class="sm">Memuat…</p></div></div>' +
-          '<div class="card"><h2>Pulihkan room</h2><p class="sm">Pilih file cadangan (.json) hasil Unduh cadangan.</p><input type="file" id="dvf" accept=".json,application/json"><div id="dvPv"></div></div>' +
+          '<div class="card"><h2>Pulihkan room</h2><p class="sm">Pilih file cadangan pemulih (.json) hasil Semua room, ketuk &#8942;, lalu Unduh cadangan. Arsip dari Pengaturan &gt; Data tidak bisa dipakai di sini.</p><input type="file" id="dvf" accept=".json,application/json"><div id="dvPv"></div></div>' +
           '<div class="card"><h2>Jejak audit Dev</h2><div id="dvAudit"><p class="sm">Memuat…</p></div></div>';
     } else if (sub === 'akun') {
       var u1 = auth && auth.currentUser;
@@ -2562,9 +2562,9 @@
             '<div class="row"><input id="cb" inputmode="numeric" placeholder="Kas awal"><button class="btn" type="button" data-a="sb">Simpan</button></div>' +
           '</div>';
     } else if (sub === 'data') {
-      h = '<div class="card"><h2>Cadangan universal</h2>' +
-            '<p class="sm">Simpan salinan utuh semua data room ini sebagai satu berkas JSON: kas rutin, ' + (fitur().iuran ? 'semua ' + NAMA_IB.toLowerCase() + ' beserta peserta dan pengeluarannya, ' : '') + 'anggota, pengaturan, dan riwayat transaksi. Simpan di tempat aman, misalnya Drive.</p>' +
-            '<button class="btn" type="button" data-a="xj">Unduh cadangan (JSON)</button><p id="dmsg" class="sm"></p></div>';
+      h = '<div class="card"><h2>Arsip data</h2>' +
+            '<p class="sm">Simpan salinan utuh semua data room ini sebagai satu berkas arsip JSON: kas rutin, ' + (fitur().iuran ? 'semua ' + NAMA_IB.toLowerCase() + ' beserta peserta dan pengeluarannya, ' : '') + 'anggota, pengaturan, dan riwayat transaksi. Simpan di tempat aman, misalnya Drive. Berkas ini hanya arsip untuk dibaca atau disimpan, <b>bukan cadangan pemulih</b> dan tidak bisa dipakai memulihkan room.</p>' +
+            '<button class="btn" type="button" data-a="xj">Unduh arsip (JSON)</button><p id="dmsg" class="sm"></p></div>';
     } else if (sub === 'tampilan') {
       var sw = {
         auto: 'linear-gradient(135deg,#F2F4F1 50%,#0F1613 50%)',
@@ -2796,7 +2796,7 @@
         pv.innerHTML = '<div class="det"><p class="sm"><b>' + esc(d.nama) + '</b> (' + esc(d.kode) + ')<br>' + d.members.length + ' anggota, ' + (d.pay || []).length + ' catatan kas, ' + (d.exp || []).length + ' catatan lain, ' + (d.log || []).length + ' riwayat.</p>' +
           (ada ? '<p class="err">Room ini masih ada. Data dengan id sama akan ditimpa, riwayat yang sudah ada tidak diubah.</p>' : '<p class="sm">Room ini akan dibuat kembali.</p>') +
           '<button class="btn" type="button" data-a="dvr">Pulihkan</button><p id="dvPm" class="sm"></p></div>';
-      } catch (e) { pv.innerHTML = '<p class="err">File bukan cadangan room Kaskita yang sah.</p>'; }
+      } catch (e) { pv.innerHTML = '<p class="err">File bukan cadangan pemulih Kaskita yang sah. Pakai file hasil Semua room, ketuk &#8942;, lalu Unduh cadangan (bukan arsip dari Pengaturan &gt; Data).</p>'; }
     };
     fr.readAsText(f);
   }
