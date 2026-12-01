@@ -7,7 +7,6 @@
 window.kkFont = function (ui) { var q = _FN[ui]; if (!q) return; var h = 'https://fonts.googleapis.com/css2?family=' + q + '&display=swap'; if (document.querySelector('link[href="' + h + '"]')) return; var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = h; document.head.appendChild(l); };
 window.kkFont(_g); } catch (e) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com; frame-src https://*.firebaseapp.com https://*.web.app; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Kaskita</title>
 <meta name="description" content="Kaskita: pencatatan kas kelompok">
 <meta name="theme-color" content="#F2F4F1">
@@ -403,7 +402,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="app.js?v=56"></script>
+<script defer src="app.js?v=54"></script>
 </head>
 
 <body>
@@ -415,7 +414,6 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
       <button type="button" id="rpill" aria-label="Ganti atau masuk room">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.2A7 7 0 0 1 19 9.8C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.5"/></svg>
         <span id="ttl">Kaskita</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </button>
       <button type="button" class="badge" id="role">Memuat…</button>
     </div>
@@ -434,15 +432,19 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
   <form id="lgF" class="card lgc">
     <h1>Kaskita</h1>
     <p class="sm">Masuk sebagai bendahara untuk mengubah data kas.</p>
-    <label class="lab" for="lgE">Email</label>
-    <input id="lgE" type="email" autocomplete="username" placeholder="nama@email.com" required>
-    <label class="lab" for="lgS">Kata sandi</label>
-    <input id="lgS" type="password" autocomplete="current-password" placeholder="Kata sandi" required>
+    <button class="btn" id="lgGoogle" type="button">Masuk dengan Google</button>
     <div id="lgErr" class="sm" role="alert" style="color:var(--out)"></div>
-    <button class="btn" id="lgBtn" type="submit">Masuk</button>
-    <button class="btn ghost" id="lgDaftar" type="button">Daftar akun baru</button>
+    <button class="lnk" id="lgEmailBtn" type="button" aria-expanded="false" aria-controls="lgEm">Masuk dengan email</button>
+    <div id="lgEm" hidden style="display:flex;flex-direction:column;gap:12px">
+      <label class="lab" for="lgE">Email</label>
+      <input id="lgE" type="email" autocomplete="username" placeholder="nama@email.com">
+      <label class="lab" for="lgS">Kata sandi</label>
+      <input id="lgS" type="password" autocomplete="current-password" placeholder="Kata sandi">
+      <button class="btn" id="lgBtn" type="submit">Masuk</button>
+      <button class="btn ghost" id="lgDaftar" type="button">Daftar akun baru</button>
+      <button class="lnk" id="lgLupa" type="button">Lupa kata sandi?</button>
+    </div>
     <button class="btn ghost" id="lgBatal" type="button">Kembali</button>
-    <button class="lnk" id="lgLupa" type="button">Lupa kata sandi?</button>
   </form>
 </div>
 

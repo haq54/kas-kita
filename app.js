@@ -2978,8 +2978,30 @@
   /* =========================================================
    * Login bendahara
    * ========================================================= */
-  function bukaLogin() { $('#lgn').hidden = false; $('#lgE').focus(); }
-  function tutupLogin() { $('#lgn').hidden = true; $('#lgS').value = ''; $('#lgErr').textContent = ''; }
+  function bukaLogin() { $('#lgn').hidden = false; $('#lgGoogle').focus(); }
+  function tutupLogin() { $('#lgn').hidden = true; $('#lgS').value = ''; $('#lgErr').textContent = ''; $('#lgEm').hidden = true; $('#lgEmailBtn').setAttribute('aria-expanded', 'false'); }
+
+  /* Login utama: akun Google (popup). Email + kata sandi disembunyikan di balik "Masuk dengan email" selama masa peralihan. */
+  $('#lgGoogle').onclick = function () {
+    if (!auth) return;
+    var btn = $('#lgGoogle'), er = $('#lgErr');
+    er.textContent = ''; btn.disabled = true; btn.textContent = 'Membuka Google…';
+    var p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+    auth.signInWithPopup(p).then(tutupLogin).catch(function (x) {
+      var c = x && x.code;
+      er.textContent =
+        (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') ? '' :
+        c === 'auth/popup-blocked' ? 'Popup diblokir browser. Izinkan popup untuk situs ini, lalu coba lagi.' :
+        c === 'auth/unauthorized-domain' ? 'Domain aplikasi belum didaftarkan di Firebase (Authentication > Settings > Authorized domains).' :
+        c === 'auth/operation-not-allowed' ? 'Login Google belum diaktifkan di Firebase (Authentication > Sign-in method).' :
+        c === 'auth/network-request-failed' ? 'Tidak ada koneksi internet.' : 'Gagal masuk dengan Google.';
+    }).then(function () { btn.disabled = false; btn.textContent = 'Masuk dengan Google'; });
+  };
+  $('#lgEmailBtn').onclick = function () {
+    var em = $('#lgEm'); em.hidden = !em.hidden;
+    $('#lgEmailBtn').setAttribute('aria-expanded', String(!em.hidden));
+    if (!em.hidden) $('#lgE').focus();
+  };
 
   $('#lgBatal').onclick = tutupLogin;
 
