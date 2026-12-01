@@ -150,7 +150,8 @@
   }
 
   function note(msg, cls) {
-    $('#note').innerHTML = msg ? '<div class="alert ' + (cls || '') + '">' + msg + '</div>' : '';
+    var n = $('#note'); n.textContent = '';
+    if (msg) { var d = document.createElement('div'); d.className = 'alert ' + (cls || ''); d.textContent = msg; n.appendChild(d); }
   }
 
   /** Tombol dua ketukan: true bila ketukan kedua terjadi dalam 3,5 detik. */
@@ -201,7 +202,7 @@
   function simpan(isi, aksi, ket) {
     var b = db.batch();
     isi(b);
-    b.set(db.collection('log').doc(), { ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi) });
+    b.set(db.collection('log').doc(), { ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi), uid: auth.currentUser.uid });
     if (isDev) audit(KODE, RNAMA, aksi, ket, b);
     return tulis(b.commit());
   }
@@ -329,7 +330,26 @@
     }).catch(function () { msg.className = 'err'; msg.textContent = 'Belum bisa menghubungi server. Cek internet.'; });
   }
 
+  /** Rules mewajibkan email terverifikasi untuk membuat room; muat ulang status dan token dulu. */
+  function emailTerverifikasi(u) {
+    if (isDev || u.emailVerified) return Promise.resolve(true);
+    return u.reload().then(function () {
+      if (!auth.currentUser.emailVerified) return false;
+      return auth.currentUser.getIdToken(true).then(function () { return true; });
+    }).catch(function () { return false; });
+  }
   function buatRoom(tombol) {
+    var u = auth && auth.currentUser, msg = $('#rmsg');
+    if (!u) { buatRoomLangsung(tombol); return; }
+    msg.className = 'sm'; msg.textContent = 'Memeriksa email…';
+    emailTerverifikasi(u).then(function (ok) {
+      if (ok) { buatRoomLangsung(tombol); return; }
+      msg.className = 'err';
+      msg.textContent = 'Email belum terverifikasi. Buka tautan di email dari Firebase (cek folder spam), lalu ketuk Buat room lagi. Email baru sudah dikirim ulang.';
+      try { u.sendEmailVerification().catch(function () {}); } catch (e) {}
+    });
+  }
+  function buatRoomLangsung(tombol) {
     var u = auth && auth.currentUser, msg = $('#rmsg');
     if (!u) { msg.className = 'err'; msg.textContent = 'Masuk atau daftar akun dulu.'; return; }
     var nama = $('#rn').value.trim().replace(/\s+/g, ' ').slice(0, 40);
@@ -342,14 +362,14 @@
       var root = fdb.collection('groups').doc(kode), b = fdb.batch();
       var roles = { label: {} };
       roles[u.uid] = 'host';
-      roles.label[u.uid] = u.email || 'Host';
+      roles.label[u.uid] = 'Host';
       b.set(root, { nama: nama, pembuat: u.uid, dibuat: Date.now() });
       b.set(root.collection('akses').doc('roles'), roles);
       return b.commit();
     }).then(function () {
       var r = ruang(kodeBaru), b2 = fdb.batch();
       b2.set(r.doc('cfg/main'), { base: periode === 'minggu' ? 5000 : 10000, naik: [], periode: periode });
-      b2.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama });
+      b2.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama, uid: u.uid });
       return b2.commit();
     }).then(function () { pilihRoom(kodeBaru, nama); })
       .catch(function () {
@@ -428,7 +448,7 @@
     return t.join('\n');
   }
   function unduhRekap() {
-    var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var q = csvQ;
     var baris = [['Nama', 'NIM', 'Status', 'Mulai ditagih', 'Total dibayar', 'Total ditagih', 'Kurang', 'Bayar di muka'].map(q).join(',')];
     D.slice().sort(byNama).forEach(function (m) {
       baris.push([m.nama, m.nim, isAktif(m) ? (m.kurang > 0 ? 'Belum lunas' : 'Lunas') : 'Nonaktif', m.mulai, m.paid, m.tagih, m.kurang, m.dimuka].map(q).join(','));
@@ -2187,7 +2207,11 @@
     else t.push('', 'Semua anggota sudah lunas.');
     return t.join('\n');
   }
-  function csvQ(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
+  function csvQ(v) {
+    v = String(v == null ? '' : v);
+    if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;   // netralkan rumus Excel
+    return '"' + v.replace(/"/g, '""') + '"';
+  }
   function unduhRekapIB(id) {
     var i = IUR.filter(function (x) { return x.id === id; })[0];
     if (!i) return;
@@ -2737,6 +2761,27 @@
   }
 
   /** Pulihkan room dari file cadangan. */
+  /** Periksa isi cadangan sebelum ditulis ke Firestore: peran hanya host/bendahara, ID dokumen aman, bentuk data wajar. */
+  function cadanganAman(d) {
+    var uidOk = /^[A-Za-z0-9]{1,128}$/, i, j, k;
+    if (d.akses) {
+      if (typeof d.akses !== 'object' || Array.isArray(d.akses)) return false;
+      for (k in d.akses) {
+        if (k === 'label') { if (!d.akses.label || typeof d.akses.label !== 'object') return false; continue; }
+        if (!uidOk.test(k) || ['host', 'bendahara'].indexOf(d.akses[k]) < 0) return false;
+      }
+    }
+    var kol = ['members', 'pay', 'exp', 'iur', 'ipay', 'iexp', 'log'];
+    for (i = 0; i < kol.length; i++) {
+      var a = d[kol[i]];
+      if (a == null) continue;
+      if (!Array.isArray(a) || a.length > 20000) return false;
+      for (j = 0; j < a.length; j++) {
+        if (!a[j] || !idAman(a[j].id) || !a[j].d || typeof a[j].d !== 'object') return false;
+      }
+    }
+    return true;
+  }
   function bacaCadangan() {
     var f = $('#dvf') && $('#dvf').files[0], pv = $('#dvPv');
     dvPulih = null;
@@ -2745,7 +2790,7 @@
     fr.onload = function () {
       try {
         var d = JSON.parse(fr.result);
-        if (d.versi !== 3 || !kodeSah(d.kode) || typeof d.nama !== 'string' || !Array.isArray(d.members)) throw new Error('x');
+        if (d.versi !== 3 || !kodeSah(d.kode) || typeof d.nama !== 'string' || !Array.isArray(d.members) || !cadanganAman(d)) throw new Error('x');
         dvPulih = d;
         var ada = (DVLIST || []).some(function (r) { return r.kode === d.kode; });
         pv.innerHTML = '<div class="det"><p class="sm"><b>' + esc(d.nama) + '</b> (' + esc(d.kode) + ')<br>' + d.members.length + ' anggota, ' + (d.pay || []).length + ' catatan kas, ' + (d.exp || []).length + ' catatan lain, ' + (d.log || []).length + ' riwayat.</p>' +
@@ -2864,12 +2909,15 @@
   $('#lgDaftar').onclick = function () {
     var er = $('#lgErr'), email = $('#lgE').value.trim(), pw = $('#lgS').value;
     if (!auth) return;
-    if (!email || pw.length < 6) { er.textContent = 'Isi email dan kata sandi (minimal 6 karakter), lalu ketuk Daftar.'; return; }
+    if (!email || pw.length < 8) { er.textContent = 'Isi email dan kata sandi (minimal 8 karakter, dengan huruf besar, huruf kecil, angka, dan simbol), lalu ketuk Daftar.'; return; }
     er.textContent = 'Mendaftar…';
-    auth.createUserWithEmailAndPassword(email, pw).then(tutupLogin).catch(function (x) {
+    auth.createUserWithEmailAndPassword(email, pw).then(function (c) {
+      try { c.user.sendEmailVerification().catch(function () {}); } catch (e) {}
+      return tutupLogin(c);
+    }).catch(function (x) {
       er.textContent =
         x.code === 'auth/email-already-in-use' ? 'Email itu sudah terdaftar. Ketuk Masuk.' :
-        x.code === 'auth/weak-password' ? 'Kata sandi terlalu lemah (minimal 6 karakter).' :
+        x.code === 'auth/weak-password' || x.code === 'auth/password-does-not-meet-requirements' ? 'Kata sandi harus minimal 8 karakter, dengan huruf besar, huruf kecil, angka, dan simbol.' :
         x.code === 'auth/invalid-email' ? 'Format email salah.' :
         x.code === 'auth/network-request-failed' ? 'Tidak ada koneksi internet.' : 'Gagal mendaftar.';
     });
@@ -2903,12 +2951,14 @@
   }
 
   /** Langganan realtime satu koleksi. */
+  /** ID dokumen masuk ke atribut HTML; hanya yang lolos pola ini diterima (sama dengan idSah di firestore.rules). */
+  function idAman(id) { return /^[A-Za-z0-9_-]{1,64}$/.test(String(id)); }
   function langganan(koleksi, simpanData, query) {
     var pertama = true;
     (query || db.collection(koleksi)).onSnapshot({ includeMetadataChanges: true }, function (s) {
       dariCache[koleksi] = !!s.metadata.fromCache;
       cekStale();
-      var ambil = function () { simpanData(s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })); };
+      var ambil = function () { simpanData(s.docs.filter(function (d) { return idAman(d.id); }).map(function (d) { return Object.assign({ id: d.id }, d.data()); })); };
       if (pertama) { pertama = false; ambil(); tandaiMuat(); return; }
       if (!s.docChanges().length) return;   // hanya status sinkron yang berubah
       ambil();
@@ -3004,7 +3054,7 @@
     ['iur', 'ipay', 'iexp'].forEach(function (c) {
       var pertama = true, simpanData = function (a) { if (c === 'iur') IUR = a; else if (c === 'ipay') IP = a; else IX = a; };
       db.collection(c).onSnapshot(function (sn) {
-        var ambil = function () { simpanData(sn.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })); };
+        var ambil = function () { simpanData(sn.docs.filter(function (d) { return idAman(d.id); }).map(function (d) { return Object.assign({ id: d.id }, d.data()); })); };
         if (pertama) { pertama = false; ambil(); IBMUAT[c] = true; if (mode() === 'iuran' || tab === 'anggota') fill(); return; }
         if (!sn.docChanges().length) return;
         ambil();

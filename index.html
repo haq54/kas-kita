@@ -7,6 +7,7 @@
 window.kkFont = function (ui) { var q = _FN[ui]; if (!q) return; var h = 'https://fonts.googleapis.com/css2?family=' + q + '&display=swap'; if (document.querySelector('link[href="' + h + '"]')) return; var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = h; document.head.appendChild(l); };
 window.kkFont(_g); } catch (e) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com; frame-src https://*.firebaseapp.com https://*.web.app; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Kaskita</title>
 <meta name="description" content="Kaskita: pencatatan kas kelompok">
 <meta name="theme-color" content="#F2F4F1">
@@ -402,7 +403,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="app.js?v=54"></script>
+<script defer src="app.js?v=55"></script>
 </head>
 
 <body>
