@@ -854,15 +854,14 @@
     if (v) new MutationObserver(jadwal).observe(v, { childList: true, subtree: true });
     if (st) new MutationObserver(jadwal).observe(st, { attributes: true, attributeFilter: ['hidden'] });
   })();
-  /* Ketuk atau tarik ke bawah kotak sapaan = buka Pengaturan (pil room dan lencana punya fungsi sendiri) */
+  /* Tarik ke bawah kotak sapaan = buka Pengaturan. Mengetuk kotak tidak melakukan apa-apa; tombol (pensil, maskot, room, peran) punya fungsi sendiri.
+     Sentuhan boleh dimulai di mana saja, termasuk di atas tombol: gerakan yang menentukan niat (geser = tarik, diam = ketuk tombol). */
   (function () {
-    var hr = $('#hero'), y0 = null, x0 = 0, dy = 0, seret = false, tSeret = 0, raf = 0;
+    var hr = $('#hero'), y0 = null, x0 = 0, dy = 0, seret = false, tSeret = 0, raf = 0, ambang = 8;
     var kurang = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
     function bukaPengaturan() { if (tab !== 'set') openSet(''); }
     function lepasTekan() { hr.classList.remove('menekan'); }
     function pasangTarik() { raf = 0; hr.style.setProperty('--tarik', Math.max(0, Math.min(dy * .5, 36)) + 'px'); }
-    /* Efek tekan kotak hanya bila sentuhan mulai di luar tombol room/peran; tombol punya efek sendiri (:active) */
-    hr.addEventListener('pointerdown', function (e) { if (!e.target.closest('.hero-r, #hedit, #mascot') && tab !== 'set') hr.classList.add('menekan'); });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { hr.addEventListener(n, lepasTekan); });
     (function () {   /* ketuk maskot = pilih gambar (bukan buka Pengaturan) */
       var mk = $('#mascot'); if (!mk) return;
@@ -878,13 +877,14 @@
       ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { el.addEventListener(n, lepas); });
     });
     hr.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1 || tab === 'set' || e.target.closest('.hero-r, #hedit, #mascot')) { y0 = null; return; }
+      if (e.touches.length !== 1 || tab === 'set') { y0 = null; return; }
       y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; seret = false;
+      ambang = e.target.closest('.hero-r, #hedit, #mascot') ? 12 : 8;   /* di atas tombol, ambang sedikit lebih besar supaya ketukan yang agak goyang tetap jadi ketukan */
     }, { passive: true });
     hr.addEventListener('touchmove', function (e) {
       if (y0 === null) return;
       dy = e.touches[0].clientY - y0;
-      if (!seret && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(e.touches[0].clientX - x0)) { seret = true; lepasTekan(); if (!(kurang && kurang.matches)) hr.classList.add('menarik'); }
+      if (!seret && Math.abs(dy) > ambang && Math.abs(dy) > Math.abs(e.touches[0].clientX - x0)) { seret = true; lepasTekan(); if (!(kurang && kurang.matches)) hr.classList.add('menarik'); }
       if (seret && !(kurang && kurang.matches) && !raf) raf = requestAnimationFrame(pasangTarik);
     }, { passive: true });
     function selesai() {
@@ -897,12 +897,48 @@
       if (buka) bukaPengaturan();
     }
     hr.addEventListener('touchend', selesai); hr.addEventListener('touchcancel', selesai);
-    hr.addEventListener('click', function (e) {
-      if (e.target.closest('.hero-r, #hedit, #mascot') || Date.now() - tSeret < 500) return;
-      bukaPengaturan();
-    });
+    /* Setelah tarikan, klik yang menyusul (pensil, maskot, room, peran) dibuang sebelum sampai ke tombolnya */
+    hr.addEventListener('click', function (e) { if (Date.now() - tSeret < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
   })();
-  $('#rpill').onclick = function () { if (tab === 'set' && sub === 'room') return; openSet('room'); };
+  /* Ketuk pil room = daftar kecil room yang pernah dimasuki di HP ini (nama + kode); ketuk room lain = pindah, baris bawah = Pengaturan > Room */
+  var PR = null;
+  function tutupPopRoom() {
+    if (!PR) return;
+    PR.remove(); PR = null; $('#rpill').setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', luarPopRoom, true); document.removeEventListener('keydown', tombolPopRoom);
+    window.removeEventListener('scroll', tutupPopRoom); window.removeEventListener('resize', tutupPopRoom);
+  }
+  function luarPopRoom(e) { if (PR && !PR.contains(e.target) && !e.target.closest('#rpill')) tutupPopRoom(); }
+  function tombolPopRoom(e) { if (e.key === 'Escape') tutupPopRoom(); }
+  function bukaPopRoom() {
+    if (PR) { tutupPopRoom(); return; }
+    var pil = $('#rpill'), ank = pil.parentNode.getBoundingClientRect();
+    PR = document.createElement('div'); PR.className = 'kmenu'; PR.setAttribute('role', 'menu');
+    PR.style.cssText = 'position:fixed;z-index:55;top:' + Math.round(ank.bottom + 6) + 'px;right:' + Math.max(14, Math.round(window.innerWidth - ank.right)) + 'px;' +
+      'min-width:200px;max-width:calc(100vw - 28px);max-height:55vh;overflow-y:auto';
+    var rm = daftarRoom();
+    rm.forEach(function (r) {
+      var b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem');
+      b.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 14px';
+      var kiri = document.createElement('span'); kiri.style.cssText = 'min-width:0;display:flex;flex-direction:column;line-height:1.3';
+      var n = document.createElement('span'); n.textContent = r.nama; n.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+      var k = document.createElement('small'); k.textContent = r.kode; k.style.cssText = 'color:var(--muted);font-family:var(--fm);font-weight:400;font-size:.75em';
+      kiri.appendChild(n); kiri.appendChild(k); b.appendChild(kiri);
+      if (r.kode === KODE) { b.setAttribute('aria-current', 'true'); var c = document.createElement('span'); c.textContent = '✓'; c.setAttribute('aria-hidden', 'true'); c.style.cssText = 'flex:none;color:var(--accent)'; b.appendChild(c); }
+      b.onclick = function () { tutupPopRoom(); if (r.kode !== KODE) pilihRoom(r.kode, r.nama); };
+      PR.appendChild(b);
+    });
+    if (!rm.length) { var p = document.createElement('p'); p.className = 'sm'; p.style.padding = '10px 14px'; p.textContent = 'Belum ada room.'; PR.appendChild(p); }
+    var kl = document.createElement('button'); kl.type = 'button'; kl.setAttribute('role', 'menuitem'); kl.textContent = 'Kelola atau gabung room';
+    kl.style.cssText = 'border-top:1px solid var(--line);border-radius:0;color:var(--accent)';
+    kl.onclick = function () { tutupPopRoom(); if (!(tab === 'set' && sub === 'room')) openSet('room'); };
+    PR.appendChild(kl);
+    document.body.appendChild(PR); pil.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', luarPopRoom, true); document.addEventListener('keydown', tombolPopRoom);
+    window.addEventListener('scroll', tutupPopRoom, { passive: true }); window.addEventListener('resize', tutupPopRoom);
+  }
+  $('#rpill').setAttribute('aria-haspopup', 'menu'); $('#rpill').setAttribute('aria-expanded', 'false');
+  $('#rpill').onclick = bukaPopRoom;
   $('#role').onclick = function () {
     if (!isDev && !isHost && !canEdit) { if (auth && auth.currentUser) openSet('akun'); else bukaLogin(); }
     else if (!(tab === 'set' && !sub)) openSet('');
