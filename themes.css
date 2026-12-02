@@ -65,17 +65,21 @@
 :root[data-ui="neumorphism"] .m, :root[data-ui="neumorphism"] .pv, :root[data-ui="neumorphism"] .grid > div, :root[data-ui="neumorphism"] th, :root[data-ui="neumorphism"] td { border-top-color: color-mix(in srgb, var(--nd) 45%, transparent); }
 
 /* -- Kategori Modern & Atmosferik -- */
+/* Performa: gradasi latar Glassmorphism & Liquid Glass dipindah dari background-attachment: fixed (dicat ulang saat menggulir) ke lapisan position: fixed sendiri; tampilannya sama. */
+:root[data-ui="glassmorphism"] body, :root[data-ui="liquid-glass"] body { background-image: none; }
+:root[data-ui="glassmorphism"] body::before, :root[data-ui="liquid-glass"] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--bg-img); }
 :root[data-ui="glassmorphism"] {
   color-scheme: dark; --muka: #7DD3FC;
   --bg: #3E4A57;
   --bg-img: radial-gradient(60% 38% at 18% 8%, rgba(255, 255, 255, .26), transparent 70%), radial-gradient(55% 40% at 95% 30%, rgba(110, 170, 230, .38), transparent 70%), radial-gradient(70% 40% at 40% 100%, rgba(30, 40, 56, .8), transparent 70%), linear-gradient(160deg, #56677A 0%, #2E3844 58%, #3B4856 100%);
-  --surface: rgba(255, 255, 255, .13); --field: rgba(10, 16, 24, .30); --ink: #F5F8FB; --muted: #CBD5E0;
+  --surface: rgba(255, 255, 255, .15); --field: rgba(10, 16, 24, .30); --ink: #F5F8FB; --muted: #CBD5E0;
   --line: rgba(255, 255, 255, .30); --accent: #6BB3FF; --accent-ink: #04101F; --in: #8CF0BF; --in-soft: rgba(110, 230, 170, .18);
   --out: #FFAAA2; --out-soft: rgba(255, 130, 120, .20); --warn: #FFE29A; --warn-soft: rgba(255, 226, 154, .18);
   --r: 24px; --rf: 14px; --rb: 14px; --rn: 12px;
   --sh: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 0 0 1px rgba(255, 255, 255, .05), 0 12px 32px rgba(0, 0, 0, .28);
 }
-:root[data-ui="glassmorphism"] .card, :root[data-ui="glassmorphism"] nav, :root[data-ui="glassmorphism"] .seg, :root[data-ui="glassmorphism"] .smenu, :root[data-ui="glassmorphism"] .alert { -webkit-backdrop-filter: blur(22px) saturate(125%); backdrop-filter: blur(22px) saturate(125%); }
+/* Performa: tanpa backdrop-filter pada kartu/bilah/banner. Di belakangnya hanya ada gradasi latar yang halus, jadi blur nyaris tak terlihat;
+   hilangnya saturate() diimbangi alpha --surface yang sedikit lebih tinggi (.13 -> .15). */
 :root[data-ui="glassmorphism"] .card:has(.big), :root[data-ui="glassmorphism"] .card:has(.track) { background: rgba(255, 255, 255, .22); }
 :root[data-ui="glassmorphism"] .grid > div { background: rgba(10, 16, 24, .28); border: 0; border-radius: 14px; padding: 10px 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
 :root[data-ui="glassmorphism"] nav button[aria-pressed=true], :root[data-ui="glassmorphism"] .seg button[aria-pressed=true] { background: none; color: #fff; box-shadow: none; }
@@ -90,16 +94,17 @@
   color-scheme: dark; --muka: #38bdf8;
   --bg: #05070D;
   --bg-img: radial-gradient(circle at 12% 10%, rgba(124, 92, 255, .55), transparent 42%), radial-gradient(circle at 92% 28%, rgba(0, 200, 255, .40), transparent 40%), radial-gradient(circle at 25% 92%, rgba(255, 90, 180, .34), transparent 46%);
-  --surface: rgba(255, 255, 255, .07); --field: rgba(255, 255, 255, .06); --ink: #F4F7FF; --muted: #B8C2DC;
+  --surface: rgba(255, 255, 255, .085); --field: rgba(255, 255, 255, .06); --ink: #F4F7FF; --muted: #B8C2DC;
   --line: rgba(255, 255, 255, .16); --accent: #8FB8FF; --accent-ink: #060B18; --in: #7CF0B2; --in-soft: rgba(80, 220, 150, .16);
   --out: #FF9FA0; --out-soft: rgba(255, 110, 110, .16); --warn: #FFE29A; --warn-soft: rgba(255, 226, 154, .15);
   --r: 24px; --rf: 16px; --rb: 999px; --rn: 999px;
   --sh: inset 1px 1px 0 rgba(255, 255, 255, .38), inset 0 0 22px rgba(255, 255, 255, .04), 0 10px 28px rgba(0, 0, 0, .38);
 }
 :root[data-ui="liquid-glass"] .card, :root[data-ui="liquid-glass"] .smenu, :root[data-ui="liquid-glass"] .alert {
-  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
   border-top-color: rgba(255, 255, 255, .5); border-left-color: rgba(255, 255, 255, .42);
 }
+/* Performa: backdrop-filter hanya di kartu saldo, bilah tab, dan .lens; kartu lain memakai latar rgba biasa */
+:root[data-ui="liquid-glass"] .card:has(.big) { -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); }
 /* bilah tab: pil kaca; tab aktif = gelembung lensa yang meluncur dan memanjang (elemen .lens dibuat oleh JS) */
 :root[data-ui="liquid-glass"] nav, :root[data-ui="liquid-glass"] .seg {
   position: relative; padding: 5px; gap: 0; border-radius: 999px;
@@ -118,7 +123,7 @@
   -webkit-backdrop-filter: blur(3px) saturate(200%) brightness(1.3); backdrop-filter: blur(3px) saturate(200%) brightness(1.3);
   box-shadow: inset 1.5px 1.5px 1px rgba(255, 255, 255, .75), inset -1px -1px 1px rgba(255, 255, 255, .30), inset 0 0 16px rgba(255, 255, 255, .22), 0 6px 18px rgba(0, 0, 0, .38);
 }
-:root[data-ui="liquid-glass"] .btn:not(.ghost) { color: #fff; background: linear-gradient(180deg, rgba(143, 184, 255, .60), rgba(143, 184, 255, .30)); border: 1px solid rgba(255, 255, 255, .45); box-shadow: inset 1.5px 1.5px 1px rgba(255, 255, 255, .6), inset 0 0 14px rgba(255, 255, 255, .12), 0 6px 16px rgba(0, 0, 0, .35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+:root[data-ui="liquid-glass"] .btn:not(.ghost) { color: #fff; background: linear-gradient(180deg, rgba(143, 184, 255, .60), rgba(143, 184, 255, .30)); border: 1px solid rgba(255, 255, 255, .45); box-shadow: inset 1.5px 1.5px 1px rgba(255, 255, 255, .6), inset 0 0 14px rgba(255, 255, 255, .12), 0 6px 16px rgba(0, 0, 0, .35); }
 :root[data-ui="liquid-glass"] .btn.ghost, :root[data-ui="liquid-glass"] .chips button, :root[data-ui="liquid-glass"] .themes button, :root[data-ui="liquid-glass"] .sizes button { background: rgba(255, 255, 255, .06); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .35); border-color: rgba(255, 255, 255, .22); }
 :root[data-ui="liquid-glass"] input, :root[data-ui="liquid-glass"] select, :root[data-ui="liquid-glass"] textarea, :root[data-ui="liquid-glass"] .selbtn { border-radius: 18px; border-color: rgba(255, 255, 255, .2); }
 :root[data-ui="liquid-glass"] .chip { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .35); }
