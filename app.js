@@ -2537,9 +2537,28 @@
     }).join('') + '</div>';
   }
 
+  /** Layar sambutan: hanya untuk pengunjung yang benar-benar baru (tanpa room aktif, belum login, tanpa room tersimpan) */
+  var authSiap = false;
+  function layarSambut() {
+    var v = $('#view');
+    v.innerHTML = '<div class="wrap"><div class="card" style="align-items:center;text-align:center;gap:14px;padding:22px">' +
+      '<svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h10M9 8l4 4-4 4"/><path d="M13 5h5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/></svg>' +
+      '<h2>Masuk dengan kode</h2>' +
+      '<div class="row" style="width:100%;text-align:left"><input id="rk" placeholder="Kode room" maxlength="8" autocapitalize="characters" autocomplete="off" aria-label="Kode room">' +
+      '<button class="btn" type="button" data-a="jr">Masuk</button></div><p id="rmsg" class="sm" style="margin:0"></p></div>' +
+      '<button class="lnk" type="button" id="sbPengurus">Masuk sebagai pengurus &rsaquo;</button></div>';
+    $('#rk').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); masukRoom(); } };
+    $('#sbPengurus').onclick = function () {
+      loginGoogle($('#sbPengurus'), function (m) { if (m) { bukaLogin(); $('#lgErr').textContent = m; } });
+    };
+  }
   function fSet() {
     renderNav();
     if (!KODE) sub = 'room';
+    if (!KODE && sub === 'room' && !daftarRoom().length && !(auth && auth.currentUser)) {
+      if (!authSiap) { $('#view').innerHTML = '<p class="sm">Memuat…</p>'; return; }   /* tunggu status login pasti, supaya tidak berkedip */
+      layarSambut(); return;
+    }
     var tm = applyTema(), uk = applyUkuran();
     var h = '';
     if (!sub) {
@@ -2979,73 +2998,26 @@
    * Login bendahara
    * ========================================================= */
   function bukaLogin() { $('#lgn').hidden = false; $('#lgGoogle').focus(); }
-  function tutupLogin() { $('#lgn').hidden = true; $('#lgS').value = ''; $('#lgErr').textContent = ''; $('#lgEm').hidden = true; $('#lgEmailBtn').setAttribute('aria-expanded', 'false'); }
+  function tutupLogin() { $('#lgn').hidden = true; $('#lgErr').textContent = ''; }
 
-  /* Login utama: akun Google (popup). Email + kata sandi disembunyikan di balik "Masuk dengan email" selama masa peralihan. */
-  $('#lgGoogle').onclick = function () {
+  /* Satu-satunya metode login: akun Google (popup). */
+  /** Buka popup Google. btn = tombol pemicu (dinonaktifkan sementara), galat(pesan) = tempat menampilkan galat ('' = tidak ada galat). */
+  function loginGoogle(btn, galat) {
     if (!auth) return;
-    var btn = $('#lgGoogle'), er = $('#lgErr');
-    er.textContent = ''; btn.disabled = true; btn.textContent = 'Membuka Google…';
+    var label = btn.textContent;
+    galat(''); btn.disabled = true; btn.textContent = 'Membuka Google…';
     var p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
     auth.signInWithPopup(p).then(tutupLogin).catch(function (x) {
       var c = x && x.code;
-      er.textContent =
+      galat(
         (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') ? '' :
         c === 'auth/popup-blocked' ? 'Popup diblokir browser. Izinkan popup untuk situs ini, lalu coba lagi.' :
         c === 'auth/unauthorized-domain' ? 'Domain aplikasi belum didaftarkan di Firebase (Authentication > Settings > Authorized domains).' :
         c === 'auth/operation-not-allowed' ? 'Login Google belum diaktifkan di Firebase (Authentication > Sign-in method).' :
-        c === 'auth/network-request-failed' ? 'Tidak ada koneksi internet.' : 'Gagal masuk dengan Google.';
-    }).then(function () { btn.disabled = false; btn.textContent = 'Masuk dengan Google'; });
-  };
-  $('#lgEmailBtn').onclick = function () {
-    var em = $('#lgEm'); em.hidden = !em.hidden;
-    $('#lgEmailBtn').setAttribute('aria-expanded', String(!em.hidden));
-    if (!em.hidden) $('#lgE').focus();
-  };
-
-  $('#lgBatal').onclick = tutupLogin;
-
-  $('#lgF').onsubmit = function (ev) {
-    ev.preventDefault();
-    if (!auth) return;
-    var btn = $('#lgBtn'), er = $('#lgErr');
-    er.textContent = '';
-    btn.disabled = true;
-    btn.textContent = 'Memproses…';
-
-    auth.signInWithEmailAndPassword($('#lgE').value.trim(), $('#lgS').value)
-      .then(tutupLogin)
-      .catch(function (x) {
-        er.textContent =
-          x.code === 'auth/network-request-failed' ? 'Tidak ada koneksi internet.' :
-          x.code === 'auth/too-many-requests' ? 'Terlalu banyak percobaan. Coba lagi nanti.' :
-          'Email atau kata sandi salah.';
-      })
-      .then(function () { btn.disabled = false; btn.textContent = 'Masuk'; });
-  };
-
-  $('#lgDaftar').onclick = function () {
-    var er = $('#lgErr'), email = $('#lgE').value.trim(), pw = $('#lgS').value;
-    if (!auth) return;
-    if (!email || pw.length < 6) { er.textContent = 'Isi email dan kata sandi (minimal 6 karakter), lalu ketuk Daftar.'; return; }
-    er.textContent = 'Mendaftar…';
-    auth.createUserWithEmailAndPassword(email, pw).then(tutupLogin).catch(function (x) {
-      er.textContent =
-        x.code === 'auth/email-already-in-use' ? 'Email itu sudah terdaftar. Ketuk Masuk.' :
-        x.code === 'auth/weak-password' ? 'Kata sandi terlalu lemah (minimal 6 karakter).' :
-        x.code === 'auth/invalid-email' ? 'Format email salah.' :
-        x.code === 'auth/network-request-failed' ? 'Tidak ada koneksi internet.' : 'Gagal mendaftar.';
-    });
-  };
-
-  $('#lgLupa').onclick = function () {
-    var email = $('#lgE').value.trim(), er = $('#lgErr');
-    if (!auth) return;
-    if (!email) { er.textContent = 'Isi email dulu, lalu ketuk Lupa kata sandi.'; return; }
-    auth.sendPasswordResetEmail(email)
-      .then(function () { er.textContent = 'Jika email terdaftar, tautan reset sudah dikirim.'; })
-      .catch(function () { er.textContent = 'Gagal mengirim. Cek email dan koneksi.'; });
-  };
+        c === 'auth/network-request-failed' ? 'Tidak ada koneksi internet.' : 'Gagal masuk dengan Google.');
+    }).then(function () { btn.disabled = false; btn.textContent = label; });
+  }
+  $('#lgGoogle').onclick = function () { loginGoogle($('#lgGoogle'), function (m) { $('#lgErr').textContent = m; }); };
 
   /* =========================================================
    * Mulai
@@ -3114,6 +3086,7 @@
     if (rn) { RNAMA = rn.nama; $('#ttl').textContent = RNAMA; }
 
     auth.onAuthStateChanged(function (u) {
+      authSiap = true;
       if (unsubRoles) { unsubRoles(); unsubRoles = null; }
       ROLES = {};
       if (u && db) {
