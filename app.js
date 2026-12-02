@@ -1471,6 +1471,7 @@
     if (a === 'bsim' && isHost) { simpanBayar(); return; }
     if (a === 'bhap' && isHost) { hapusBayar(); return; }
     if (a === 'sb') { ubahBase(); return; }
+    if (a === 'ssa') { simpanSaldoAwal(); return; }
     if (a === 'dn') { hapusNaik(id); return; }
 
     if (a === 'sv') {
@@ -1561,14 +1562,68 @@
     simpan(function (b) { b.delete(db.doc('cfg/bayar')); }, 'Hapus metode bayar', d);
   }
 
+  /** Anggota yang tadinya lunas (termasuk bayar di muka) pada suatu periode, tetapi jadi kurang bila daftar kenaikan diganti menjadi naikBaru. */
+  function dampakNominal(naikBaru) {
+    var asli = CFG, sebelum = {}, hasil = [];
+    M.forEach(function (m) { if (isAktif(m)) sebelum[m.id] = hitung(m).rows; });
+    CFG = Object.assign({}, CFG, { naik: naikBaru });
+    try {
+      M.forEach(function (m) {
+        var lama = sebelum[m.id]; if (!lama) return;
+        var baru = hitung(m).rows, kurangTot = 0;
+        lama.forEach(function (r0) {
+          if (!(r0.c > 0 && r0.c >= r0.n)) return;
+          var r1 = baru.filter(function (r) { return r.b === r0.b; })[0];
+          if (r1 && r1.c < r1.n) kurangTot += r1.n - r1.c;
+        });
+        if (kurangTot > 0) hasil.push({ nama: m.nama, kurang: kurangTot });
+      });
+    } finally { CFG = asli; }
+    return hasil;
+  }
+  var nkTunda = '';   // perubahan nominal yang peringatannya sudah ditampilkan; ketukan kedua pada perubahan yang sama melanjutkan
   function ubahIuran() {
     var v = num($('#cn').value), m = kunci($('#cm').value);
     if (!v || !m) return;
     var naik = (CFG.naik || []).filter(function (x) { return x.dari !== m; });
     naik.push({ dari: m, nominal: v });
+    var kk = v + '|' + m, pesan = $('#cmsg');
+    if (nkTunda !== kk) {
+      var dp = dampakNominal(naik);
+      if (dp.length) {
+        nkTunda = kk;
+        if (pesan) {
+          pesan.textContent = dp.length + ' anggota yang tadinya lunas atau sudah bayar di muka akan menjadi kurang, total ' + rp(sum(dp, function (x) { return x.kurang; })) +
+            ' (' + dp.slice(0, 3).map(function (x) { return x.nama; }).join(', ') + (dp.length > 3 ? ', dan ' + (dp.length - 3) + ' lainnya' : '') +
+            '). Ketuk Terapkan sekali lagi untuk melanjutkan.';
+          pesan.hidden = false;
+        }
+        return;
+      }
+    }
+    nkTunda = ''; if (pesan) { pesan.textContent = ''; pesan.hidden = true; }
     $('#cn').value = '';
     simpan(function (b) { b.set(db.doc('cfg/main'), Object.assign({}, CFG, { naik: naik })); },
       'Ubah nominal kas', rp(v) + ' mulai ' + bln(m));
+  }
+
+  /** Saldo awal = uang yang sudah ada sebelum room dibuat; disimpan sebagai pemasukan lain bernama "Saldo awal". */
+  function simpanSaldoAwal() {
+    var v = num($('#sa').value), t = $('#st').value, msg = $('#smsg');
+    if (!v || !t) { msg.className = 'err'; msg.textContent = 'Isi jumlah dan tanggalnya.'; return; }
+    var ada = X.filter(function (x) { return x.kind === 'masuk' && String(x.ket).toLowerCase() === 'saldo awal'; })[0];
+    if (ada) {
+      msg.className = 'err';
+      msg.textContent = 'Saldo awal sudah dicatat (' + rp(ada.jumlah) + '). Ubah atau hapus lewat daftar pemasukan lain, jangan dicatat dua kali.';
+      return;
+    }
+    msg.className = 'sm'; msg.textContent = 'Menyimpan…';
+    $('#sa').value = '';
+    simpan(function (b) { b.set(db.collection('exp').doc(), { tgl: t, ket: 'Saldo awal', jumlah: v, kind: 'masuk', ts: Date.now() }); },
+      'Catat saldo awal', rp(v) + ' tgl ' + t).then(function (ok) {
+      msg.className = ok ? 'ok' : 'err';
+      msg.textContent = ok ? 'Saldo awal tersimpan di kas umum.' : 'Gagal menyimpan. Isi lagi dan coba ulang.';
+    });
   }
 
   function ubahBase() {
@@ -1576,7 +1631,7 @@
     if (!v) return;
     $('#cb').value = '';
     simpan(function (b) { b.set(db.doc('cfg/main'), Object.assign({}, CFG, { base: v })); },
-      'Ubah kas awal', rp(CFG.base || 10000) + ' menjadi ' + rp(v));
+      'Ubah nominal dasar', rp(CFG.base || 10000) + ' menjadi ' + rp(v));
   }
 
   function hapusNaik(dari) {
@@ -2691,10 +2746,17 @@
             '<p class="sm">Perubahan hanya berlaku mulai ' + SATUAN() + ' yang dipilih, yang sebelumnya tetap.</p>' +
             '<div class="row"><input id="cn" inputmode="numeric" placeholder="Nominal baru">' +
             '<input id="cm" type="' + (MINGGU() ? 'date' : 'month') + '" value="' + (MINGGU() ? today() : cur()) + '"><button class="btn" type="button" data-a="cok">Terapkan</button></div>' +
+            '<p id="cmsg" class="err" role="alert" hidden></p>' +
           '</div>' +
-          '<div class="card"><h2>Kas awal</h2>' +
+          '<div class="card"><h2>Nominal dasar</h2>' +
             '<p class="sm">Nominal sebelum kenaikan pertama berlaku.</p>' +
-            '<div class="row"><input id="cb" inputmode="numeric" placeholder="Kas awal"><button class="btn" type="button" data-a="sb">Simpan</button></div>' +
+            '<div class="row"><input id="cb" inputmode="numeric" placeholder="Nominal dasar"><button class="btn" type="button" data-a="sb">Simpan</button></div>' +
+          '</div>' +
+          '<div class="card"><h2>Saldo awal</h2>' +
+            '<p class="sm">Uang yang sudah ada sebelum room kas ini dibuat. Masuk ke kas umum sebagai pemasukan lain, tidak memengaruhi tagihan anggota.</p>' +
+            '<div class="row"><input id="sa" inputmode="numeric" placeholder="Jumlah">' +
+            '<input id="st" type="date" value="' + today() + '"><button class="btn" type="button" data-a="ssa">Simpan</button></div>' +
+            '<p id="smsg" class="sm"></p>' +
           '</div>';
     } else if (sub === 'data') {
       h = '<div class="card"><h2>Cadangan universal</h2>' +
@@ -2986,7 +3048,7 @@
     var box = $('#nkList');
     if (!box) return;
     var naik = (CFG.naik || []).slice().sort(function (a, c) { return a.dari < c.dari ? -1 : 1; });
-    box.innerHTML = '<div class="kv"><span>Kas awal</span><b class="mono">' + rp(CFG.base || 10000) + '</b></div>' +
+    box.innerHTML = '<div class="kv"><span>Nominal dasar</span><b class="mono">' + rp(CFG.base || 10000) + '</b></div>' +
       naik.map(function (x) {
         return '<div class="kv"><span>Mulai ' + bln(x.dari) + '</span><span class="acts"><b class="mono">' + rp(x.nominal) + '</b>' +
           '<button class="btn ghost sm2 del" type="button" data-a="dn" data-id="' + esc(x.dari) + '">' + (armed === 'dn' + x.dari ? 'Yakin?' : 'Hapus') + '</button></span></div>';
