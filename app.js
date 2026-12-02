@@ -3207,7 +3207,8 @@
     var n = 0;
     Array.prototype.forEach.call(aktifSel.options, function (o) {
       if (o.value === '' && aktifSel.required) return;   // placeholder tidak ditampilkan sebagai pilihan
-      var t = o.text + ' ' + (o.getAttribute('data-sub') || '');
+      /* cari di nama dan NIM saja (sama seperti kolom cari di halaman Anggota); awalan "NIM " pada keterangan tidak ikut dicocokkan */
+      var t = (o.getAttribute('data-lbl') || o.text) + ' ' + (o.getAttribute('data-sub') || '').replace(/^NIM\s*/i, '');
       if (q && t.toLowerCase().indexOf(q) < 0) return;
       n++;
       var b = document.createElement('button'); b.type = 'button'; b.className = 'sho';
@@ -3235,6 +3236,9 @@
     var judul = sel.getAttribute('aria-label') || sel.getAttribute('data-judul') || (sel.options[0] && sel.options[0].value === '' ? sel.options[0].text : 'Pilih');
     sheet.querySelector('b').textContent = judul;
     var q = sheet.querySelector('.shq'); q.value = ''; q.hidden = sel.options.length < 9;
+    q.placeholder = Array.prototype.some.call(sel.options, function (o) { return /^NIM/i.test(o.getAttribute('data-sub') || ''); }) ? 'Cari nama atau NIM' : 'Cari\u2026';
+    /* Bila ada kolom cari, tinggi lembar dikunci: kolom cari tetap di tempatnya (di atas keyboard) walau hasil tinggal satu */
+    sheet.querySelector('.shp').style.height = q.hidden ? '' : '78vh';
     isi('');
     sheet.hidden = false; document.documentElement.style.overflow = 'hidden';
     var cur = sheet.querySelector('[aria-selected="true"]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'center' });
