@@ -301,34 +301,41 @@
 :root[data-ui="y2k-chrome"] .btn.ghost { background: linear-gradient(180deg, #FFFFFF, #DDE2EA); }
 :root[data-ui="y2k-chrome"] nav button[aria-pressed=true] { background: linear-gradient(180deg, #6C9BFA, #2563EB 55%, #1D4ED8); color: #fff; }
 
+/* Vaporwave: senja retro. Kartu tenang dengan garis tipis seragam; hangat (oranye-pink-ungu) hanya di langit, header, dan elemen penting. */
 :root[data-ui="vaporwave"] {
-  color-scheme: dark; --muka: #22D3EE;
+  color-scheme: dark; --muka: #FFB38A;
   --bg: #2A0A4A;
-  --bg-img: radial-gradient(ellipse 170px 170px at 50% 100%, #FFD34D 0%, #FF9A56 42%, #FF4FA3 78%, transparent 80%), repeating-linear-gradient(90deg, rgba(34, 211, 238, .13) 0 1px, transparent 1px 38px), linear-gradient(180deg, #2B0B4E 0%, #4A1470 58%, #7A1E8C 100%);
-  --surface: rgba(30, 9, 62, .92); --field: rgba(20, 5, 44, .8); --ink: #FDE9FF; --muted: #D8BDF4;
-  --line: rgba(244, 114, 182, .55); --accent: #F472B6; --accent-ink: #2A0A4A; --in: #22D3EE; --in-soft: rgba(34, 211, 238, .16);
+  --bg-img: radial-gradient(ellipse 190px 190px at 50% 100%, #FFD34D 0%, #FF9A56 40%, #FF4FA3 76%, transparent 78%), repeating-linear-gradient(0deg, rgba(42, 10, 74, .9) 0 3px, transparent 3px 14px) 50% 100% / 100% 190px no-repeat, linear-gradient(180deg, #2B0B4E 0%, #4A1470 55%, #8A2A8C 100%);
+  --surface: rgba(38, 11, 68, .94); --field: rgba(24, 6, 48, .85); --ink: #FDE9FF; --muted: #D8BDF4;
+  --line: rgba(216, 150, 235, .3); --accent: #E0509F; --accent-ink: #FFF3FB; --in: #7FE3F0; --in-soft: rgba(127, 227, 240, .14);
   --out: #FF9DBB; --out-soft: rgba(255, 120, 170, .18); --warn: #FDE68A; --warn-soft: rgba(253, 230, 138, .15);
   --r: 12px; --rf: 8px; --rb: 8px; --rn: 8px;
-  --c1: #22D3EE; --c2: #F472B6;
-  --sh: 0 0 14px color-mix(in srgb, var(--c1) 45%, transparent), 0 0 30px color-mix(in srgb, var(--c2) 25%, transparent);
-  --shb: 0 0 12px color-mix(in srgb, var(--c2) 60%, transparent);
+  --sh: 0 4px 18px rgba(14, 3, 32, .5);
+  --shb: none;
 }
 :root[data-ui="vaporwave"] body { background-attachment: fixed; }
 :root[data-ui="vaporwave"] h1, :root[data-ui="vaporwave"] h2, :root[data-ui="vaporwave"] .big { font-style: italic; }
-:root[data-ui="vaporwave"] .big, :root[data-ui="vaporwave"] h1 { text-shadow: 0 0 12px rgba(34, 211, 238, .55); }
-/* garis tepi gradasi dua warna, warna berganti per kartu */
-:root[data-ui="vaporwave"] .card, :root[data-ui="vaporwave"] nav, :root[data-ui="vaporwave"] .seg, :root[data-ui="vaporwave"] .smenu {
-  border: 2px solid transparent; box-shadow: 0 0 14px color-mix(in srgb, var(--c1) 45%, transparent), 0 0 28px color-mix(in srgb, var(--c2) 22%, transparent);
-  background: linear-gradient(rgba(30, 9, 62, .94), rgba(30, 9, 62, .94)) padding-box, linear-gradient(135deg, var(--c1), var(--c2)) border-box;
+:root[data-ui="vaporwave"] .big { text-shadow: 0 0 10px rgba(255, 154, 86, .45); }
+/* header: langit senja ungu tua ke magenta redup, garis hangat tipis di tepi */
+:root[data-ui="vaporwave"] .hero {
+  background: linear-gradient(180deg, #3A0F66 0%, #6A1B7E 70%, #A0306F 100%);
+  --accent-ink: #FFF3FB; color: #FFF3FB; border-bottom: 2px solid rgba(255, 154, 86, .7); box-shadow: 0 6px 20px rgba(14, 3, 32, .5);
 }
-:root[data-ui="vaporwave"] .wrap > :nth-child(4n+1) { --c1: #22D3EE; --c2: #F472B6; }
-:root[data-ui="vaporwave"] .wrap > :nth-child(4n+2) { --c1: #F472B6; --c2: #A78BFA; }
-:root[data-ui="vaporwave"] .wrap > :nth-child(4n+3) { --c1: #FBBF24; --c2: #F472B6; }
-:root[data-ui="vaporwave"] .wrap > :nth-child(4n+4) { --c1: #A78BFA; --c2: #22D3EE; }
-:root[data-ui="vaporwave"] nav, :root[data-ui="vaporwave"] .seg { --c1: #22D3EE; --c2: #F472B6; }
-:root[data-ui="vaporwave"] nav button[aria-pressed=true], :root[data-ui="vaporwave"] .seg button[aria-pressed=true] { background: linear-gradient(120deg, #F472B6, #A78BFA); color: #2A0A4A; }
-:root[data-ui="vaporwave"] .btn:not(.ghost) { background: linear-gradient(120deg, #F472B6, #22D3EE); color: #2A0A4A; }
-:root[data-ui="vaporwave"] .track > i { background: linear-gradient(90deg, #22D3EE, #F472B6); box-shadow: 0 0 10px rgba(244, 114, 182, .6); }
+/* kartu: seragam, netral */
+:root[data-ui="vaporwave"] .card, :root[data-ui="vaporwave"] nav, :root[data-ui="vaporwave"] .seg, :root[data-ui="vaporwave"] .smenu {
+  border: 1px solid var(--line); background: var(--surface); box-shadow: var(--sh);
+}
+/* neon hangat hanya untuk kartu saldo dan elemen aktif */
+:root[data-ui="vaporwave"] #view .wrap > :first-child {
+  border: 2px solid transparent;
+  background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(135deg, #FF9A56, #F472B6 55%, #A78BFA) border-box;
+  box-shadow: 0 0 16px rgba(255, 154, 86, .28), var(--sh);
+}
+:root[data-ui="vaporwave"] nav button[aria-pressed=true], :root[data-ui="vaporwave"] .seg button[aria-pressed=true] { background: linear-gradient(120deg, #FF9A56, #F472B6); color: #2A0A4A; }
+/* tombol: satu warna tenang, bukan gradien terang */
+:root[data-ui="vaporwave"] .btn:not(.ghost) { background: #D9519A; color: #FFF3FB; }
+:root[data-ui="vaporwave"] .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+:root[data-ui="vaporwave"] .track > i { background: linear-gradient(90deg, #FF9A56, #F472B6); }
 
 :root[data-ui="bauhaus"] {
   --bg: #F3EBDD; --surface: #FFFFFF; --field: #FAF5EA; --ink: #111111; --muted: #444444;

@@ -2524,7 +2524,7 @@
       ['pixel-art', 'Pixel Art', 'Retro 8-bit', 'linear-gradient(90deg,#0F0F2D 55%,#1E1E4A 55% 80%,#FFD93D 80%)'],
       ['manga', 'Manga', 'Panel komik, aksen merah', 'linear-gradient(225deg,#E60012 0 30%,transparent 31%),repeating-linear-gradient(135deg,#fff 0 4px,#bbb 4px 5px)'],
       ['y2k-chrome', 'Y2K Chrome', 'Perak metalik, biru elektrik', 'linear-gradient(135deg,#E9EDF3,#fff 40%,#C6CCD8 70%,#2563EB 70%)'],
-      ['vaporwave', 'Vaporwave', 'Senja neon, garis warna-warni', 'linear-gradient(135deg,#2B0B4E 40%,#F472B6 40% 70%,#22D3EE 70%)'],
+      ['vaporwave', 'Vaporwave', 'Senja retro, matahari dan grid', 'linear-gradient(135deg,#2B0B4E 40%,#F472B6 40% 70%,#22D3EE 70%)'],
       ['bauhaus', 'Bauhaus', 'Lingkaran, kotak, warna primer', 'linear-gradient(90deg,#D62828 33%,#F2C200 33% 66%,#1346C4 66%)'],
       ['hand-drawn', 'Hand-drawn', 'Garis sketsa tangan', 'linear-gradient(90deg,#FBF7EC 55%,#FFFEFA 55% 80%,#2F5FD0 80%)'] ] }
   ];
