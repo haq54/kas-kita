@@ -1250,6 +1250,24 @@
   }
 
   /** Kartu "Metode bayar": nomor baru tampil setelah tiga lapis pengingat. */
+  /** Aplikasi pengirim yang bisa dibuka dari kartu Metode bayar (Android). Paket diverifikasi Play Store; bila salah atau belum terpasang, Chrome membuka halaman Play Store-nya. */
+  var APLIKASI_BAYAR = [
+    ['dana', 'DANA', 'id.dana'], ['gopay', 'GoPay', 'com.gojek.app'], ['ovo', 'OVO', 'ovo.id'], ['shopeepay', 'ShopeePay', 'com.shopee.id'],
+    ['linkaja', 'LinkAja', 'com.telkom.mwallet'], ['seabank', 'SeaBank', 'id.co.bankbkemobile.digitalbank'], ['jago', 'Jago', 'com.jago.digitalBanking'],
+    ['livin', 'Livin\u2019', 'id.bmri.livin'], ['brimo', 'BRImo', 'id.co.bri.brimo'], ['bca', 'BCA mobile', 'com.bca'], ['bni', 'BNI Mobile', 'src.com.bni']
+  ];
+  function bukaAplikasiBayar(kode, tombol) {
+    var ap = APLIKASI_BAYAR.filter(function (x) { return x[0] === kode; })[0];
+    if (!ap || !BAYAR) return;
+    var pesan = $('#bymsg2');
+    salin(BAYAR.nomor);   // harus di dalam ketukan pengguna supaya clipboard diizinkan
+    if (pesan) { pesan.className = 'ok'; pesan.textContent = 'Nomor tersalin. Membuka ' + ap[1] + '\u2026 Tempel nomornya di kolom tujuan.'; }
+    setTimeout(function () {
+      location.href = 'intent://#Intent;package=' + ap[2] + ';S.browser_fallback_url=' +
+        encodeURIComponent('https://play.google.com/store/apps/details?id=' + ap[2]) + ';end';
+    }, 300);
+  }
+
   function kartuBayar() {
     if (!BAYAR || !BAYAR.nomor) {
       return isHost ? '<div class="card c-bayar"><h2>Metode bayar</h2><p class="sm">Belum diatur. Atur di Pengaturan &gt; Kelola room &gt; Metode bayar.</p></div>' : '';
@@ -1273,6 +1291,12 @@
     } else {
       h += info + '<div class="kv"><span>Nomor ' + esc(BAYAR.dompet) + '</span><b class="mono" style="font-size: calc(1.15rem * var(--fz, 1));word-break:break-all">' + esc(BAYAR.nomor) + '</b></div>' +
         '<div class="row"><button class="btn" type="button" data-a="bys">Salin nomor</button><button class="btn ghost" type="button" data-a="byx">Sembunyikan</button></div>' +
+        (/Android/i.test(navigator.userAgent)
+          ? '<p class="sm">Atau salin dan langsung buka aplikasi yang kamu pakai untuk membayar:</p>' +
+            '<div class="row" style="flex-wrap:wrap">' + APLIKASI_BAYAR.map(function (x) {
+              return '<button class="btn ghost sm2" type="button" data-a="bya" data-id="' + x[0] + '">' + x[1] + '</button>';
+            }).join('') + '</div><p id="bymsg2" class="sm"></p>'
+          : '') +
         '<p class="sm">Setelah transfer: simpan screenshot bukti dan konfirmasi langsung ke bendahara.</p>';
     }
     return h + '</div>';
@@ -1401,6 +1425,7 @@
       bayarLangkah++; fill(); return;
     }
     if (a === 'bys') { if (BAYAR) salin(BAYAR.nomor, b); return; }
+    if (a === 'bya') { bukaAplikasiBayar(b.dataset.id, b); return; }
     if (a === 'cuid') { salin(auth.currentUser.uid, b); return; }
     if (a === 'dve' && isDev) {
       devEdit = !devEdit;
