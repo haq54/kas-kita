@@ -165,7 +165,7 @@
 
   /** Gambar ulang layar; untuk halaman berisi isian, ketikan dipertahankan. */
   function segarkan() {
-    if (tab === 'set' && (sub === 'room' || sub === 'pengurus')) {
+    if (tab === 'set' && (sub === 'room' || sub === 'pengurus' || sub === 'tambah')) {
       var ids = ['pu', 'pn', 'rk', 'rn'], v = {};
       ids.forEach(function (i) { if ($('#' + i)) v[i] = $('#' + i).value; });
       fSet();
@@ -929,10 +929,14 @@
       PR.appendChild(b);
     });
     if (!rm.length) { var p = document.createElement('p'); p.className = 'sm'; p.style.padding = '10px 14px'; p.textContent = 'Belum ada room.'; PR.appendChild(p); }
-    var kl = document.createElement('button'); kl.type = 'button'; kl.setAttribute('role', 'menuitem'); kl.textContent = 'Kelola atau gabung room';
+    var kl = document.createElement('button'); kl.type = 'button'; kl.setAttribute('role', 'menuitem'); kl.textContent = 'Kelola room';
     kl.style.cssText = 'border-top:1px solid var(--line);border-radius:0;color:var(--accent)';
     kl.onclick = function () { tutupPopRoom(); if (!(tab === 'set' && sub === 'room')) openSet('room'); };
     PR.appendChild(kl);
+    var tb = document.createElement('button'); tb.type = 'button'; tb.setAttribute('role', 'menuitem'); tb.textContent = 'Tambah room';
+    tb.style.cssText = 'border-top:1px solid var(--line);border-radius:0;color:var(--accent)';
+    tb.onclick = function () { tutupPopRoom(); if (!(tab === 'set' && sub === 'tambah')) openSet('tambah'); };
+    PR.appendChild(tb);
     document.body.appendChild(PR); pil.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', luarPopRoom, true); document.addEventListener('keydown', tombolPopRoom);
     window.addEventListener('scroll', tutupPopRoom, { passive: true }); window.addEventListener('resize', tutupPopRoom);
@@ -1038,7 +1042,7 @@
     renderHero();
     keepEd();
     if (tab === 'set') {
-      if (sub === 'anggota' || sub === 'room' || sub === 'pengurus' || sub === 'semua' || sub === 'bayar' || sub === 'fitur') return;   // halaman berisi isian jangan dibangun ulang saat data berubah
+      if (sub === 'anggota' || sub === 'room' || sub === 'pengurus' || sub === 'tambah' || sub === 'semua' || sub === 'bayar' || sub === 'fitur') return;   // halaman berisi isian jangan dibangun ulang saat data berubah
       if (sub === 'iuran') { updIuran(); return; }
       fSet();
       return;
@@ -1376,7 +1380,7 @@
 
     // aksi yang boleh dipakai siapa saja
     if (a === 'sback') {
-      pgGeser('b', function () { if (sub) { sub = KELOLA_ISI.indexOf(sub) > -1 ? 'kelola' : ''; fSet(); } else { tab = prevTab; show(); } });
+      pgGeser('b', function () { if (sub) { sub = sub === 'tambah' ? 'room' : (KELOLA_ISI.indexOf(sub) > -1 ? 'kelola' : ''); fSet(); } else { tab = prevTab; show(); } });
       return;
     }
     if (a === 'in') { bukaLogin(); return; }
@@ -2482,7 +2486,7 @@
   /* =========================================================
    * Pengaturan: daftar -> sub-halaman
    * ========================================================= */
-  var SET_JUDUL = { akun: 'Akun', room: 'Room', pengurus: 'Pengurus', anggota: 'Kelola anggota', iuran: 'Nominal kas', data: 'Data', tampilan: 'Tampilan', tentang: 'Tentang', semua: 'Semua room', bayar: 'Metode bayar', fitur: 'Fitur room', kelola: 'Kelola room' };
+  var SET_JUDUL = { akun: 'Akun', room: 'Room', pengurus: 'Pengurus', anggota: 'Kelola anggota', iuran: 'Nominal kas', data: 'Data', tampilan: 'Tampilan', tentang: 'Tentang', semua: 'Semua room', bayar: 'Metode bayar', fitur: 'Fitur room', kelola: 'Kelola room', tambah: 'Tambah room' };
   /* halaman yang dibuka dari folder "Kelola room" (tombol Kembali menuju folder itu) */
   var KELOLA_ISI = ['fitur', 'pengurus', 'bayar', 'anggota', 'iuran'];
   var TEMA = ['auto', 'light', 'dark', 'hitam', 'biru', 'mawar', 'eukaliptus', 'nordik'];
@@ -2491,6 +2495,7 @@
   var lsGet = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
   var lsSet = function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} };
   var IC = {
+    tambah: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
     akun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',
     anggota: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 010 7M18 14c2.5.6 4 2.6 4 6"/></svg>',
     iuran: '<svg viewBox="0 0 24 24"><path d="M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M3 7l12-3v3M16 14h2"/></svg>',
@@ -2586,6 +2591,21 @@
     pgGeser('f', function () { tab = 'set'; sub = s || ''; ed = null; PV = []; pengingat = ''; show(); });
   }
 
+  /** Isian untuk masuk dengan kode dan membuat room baru (dipakai halaman Tambah room, dan halaman Room bila belum ada room aktif). */
+  function formTambahRoom() {
+    var u2 = auth && auth.currentUser;
+    return '<div class="card"><h2>Masuk dengan kode</h2>' +
+          '<div class="row"><input id="rk" placeholder="Kode room" maxlength="8" autocapitalize="characters" autocomplete="off">' +
+          '<button class="btn" type="button" data-a="jr">Masuk</button></div></div>' +
+        '<div class="card"><h2>Buat room baru</h2>' +
+          (u2
+            ? '<input id="rn" placeholder="Nama kelompok (mis. Kas Fisika A)" maxlength="40">' +
+              '<select id="rp" aria-label="Jenis kas"><option value="bulan">Kas bulanan</option><option value="minggu">Kas mingguan (mulai Senin)</option></select>' +
+              '<button class="btn" type="button" data-a="br">Buat room</button>' +
+              '<p class="sm">Kamu otomatis menjadi Host. Kode room dibuat otomatis.</p>'
+            : '<p class="sm">Untuk membuat room kamu perlu akun.</p><button class="btn" type="button" data-a="in">Masuk atau daftar</button>') +
+        '</div>';
+  }
   function menuSet(it) {
     return '<div class="smenu">' + it.map(function (x) {
       return '<button type="button" data-go="' + x[0] + '">' + IC[x[0]] + '<span><b>' + x[1] + '</b><small>' + esc(x[2]) + '</small></span></button>';
@@ -2674,17 +2694,12 @@
               return '<button type="button" data-a="gr" data-id="' + esc(r.kode) + '">' + IC.room + '<span><b>' + esc(r.nama) + '</b><small>' + esc(r.kode) + '</small></span></button>';
             }).join('') + '</div></div>'
           : '') +
-        '<div class="card"><h2>Masuk dengan kode</h2>' +
-          '<div class="row"><input id="rk" placeholder="Kode room" maxlength="8" autocapitalize="characters" autocomplete="off">' +
-          '<button class="btn" type="button" data-a="jr">Masuk</button></div></div>' +
-        '<div class="card"><h2>Buat room baru</h2>' +
-          (u2
-            ? '<input id="rn" placeholder="Nama kelompok (mis. Kas Fisika A)" maxlength="40">' +
-              '<select id="rp" aria-label="Jenis kas"><option value="bulan">Kas bulanan</option><option value="minggu">Kas mingguan (mulai Senin)</option></select>' +
-              '<button class="btn" type="button" data-a="br">Buat room</button>' +
-              '<p class="sm">Kamu otomatis menjadi Host. Kode room dibuat otomatis.</p>'
-            : '<p class="sm">Untuk membuat room kamu perlu akun.</p><button class="btn" type="button" data-a="in">Masuk atau daftar</button>') +
-        '</div><p id="rmsg" class="sm"></p>';
+        (KODE
+          ? menuSet([['tambah', 'Tambah room', 'Masuk dengan kode atau buat room baru']])
+          : formTambahRoom()) +
+        '<p id="rmsg" class="sm"></p>';
+    } else if (sub === 'tambah') {
+      h = formTambahRoom() + '<p id="rmsg" class="sm"></p>';
     } else if (sub === 'pengurus') {
       var me = auth.currentUser ? auth.currentUser.uid : '';
       var lb = ROLES.label || {};
