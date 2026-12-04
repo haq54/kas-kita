@@ -32,6 +32,9 @@
   var D = [];                        // anggota + hasil hitungan (derive)
   var FITUR = null, IUR = [], IP = [], IX = [];   // sakelar fitur (cfg/fitur), daftar iuran bersama, dan pembayarannya
   var IBMUAT = { iur: false, ipay: false, iexp: false };
+  var K = [];                                   // klaim bayar yang menunggu konfirmasi (klaim/{idAnggota})
+  var kForm = { j: '', t: '', foto: '', info: '' };   // isian klaim anggota; disimpan di sini supaya tidak hilang saat layar digambar ulang
+  var kBukti = {}, klBuka = '';                 // foto bukti yang sudah dimuat (hanya pengurus) dan klaim yang sedang dibuka
   var ibMenu = false;   // menu titik tiga di kartu detail iuran terbuka
   var iSel = '', edBuka = '', qPre = '';   // iuran yang dibuka, anggota yang form ubahnya terbuka, iuran terpilih di tab Catat
   var tab = 'home', sel = null, q = '';
@@ -1234,6 +1237,7 @@
             '<div class="track"><i style="width:' + Math.min(100, tTarget ? Math.round(tTerisi / tTarget * 100) : 0) + '%"></i></div>'
           : '<p class="sm">Belum ada anggota yang ditagih ' + SATUAN() + ' ini.</p>') +
       '</div>') +
+      kartuKlaim() +
       kartuBayar() +
       (canEdit && belum.length
         ? '<div class="card c-ingat"><h2>Pengingat tunggakan</h2>' +
@@ -1250,22 +1254,89 @@
   }
 
   /** Kartu "Metode bayar": nomor baru tampil setelah tiga lapis pengingat. */
-  /** Aplikasi pengirim yang bisa dibuka dari kartu Metode bayar (Android). Paket diverifikasi Play Store; bila salah atau belum terpasang, Chrome membuka halaman Play Store-nya. */
-  var APLIKASI_BAYAR = [
-    ['dana', 'DANA', 'id.dana'], ['gopay', 'GoPay', 'com.gojek.app'], ['ovo', 'OVO', 'ovo.id'], ['shopeepay', 'ShopeePay', 'com.shopee.id'],
-    ['linkaja', 'LinkAja', 'com.telkom.mwallet'], ['seabank', 'SeaBank', 'id.co.bankbkemobile.digitalbank'], ['jago', 'Jago', 'com.jago.digitalBanking'],
-    ['livin', 'Livin\u2019', 'id.bmri.livin'], ['brimo', 'BRImo', 'id.co.bri.brimo'], ['bca', 'BCA mobile', 'com.bca'], ['bni', 'BNI Mobile', 'src.com.bni']
-  ];
-  function bukaAplikasiBayar(kode, tombol) {
-    var ap = APLIKASI_BAYAR.filter(function (x) { return x[0] === kode; })[0];
-    if (!ap || !BAYAR) return;
-    var pesan = $('#bymsg2');
-    salin(BAYAR.nomor);   // harus di dalam ketukan pengguna supaya clipboard diizinkan
-    if (pesan) { pesan.className = 'ok'; pesan.textContent = 'Nomor tersalin. Membuka ' + ap[1] + '\u2026 Tempel nomornya di kolom tujuan.'; }
-    setTimeout(function () {
-      location.href = 'intent://#Intent;package=' + ap[2] + ';S.browser_fallback_url=' +
-        encodeURIComponent('https://play.google.com/store/apps/details?id=' + ap[2]) + ';end';
-    }, 300);
+  /* ----- KLAIM BAYAR: anggota mengirim "Saya sudah bayar" + bukti; pengurus menyetujui atau menolak ----- */
+  function klaimSaya() { var id = akuId(); return id ? K.filter(function (x) { return x.id === id; })[0] : null; }
+  function refKlaim(id) { return fdb.collection('groups').doc(KODE).collection('klaim').doc(id); }
+
+  /** Perkecil foto bukti di HP (JPEG, sisi terpanjang <= 1000px) sampai muat di satu dokumen. Mengembalikan '' bila gagal. */
+  function kompresFoto(file, cb) {
+    var rd = new FileReader();
+    rd.onerror = function () { cb(''); };
+    rd.onload = function () {
+      var im = new Image();
+      im.onerror = function () { cb(''); };
+      im.onload = function () {
+        var langkah = [[1000, 0.6], [800, 0.5], [700, 0.42], [600, 0.35]], out = '', i;
+        for (i = 0; i < langkah.length; i++) {
+          var sk = Math.min(1, langkah[i][0] / Math.max(im.width, im.height));
+          var c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(im.width * sk)); c.height = Math.max(1, Math.round(im.height * sk));
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          out = c.toDataURL('image/jpeg', langkah[i][1]);
+          if (out.length <= 150000) break;
+        }
+        cb(out.length <= 190000 ? out : '');
+      };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  }
+
+  function kirimKlaim() {
+    var m = akuAnggota(), msg = $('#kmsg'), j = num($('#kj') ? $('#kj').value : kForm.j), t = ($('#kt') && $('#kt').value) || kForm.t || today();
+    if (!m || klaimSaya()) return;
+    if (!j) { msg.textContent = 'Isi jumlah yang kamu bayar.'; return; }
+    if (!kForm.foto) { msg.textContent = 'Lampirkan foto bukti transfer dulu.'; return; }
+    msg.className = 'sm'; msg.textContent = 'Mengirim\u2026';
+    var b = fdb.batch(), r = refKlaim(m.id), ts = Date.now();
+    b.set(r, { mid: m.id, jumlah: j, tgl: t, ts: ts, status: 'pending' });
+    b.set(r.collection('bukti').doc('foto'), { data: kForm.foto, ts: ts });
+    tulis(b.commit()).then(function (ok) {
+      if (ok) { kForm = { j: '', t: '', foto: '', info: '' }; bayarLangkah = 0; fill(); return; }
+      msg.className = 'err'; msg.textContent = 'Gagal mengirim. Cek internet, atau mungkin klaim sebelumnya belum diproses bendahara.';
+    });
+  }
+
+  function setujuiKlaim(id) {
+    var x = K.filter(function (k) { return k.id === id; })[0], m = M.filter(function (a) { return a.id === id; })[0];
+    if (!x) return;
+    simpan(function (b) {
+      b.set(db.collection('pay').doc(), { mid: x.mid, tgl: x.tgl, jumlah: x.jumlah, ts: Date.now() });
+      b.delete(refKlaim(id).collection('bukti').doc('foto'));
+      b.delete(refKlaim(id));
+    }, 'Catat pembayaran', (m ? m.nama : x.mid) + ' ' + rp(x.jumlah) + ' tgl ' + x.tgl + ' (klaim disetujui)');
+    delete kBukti[id]; if (klBuka === id) klBuka = '';
+  }
+  function tolakKlaim(id) {
+    var x = K.filter(function (k) { return k.id === id; })[0], m = M.filter(function (a) { return a.id === id; })[0];
+    if (!x) return;
+    simpan(function (b) {
+      b.delete(refKlaim(id).collection('bukti').doc('foto'));
+      b.delete(refKlaim(id));
+    }, 'Tolak klaim pembayaran', (m ? m.nama : x.mid) + ' ' + rp(x.jumlah) + ' tgl ' + x.tgl);
+    delete kBukti[id]; if (klBuka === id) klBuka = '';
+  }
+  function lihatBukti(id) {
+    if (klBuka === id) { klBuka = ''; fill(); return; }
+    if (kBukti[id]) { klBuka = id; fill(); return; }
+    refKlaim(id).collection('bukti').doc('foto').get().then(function (s) {
+      if (s.exists) { kBukti[id] = s.data().data; klBuka = id; } else note('Foto bukti tidak ditemukan.', 'red');
+      fill();
+    }).catch(function () { note('Belum bisa memuat foto bukti. Cek internet.', 'red'); });
+  }
+  /** Kartu untuk pengurus: klaim yang menunggu konfirmasi. Saldo dan status anggota baru berubah setelah disetujui. */
+  function kartuKlaim() {
+    if (!canEdit || !K.length) return '';
+    var rows = K.slice().sort(function (a, b) { return a.ts - b.ts; }).map(function (x) {
+      var m = M.filter(function (a) { return a.id === x.id; })[0];
+      return '<div class="kv"><span><b>' + esc(m ? m.nama : 'Anggota dihapus') + '</b><br><small class="sm">' + rp(x.jumlah) + ' &middot; tgl ' + esc(x.tgl) + '</small></span>' +
+        '<span class="acts"><button class="btn ghost sm2" type="button" data-a="klb" data-id="' + esc(x.id) + '">' + (klBuka === x.id ? 'Tutup' : 'Bukti') + '</button>' +
+        '<button class="btn sm2" type="button" data-a="kset" data-id="' + esc(x.id) + '">Setujui</button>' +
+        '<button class="btn ghost sm2 del" type="button" data-a="ktol" data-id="' + esc(x.id) + '">' + (armed === 'kt' + x.id ? 'Yakin?' : 'Tolak') + '</button></span></div>' +
+        (klBuka === x.id && kBukti[x.id] ? '<img alt="Bukti transfer" src="' + kBukti[x.id] + '" style="max-width:100%;border-radius:8px;margin:6px 0">' : '');
+    }).join('');
+    return '<div class="card"><h2>Menunggu konfirmasi (' + K.length + ')</h2>' + rows +
+      '<p class="sm">Periksa buktinya dan cocokkan dengan uang yang masuk. Saldo dan status anggota baru berubah setelah kamu menyetujui.</p></div>';
   }
 
   function kartuBayar() {
@@ -1275,6 +1346,8 @@
     var l = bayarLangkah, h = '<div class="card c-bayar"><h2>Metode bayar</h2>';
     var info = '<p class="sm">Dompet digital: <b>' + esc(BAYAR.dompet) + '</b>' + (BAYAR.an ? ' \u00b7 a.n. ' + esc(BAYAR.an) : '') +
       '<br>Terakhir diubah ' + esc(lalu(BAYAR.ts)) + '</p>';
+    var kl = klaimSaya();
+    if (kl) h += '<div class="alert">Menunggu konfirmasi bendahara: <b>' + rp(kl.jumlah) + '</b> (tgl ' + esc(kl.tgl) + '). Kasmu tercatat setelah disetujui.</div>';
     var LANGKAH = [
       ['Pastikan tujuannya benar', 'Cocokkan nama dompet dan nama pemilik dengan yang diumumkan bendahara. Kalau ada yang berbeda, jangan transfer dulu dan tanyakan langsung ke bendahara.'],
       ['Simpan bukti pembayaran', 'Setelah transfer, screenshot bukti pembayarannya dan simpan sampai kasmu tercatat di aplikasi.'],
@@ -1291,13 +1364,19 @@
     } else {
       h += info + '<div class="kv"><span>Nomor ' + esc(BAYAR.dompet) + '</span><b class="mono" style="font-size: calc(1.15rem * var(--fz, 1));word-break:break-all">' + esc(BAYAR.nomor) + '</b></div>' +
         '<div class="row"><button class="btn" type="button" data-a="bys">Salin nomor</button><button class="btn ghost" type="button" data-a="byx">Sembunyikan</button></div>' +
-        (/Android/i.test(navigator.userAgent)
-          ? '<p class="sm">Atau salin dan langsung buka aplikasi yang kamu pakai untuk membayar:</p>' +
-            '<div class="row" style="flex-wrap:wrap">' + APLIKASI_BAYAR.map(function (x) {
-              return '<button class="btn ghost sm2" type="button" data-a="bya" data-id="' + x[0] + '">' + x[1] + '</button>';
-            }).join('') + '</div><p id="bymsg2" class="sm"></p>'
-          : '') +
         '<p class="sm">Setelah transfer: simpan screenshot bukti dan konfirmasi langsung ke bendahara.</p>';
+      if (!canEdit && !kl) {
+        if (!akuAnggota()) h += '<p class="sm">Mau kirim klaim bayar? Pilih namamu dulu di tab Anggota (tombol "Ini aku").</p>';
+        else {
+          var kj = kForm.j !== '' ? kForm.j : String(nominal(cur()));
+          h += '<h3 style="margin:10px 0 0">Saya sudah bayar</h3>' +
+            '<p class="sm">Lampirkan foto bukti transfer. Bendahara akan memeriksa, dan kasmu baru tercatat setelah disetujui.</p>' +
+            '<div class="row"><input id="kj" inputmode="numeric" placeholder="Jumlah yang dibayar" value="' + esc(kj) + '"><input id="kt" type="date" value="' + esc(kForm.t || today()) + '"></div>' +
+            '<input id="kf" type="file" accept="image/*">' +
+            '<p id="kfinfo" class="sm">' + esc(kForm.info || 'Belum ada foto bukti.') + '</p>' +
+            '<button class="btn" type="button" id="kkirim" data-a="kkirim"' + (kForm.foto && num(kj) ? '' : ' disabled') + '>Saya sudah bayar</button><p id="kmsg" class="err"></p>';
+        }
+      }
     }
     return h + '</div>';
   }
@@ -1425,7 +1504,10 @@
       bayarLangkah++; fill(); return;
     }
     if (a === 'bys') { if (BAYAR) salin(BAYAR.nomor, b); return; }
-    if (a === 'bya') { bukaAplikasiBayar(b.dataset.id, b); return; }
+    if (a === 'kkirim') { kirimKlaim(); return; }
+    if (a === 'klb' && canEdit) { lihatBukti(id); return; }
+    if (a === 'kset' && canEdit) { setujuiKlaim(id); return; }
+    if (a === 'ktol' && canEdit) { if (!arm('kt' + id)) return; tolakKlaim(id); return; }
     if (a === 'cuid') { salin(auth.currentUser.uid, b); return; }
     if (a === 'dve' && isDev) {
       devEdit = !devEdit;
@@ -3248,6 +3330,29 @@
         ambil();
         if (mode() === 'iuran' || tab === 'anggota') fill();
       }, function () { IBMUAT[c] = true; if (mode() === 'iuran') fill(); });   // aturan lama belum mengenal koleksi ini: tampil kosong
+    });
+    var klaimPertama = true;
+    db.collection('klaim').onSnapshot(function (sn) {
+      K = sn.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (x) { return x.status === 'pending'; });
+      if (klaimPertama) { klaimPertama = false; if (tab === 'home') fill(); return; }
+      if (!sn.docChanges().length) return;
+      if (tab === 'home') fill();
+    }, function () { K = []; });   // aturan lama belum mengenal koleksi ini: tampil kosong
+    $('#view').addEventListener('input', function (e) {
+      if (e.target.id === 'kj') {
+        kForm.j = e.target.value;
+        var kk = $('#kkirim'); if (kk) kk.disabled = !(kForm.foto && num(kForm.j));
+      } else if (e.target.id === 'kt') kForm.t = e.target.value;
+    });
+    $('#view').addEventListener('change', function (e) {
+      if (e.target.id !== 'kf' || !e.target.files || !e.target.files[0]) return;
+      var inf = $('#kfinfo'); if (inf) inf.textContent = 'Memproses foto\u2026';
+      kompresFoto(e.target.files[0], function (d) {
+        if (!d) { kForm.foto = ''; kForm.info = 'Foto tidak bisa diproses. Coba foto lain.'; }
+        else { kForm.foto = d; kForm.info = 'Foto terlampir (' + Math.round(d.length * 0.75 / 1024) + ' KB).'; }
+        var i2 = $('#kfinfo'); if (i2) i2.textContent = kForm.info;
+        var kk = $('#kkirim'); if (kk) kk.disabled = !(kForm.foto && num(kForm.j || String(nominal(cur()))));
+      });
     });
     db.doc('cfg/bayar').onSnapshot(function (s) {
       BAYAR = s.exists ? s.data() : null;
