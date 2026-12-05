@@ -2731,18 +2731,28 @@
   var authSiap = false;
   function layarSambut() {
     var v = $('#view');
-    v.innerHTML = '<div class="wrap"><div class="card" style="align-items:center;text-align:center;gap:14px;padding:22px">' +
-      '<svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h10M9 8l4 4-4 4"/><path d="M13 5h5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/></svg>' +
-      '<h2>Masuk dengan kode</h2>' +
-      '<div class="row" style="width:100%;text-align:left"><input id="rk" placeholder="Kode room" maxlength="8" autocapitalize="characters" autocomplete="off" aria-label="Kode room">' +
-      '<button class="btn" type="button" data-a="jr">Masuk</button></div><p id="rmsg" class="sm" style="margin:0"></p></div>' +
-      '<button class="lnk" type="button" id="sbPengurus">Masuk sebagai pengurus &rsaquo;</button></div>';
+    document.body.classList.add('sambut');   // sembunyikan header (sapaan, jabatan, room) selama layar ini tampil
+    v.innerHTML = '<div class="wrap sambut-isi">' +
+      '<div class="sambut-atas"><img src="' + encodeURI(MASKOT.tamu) + '" alt="" width="96" height="96" decoding="async" draggable="false">' +
+        '<h1>Kaskita</h1><p class="sm">Catat dan pantau kas kelas dengan transparan.</p></div>' +
+      '<div class="card" style="gap:12px">' +
+        '<h2>Masuk dengan kode</h2>' +
+        '<p class="sm" style="margin:0">Untuk anggota yang ingin melihat saldo dan status kasnya.</p>' +
+        '<div class="row" style="width:100%"><input id="rk" placeholder="Kode room" maxlength="8" autocapitalize="characters" autocomplete="off" aria-label="Kode room">' +
+        '<button class="btn" type="button" data-a="jr">Masuk</button></div><p id="rmsg" class="sm" style="margin:0"></p></div>' +
+      '<div class="atau"><span>ATAU</span></div>' +
+      '<div class="card" style="gap:12px">' +
+        '<h2>Untuk bendahara atau pengurus</h2>' +
+        '<p class="sm" style="margin:0">Buat atau kelola kas kelas.</p>' +
+        '<button class="btn" type="button" id="sbPengurus">Masuk dengan Google</button></div>' +
+      '</div>';
     $('#rk').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); masukRoom(); } };
     $('#sbPengurus').onclick = function () {
       loginGoogle($('#sbPengurus'), function (m) { if (m) { bukaLogin(); $('#lgErr').textContent = m; } });
     };
   }
   function fSet() {
+    document.body.classList.remove('sambut');
     renderNav();
     if (!KODE) sub = 'room';
     if (!KODE && sub === 'room' && !daftarRoom().length && !(auth && auth.currentUser)) {

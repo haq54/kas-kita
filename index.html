@@ -396,13 +396,22 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 .lgc { width: 100%; max-width: 400px; gap: 12px; padding: 22px; }
 .lgc .btn { width: 100%; }
 .lnk { background: none; border: 0; color: var(--accent); text-decoration: underline; font-size: calc(.88rem * var(--fz, 1)); cursor: pointer; align-self: center; padding: 6px; }
+/* ===== Layar sambutan pengunjung baru ===== */
+body.sambut #hero { display: none !important; }
+.sambut-isi { padding-top: 28px; }
+.sambut-atas { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; margin-bottom: 4px; }
+.sambut-atas { border: 0 !important; background: none !important; box-shadow: none !important; padding: 0 !important; }
+.sambut-atas h1 { margin: 4px 0 0; }
+.sambut-atas .sm { margin: 0; max-width: 28ch; }
+.atau { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: calc(.78rem * var(--fz, 1)); letter-spacing: .08em; }
+.atau::before, .atau::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 </style>
-<link rel="stylesheet" href="themes.css?v=66">
+<link rel="stylesheet" href="themes.css?v=67">
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="app.js?v=66"></script>
+<script defer src="app.js?v=67"></script>
 </head>
 
 <body>
