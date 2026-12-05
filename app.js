@@ -1258,24 +1258,32 @@
   function klaimSaya() { var id = akuId(); return id ? K.filter(function (x) { return x.id === id; })[0] : null; }
   function refKlaim(id) { return fdb.collection('groups').doc(KODE).collection('klaim').doc(id); }
 
-  /** Perkecil foto bukti di HP (JPEG, sisi terpanjang <= 1000px) sampai muat di satu dokumen. Mengembalikan '' bila gagal. */
+  /** Foto bukti: sampai 500 KB (JPEG/PNG/WebP) dikirim apa adanya. Yang lebih besar diperkecil di HP menjadi JPEG
+   *  berukuran <= 450 KB (resolusi dipertahankan dulu, kualitas diturunkan bertahap; ukuran piksel baru dikurangi bila perlu).
+   *  Mengembalikan '' bila tetap terlalu besar atau tidak bisa diproses. Dibatasi 800.000 karakter oleh Firestore Rules. */
   function kompresFoto(file, cb) {
+    var BATAS = 500 * 1024, TARGET = Math.round(450 * 1024 * 4 / 3);   // TARGET = panjang teks base64 untuk sekitar 450 KB
     var rd = new FileReader();
     rd.onerror = function () { cb(''); };
     rd.onload = function () {
+      if (file.size <= BATAS && /^image\/(jpeg|png|webp)$/.test(file.type)) { cb(rd.result); return; }
       var im = new Image();
       im.onerror = function () { cb(''); };
       im.onload = function () {
-        var langkah = [[1000, 0.6], [800, 0.5], [700, 0.42], [600, 0.35]], out = '', i;
-        for (i = 0; i < langkah.length; i++) {
-          var sk = Math.min(1, langkah[i][0] / Math.max(im.width, im.height));
+        var sisi = [1600, 1300, 1000, 800], mutu = [0.85, 0.75, 0.65, 0.55], i, j, out;
+        for (i = 0; i < sisi.length; i++) {
+          var sk = Math.min(1, sisi[i] / Math.max(im.width, im.height));
           var c = document.createElement('canvas');
           c.width = Math.max(1, Math.round(im.width * sk)); c.height = Math.max(1, Math.round(im.height * sk));
-          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-          out = c.toDataURL('image/jpeg', langkah[i][1]);
-          if (out.length <= 150000) break;
+          var g = c.getContext('2d');
+          g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);   // PNG transparan jadi latar putih
+          g.drawImage(im, 0, 0, c.width, c.height);
+          for (j = 0; j < mutu.length; j++) {
+            out = c.toDataURL('image/jpeg', mutu[j]);
+            if (out.length <= TARGET) { cb(out); return; }
+          }
         }
-        cb(out.length <= 190000 ? out : '');
+        cb('');
       };
       im.src = rd.result;
     };
@@ -3348,7 +3356,7 @@
       if (e.target.id !== 'kf' || !e.target.files || !e.target.files[0]) return;
       var inf = $('#kfinfo'); if (inf) inf.textContent = 'Memproses foto\u2026';
       kompresFoto(e.target.files[0], function (d) {
-        if (!d) { kForm.foto = ''; kForm.info = 'Foto tidak bisa diproses. Coba foto lain.'; }
+        if (!d) { kForm.foto = ''; kForm.info = 'Foto tidak bisa diproses atau terlalu besar. Coba foto lain.'; }
         else { kForm.foto = d; kForm.info = 'Foto terlampir (' + Math.round(d.length * 0.75 / 1024) + ' KB).'; }
         var i2 = $('#kfinfo'); if (i2) i2.textContent = kForm.info;
         var kk = $('#kkirim'); if (kk) kk.disabled = !(kForm.foto && num(kForm.j || String(nominal(cur()))));
