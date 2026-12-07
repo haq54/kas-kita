@@ -34,6 +34,7 @@
   var IBMUAT = { iur: false, ipay: false, iexp: false };
   var K = [];                                   // klaim bayar yang menunggu konfirmasi (klaim/{idAnggota})
   var kForm = { j: '', t: '', foto: '', info: '' };   // isian klaim anggota; disimpan di sini supaya tidak hilang saat layar digambar ulang
+  var AR = {};                                  // arsip klaim yang sudah diputuskan; kunci = id catatan riwayat (hanya terbaca pengurus)
   var kBukti = {}, klBuka = '';                 // foto bukti yang sudah dimuat (hanya pengurus) dan klaim yang sedang dibuka
   var ibMenu = false;   // menu titik tiga di kartu detail iuran terbuka
   var iSel = '', edBuka = '', qPre = '';   // iuran yang dibuka, anggota yang form ubahnya terbuka, iuran terpilih di tab Catat
@@ -201,10 +202,10 @@
   }
 
   /** Satu perubahan = data + catatan riwayatnya, disimpan bersama atau tidak sama sekali. */
-  function simpan(isi, aksi, ket) {
+  function simpan(isi, aksi, ket, logId) {
     var b = db.batch();
     isi(b);
-    b.set(db.collection('log').doc(), { ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi) });
+    b.set(logId ? db.collection('log').doc(logId) : db.collection('log').doc(), { ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi) });
     if (isDev) audit(KODE, RNAMA, aksi, ket, b);
     return tulis(b.commit());
   }
@@ -1305,24 +1306,62 @@
     });
   }
 
+  function refArsip(id) { return fdb.collection('groups').doc(KODE).collection('klaimArsip').doc(id); }
+  /** Ambil foto bukti klaim (dari cache atau server). Kosong bila fotonya memang tidak ada; gagal jaringan membatalkan proses. */
+  function ambilBukti(id, cb) {
+    if (kBukti[id]) { cb(kBukti[id]); return; }
+    refKlaim(id).collection('bukti').doc('foto').get().then(function (s) {
+      cb(s.exists ? s.data().data : '');
+    }).catch(function () { note('Belum bisa memuat foto bukti. Cek internet lalu coba lagi.', 'red'); });
+  }
+  /** Putuskan klaim: foto dan datanya dipindah ke arsip (dibersihkan otomatis setelah 30 hari), klaim aktif dihapus. */
+  function putuskanKlaim(id, status, aksi, ket, tambah) {
+    var x = K.filter(function (k) { return k.id === id; })[0];
+    if (!x) return;
+    ambilBukti(id, function (foto) {
+      var lid = db.collection('log').doc().id, ra = refArsip(lid), t = Date.now();
+      simpan(function (b) {
+        if (tambah) tambah(b, x);
+        b.set(ra, { mid: x.mid, jumlah: x.jumlah, tgl: x.tgl, ts: x.ts, status: status, putus: t, foto: !!foto });
+        if (foto) b.set(ra.collection('bukti').doc('foto'), { data: foto, ts: t });
+        b.delete(refKlaim(id).collection('bukti').doc('foto'));
+        b.delete(refKlaim(id));
+      }, aksi, ket, lid);
+      delete kBukti[id]; if (klBuka === id) klBuka = '';
+    });
+  }
   function setujuiKlaim(id) {
     var x = K.filter(function (k) { return k.id === id; })[0], m = M.filter(function (a) { return a.id === id; })[0];
     if (!x) return;
-    simpan(function (b) {
+    putuskanKlaim(id, 'disetujui', 'Catat pembayaran', (m ? m.nama : x.mid) + ' ' + rp(x.jumlah) + ' tgl ' + x.tgl + ' (klaim disetujui)', function (b) {
       b.set(db.collection('pay').doc(), { mid: x.mid, tgl: x.tgl, jumlah: x.jumlah, ts: Date.now() });
-      b.delete(refKlaim(id).collection('bukti').doc('foto'));
-      b.delete(refKlaim(id));
-    }, 'Catat pembayaran', (m ? m.nama : x.mid) + ' ' + rp(x.jumlah) + ' tgl ' + x.tgl + ' (klaim disetujui)');
-    delete kBukti[id]; if (klBuka === id) klBuka = '';
+    });
   }
   function tolakKlaim(id) {
     var x = K.filter(function (k) { return k.id === id; })[0], m = M.filter(function (a) { return a.id === id; })[0];
     if (!x) return;
-    simpan(function (b) {
-      b.delete(refKlaim(id).collection('bukti').doc('foto'));
-      b.delete(refKlaim(id));
-    }, 'Tolak klaim pembayaran', (m ? m.nama : x.mid) + ' ' + rp(x.jumlah) + ' tgl ' + x.tgl);
-    delete kBukti[id]; if (klBuka === id) klBuka = '';
+    putuskanKlaim(id, 'ditolak', 'Tolak klaim pembayaran', (m ? m.nama : x.mid) + ' ' + rp(x.jumlah) + ' tgl ' + x.tgl);
+  }
+  /** Tombol di Riwayat: foto bukti klaim yang sudah diputuskan, tampil sebagai pop-up. */
+  function popupBukti(id) {
+    refArsip(id).collection('bukti').doc('foto').get().then(function (s) {
+      if (!s.exists) { if (AR[id]) AR[id].foto = false; note('Bukti sudah kedaluwarsa.'); fill(); return; }
+      var o = document.createElement('div');
+      o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Bukti transfer');
+      o.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px';
+      o.innerHTML = '<img alt="Bukti transfer" style="max-width:100%;max-height:80%;border-radius:8px"><span style="color:#fff;font-size:13px">Ketuk di mana saja untuk menutup</span>';
+      o.firstChild.src = s.data().data;
+      o.addEventListener('click', function () { o.parentNode && o.parentNode.removeChild(o); });
+      document.body.appendChild(o);
+    }).catch(function () { note('Belum bisa memuat foto bukti. Cek internet.', 'red'); });
+  }
+  /** Satu baris Riwayat perubahan; pengurus melihat tombol bukti bila catatan itu berasal dari klaim bayar. */
+  function barisRiwayat(l) {
+    var a = canEdit ? AR[l.id] : null, ex = '';
+    if (a) ex = a.foto
+      ? ' <button class="btn ghost sm2" type="button" data-a="abk" data-id="' + esc(l.id) + '">Lihat bukti</button>'
+      : ' <small class="sm">Bukti sudah kedaluwarsa</small>';
+    return '<div class="pv hs"><span class="sm wk">' + waktuLog(l.ts) + '</span><span><b>' + esc(l.aksi) + '</b>: ' + esc(l.ket) + ex + '</span></div>';
   }
   function lihatBukti(id) {
     if (klBuka === id) { klBuka = ''; fill(); return; }
@@ -1515,6 +1554,7 @@
     if (a === 'kkirim') { kirimKlaim(); return; }
     if (a === 'klb' && canEdit) { lihatBukti(id); return; }
     if (a === 'kset' && canEdit) { setujuiKlaim(id); return; }
+    if (a === 'abk' && canEdit) { popupBukti(id); return; }
     if (a === 'ktol' && canEdit) { if (!arm('kt' + id)) return; tolakKlaim(id); return; }
     if (a === 'cuid') { salin(auth.currentUser.uid, b); return; }
     if (a === 'dve' && isDev) {
@@ -2064,9 +2104,7 @@
     }).reverse().join('');
 
     var KAT = [['', 'Semua'], ['keuangan', 'Keuangan'], ['anggota', 'Anggota'], ['pengurus', 'Pengurus'], ['batal', 'Dibatalkan']];
-    var riwayat = LOG.filter(function (l) { return !lf || (l.kat || kategori(l.aksi)) === lf; }).map(function (l) {
-      return '<div class="pv hs"><span class="sm wk">' + waktuLog(l.ts) + '</span><span><b>' + esc(l.aksi) + '</b>: ' + esc(l.ket) + '</span></div>';
-    }).join('');
+    var riwayat = LOG.filter(function (l) { return !lf || (l.kat || kategori(l.aksi)) === lf; }).map(barisRiwayat).join('');
 
     $('#rep').innerHTML =
       '<div class="card"><h2>Rekap ' + (MINGGU() ? 'mingguan' : 'bulanan') + '</h2><div style="overflow-x:auto"><table>' +
@@ -2579,9 +2617,7 @@
         '<td class="mono out">' + rp(r.keluar) + '</td><td class="mono">' + rp(r.sisa) + '</td><td class="mono">' + r.lunas + '/' + r.n + '</td></tr>';
     }).join('');
     var KAT = [['', 'Semua'], ['keuangan', 'Keuangan'], ['anggota', 'Anggota'], ['pengurus', 'Pengurus'], ['batal', 'Dibatalkan']];
-    var riwayat = LOG.filter(function (l) { return !lf || (l.kat || kategori(l.aksi)) === lf; }).map(function (l) {
-      return '<div class="pv hs"><span class="sm wk">' + waktuLog(l.ts) + '</span><span><b>' + esc(l.aksi) + '</b>: ' + esc(l.ket) + '</span></div>';
-    }).join('');
+    var riwayat = LOG.filter(function (l) { return !lf || (l.kat || kategori(l.aksi)) === lf; }).map(barisRiwayat).join('');
     $('#rep').innerHTML =
       '<div class="card"><h2>Rekap ' + NAMA_IB.toLowerCase() + '</h2><div style="overflow-x:auto"><table>' +
         '<tr><th>Iuran</th><th>Terkumpul</th><th>Keluar</th><th>Sisa</th><th>Lunas</th></tr>' +
@@ -3356,6 +3392,10 @@
       if (!sn.docChanges().length) return;
       if (tab === 'home') fill();
     }, function () { K = []; });   // aturan lama belum mengenal koleksi ini: tampil kosong
+    fdb.collection('groups').doc(KODE).collection('klaimArsip').orderBy('putus', 'desc').limit(100).onSnapshot(function (sn) {
+      AR = {}; sn.docs.forEach(function (d) { AR[d.id] = d.data(); });
+      if (tab === 'laporan' && sn.docChanges().length) fill();
+    }, function () { AR = {}; });   // bukan pengurus atau aturan belum dipasang: tanpa tombol bukti
     $('#view').addEventListener('input', function (e) {
       if (e.target.id === 'kj') {
         kForm.j = e.target.value;
