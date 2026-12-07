@@ -1348,7 +1348,7 @@
     refArsip(id).collection('bukti').doc('foto').get().then(function (s) {
       if (!s.exists) { if (AR[id]) AR[id].foto = false; note('Bukti sudah kedaluwarsa.'); fill(); return; }
       var o = document.createElement('div');
-      o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Bukti transfer');
+      o.id = 'pbk'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Bukti transfer');
       o.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px';
       o.innerHTML = '<img alt="Bukti transfer" style="max-width:100%;max-height:80%;border-radius:8px"><span style="color:#fff;font-size:13px">Ketuk di mana saja untuk menutup</span>';
       o.firstChild.src = s.data().data;
@@ -1530,10 +1530,7 @@
     var a = b.dataset.a, id = b.dataset.id;
 
     // aksi yang boleh dipakai siapa saja
-    if (a === 'sback') {
-      pgGeser('b', function () { if (sub) { sub = sub === 'tambah' ? 'room' : (KELOLA_ISI.indexOf(sub) > -1 ? 'kelola' : ''); fSet(); } else { tab = prevTab; show(); } });
-      return;
-    }
+    if (a === 'sback') { kembaliSet(); return; }
     if (a === 'in') { bukaLogin(); return; }
     var th = b.dataset.t, uk = b.dataset.u;
     if (b.dataset.kat !== undefined) { uiKat = (uiKat === b.dataset.kat) ? '' : b.dataset.kat; fSet(); return; }
@@ -2750,6 +2747,73 @@
     v.onanimationend = selesai;
     pgTimer = setTimeout(selesai, 500);
   }
+
+  /** Satu langkah mundur di Pengaturan (dipakai tombol Kembali dan tombol back HP). */
+  function kembaliSet() {
+    pgGeser('b', function () { if (sub) { sub = sub === 'tambah' ? 'room' : (KELOLA_ISI.indexOf(sub) > -1 ? 'kelola' : ''); fSet(); } else { tab = prevTab; show(); } });
+  }
+
+  /* =========================================================
+   * Tombol back bawaan HP: setiap "masuk lebih dalam" menambah satu entri riwayat,
+   * back = mundur satu langkah di dalam aplikasi. Dari Beranda polos, back keluar aplikasi seperti biasa.
+   * ========================================================= */
+  var navH = 0, navLewat = false, navTimer = 0;
+  function navTerbuka(id) { var e = document.getElementById(id); return !!e && !e.hidden; }
+  /** Kedalaman layar saat ini = jumlah langkah dari Beranda polos. */
+  function navDalam() {
+    var d = 0;
+    if (tab === 'set') {
+      d = 1 + (prevTab !== 'home' ? 1 : 0);
+      if (sub) d += (sub === 'tambah' || KELOLA_ISI.indexOf(sub) > -1) ? 2 : 1;
+    } else if (tab !== 'home') d = 1;
+    else if (iSel) d = 1;
+    if (document.getElementById('pbk')) d++;
+    if (navTerbuka('kks')) d++;
+    if (navTerbuka('sht')) d++;
+    if (navTerbuka('lgn')) d++;
+    return d;
+  }
+  /** Mundur satu langkah, mulai dari lapisan paling atas. */
+  function navMundur() {
+    var e = document.getElementById('pbk');
+    if (e) { e.parentNode.removeChild(e); return; }
+    var x = ['sht', 'kks'];
+    for (var i = 0; i < x.length; i++) {
+      if (navTerbuka(x[i])) { var t = document.getElementById(x[i]).querySelector('[data-x]'); if (t) t.click(); else document.getElementById(x[i]).hidden = true; return; }
+    }
+    if (navTerbuka('lgn')) { tutupLogin(); return; }
+    if (tab === 'set') { kembaliSet(); return; }
+    if (tab === 'home' && iSel) { iSel = ''; ibMenu = false; fill(); window.scrollTo(0, 0); return; }
+    if (tab !== 'home') {
+      tab = 'home'; ed = null; dup = ''; pengingat = ''; memEd = null; edBuka = ''; iSel = ''; show(); tabMasuk('b', true);
+    }
+  }
+  /** Samakan jumlah entri riwayat dengan kedalaman layar. */
+  function navSync() {
+    clearTimeout(navTimer);
+    navTimer = setTimeout(function () {
+      if (navLewat) { navSync(); return; }
+      var d = navDalam();
+      try {
+        if (d > navH) { for (var i = navH + 1; i <= d; i++) history.pushState({ kk: i }, ''); navH = d; }
+        else if (d < navH) { var n = navH - d; navH = d; navLewat = true; history.go(-n); }
+      } catch (e) { navH = d; navLewat = false; }
+    }, 30);
+  }
+  window.addEventListener('popstate', function (e) {
+    if (navLewat) { navLewat = false; navSync(); return; }
+    var n = (e.state && e.state.kk) || 0;
+    if (n > navH) { navLewat = true; history.go(navH - n); return; }   /* tombol maju: dibatalkan */
+    navH = n;
+    navMundur();
+    navSync();
+  });
+  if (history.state && history.state.kk) { navLewat = true; history.go(-history.state.kk); }   /* muat ulang di tengah riwayat: kembali ke dasar */
+  (function () {
+    if (!window.MutationObserver) return;
+    var v = $('#view'); if (v) new MutationObserver(navSync).observe(v, { childList: true });
+    new MutationObserver(navSync).observe(document.body, { childList: true, attributes: true, attributeFilter: ['hidden'], subtree: true });
+  })();
 
   function openSet(s) {
     if (tab !== 'set') prevTab = tab;
