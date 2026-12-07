@@ -37,6 +37,7 @@
   var AR = {};                                  // arsip klaim yang sudah diputuskan; kunci = id catatan riwayat (hanya terbaca pengurus)
   var kBukti = {}, klBuka = '';                 // foto bukti yang sudah dimuat (hanya pengurus) dan klaim yang sedang dibuka
   var ibMenu = false;   // menu titik tiga di kartu detail iuran terbuka
+  var ibBuat = false, ibF = { n: '', p: '', t: '' };   // form Tambah iuran di Beranda Iuran bersama: terbuka atau tidak, dan isian sementara
   var iSel = '', edBuka = '', qPre = '';   // iuran yang dibuka, anggota yang form ubahnya terbuka, iuran terpilih di tab Catat
   var tab = 'home', sel = null, q = '';
   // urutan anggota diingat di perangkat ini: Anggota, Catat iuran, dan pengingat memakai urutan yang sama
@@ -848,7 +849,7 @@
     if (m.getAttribute('data-ex') !== ex) { m.setAttribute('data-ex', ex); m.innerHTML = maskotSvg(ex); }
     $('#sapa').textContent = sapaan(); $('#hnama').textContent = nm || 'Anggota Kelas';
     $('#hsub').hidden = !!nm || !KODE;
-    $('#hedit').hidden = !(canEdit && KODE);   /* hanya Host/Pengurus; tamu mengaturnya lewat kartu STATUS KAS SAYA */
+    $('#hedit').hidden = !KODE;   /* pensil nickname untuk semua orang di room (tamu, pengurus, Dev) */
   }
   /* Maskot mengikuti isi layar: render ulang saat #view berubah (tab, daftar kosong, tombol Yakin?) atau banner #stale muncul/hilang */
   (function () {
@@ -1106,8 +1107,8 @@
   }
   function kartuSaya() {
     var a = akuAnggota();
-    var h = '<div class="card kks"><div class="kkh"><span class="lab">Status kas saya' + (a ? ' &middot; ' + esc(namaTampil(a)) : '') + '</span>' +
-      '<button class="btn ghost sm2" type="button" data-a="' + (a ? 'kkganti' : 'kkpilih') + '">' + (a ? 'Ganti' : 'Pilih') + '</button></div>';
+    var h = '<div class="card kks"><div class="kkh"><span class="lab">Status kas saya</span>' +
+      (a ? '' : '<button class="btn ghost sm2" type="button" data-a="kkpilih">Pilih</button>') + '</div>';
     if (!a) {
       return h + '<span class="big mono">Belum dipilih</span><p class="sm">Ketuk Pilih untuk memilih namamu dan melihat status kasmu.</p>' +
         '<div class="grid"><div><span class="lab">Total terbayar</span><div class="mono">-</div></div><div><span class="lab">Lunas s.d.</span><div class="mono">-</div></div></div></div>';
@@ -1587,6 +1588,8 @@
       return;
     }
     if (a === 'ibo') { ibMenu = false; iSel = id; fill(); tabMasuk('f', true); window.scrollTo(0, 0); return; }
+    if (a === 'ibn' && canEdit) { ibBuat = true; fill(); return; }
+    if (a === 'ibb') { ibBuat = false; ibF = { n: '', p: '', t: '' }; fill(); return; }
     if (a === 'ibk') { ibMenu = false; iSel = ''; fill(); window.scrollTo(0, 0); return; }
     if (a === 'ibu') { unduhRekapIB(id); return; }
     if (a === 'ibua') { unduhRekapSemuaIB(); return; }
@@ -2238,18 +2241,12 @@
             '<input id="zk" placeholder="Keperluan, misalnya cetak toga" maxlength="200" required>' +
             '<div class="row"><input id="zt" type="date" required><input id="zj" inputmode="numeric" placeholder="Jumlah (Rp)" required></div>' +
             '<button class="btn">Simpan pengeluaran</button><p id="zmsg" class="sm"></p></form>' +
-          '<form id="fr2" class="card"><h2>Tambah iuran</h2>' +
-            '<input id="inm" placeholder="Nama iuran, misalnya Wisuda" maxlength="60" required>' +
-            '<div class="row"><input id="ipr2" inputmode="numeric" placeholder="Nominal per anggota (kosong = bebas)"><input id="itg" type="date" aria-label="Tenggat"></div>' +
-            '<p class="sm">Nominal kosong berarti bebas: anggota membayar berapa pun. Tenggat boleh dikosongkan.</p>' +
-            '<button class="btn">Buat iuran</button><p id="imsg2" class="sm"></p></form>' +
           '<div class="card"><h2>Pembayaran terakhir</h2><div id="hist"></div></div>' +
         '</div>';
       $('#qt').value = $('#zt').value = today();
-      maskRupiah($('#qj')); maskRupiah($('#ipr2')); maskRupiah($('#zj'));
+      maskRupiah($('#qj')); maskRupiah($('#zj'));
       $('#fq').onsubmit = catatIB;
       $('#fz').onsubmit = catatKeluarIB;
-      $('#fr2').onsubmit = buatIB;
     }
     if (tab === 'laporan') v.innerHTML = '<div id="rep" class="wrap"></div>';
     fillI();
@@ -2312,10 +2309,26 @@
         '<span class="big mono">' + rp(sum(IP, jml)) + '</span>' +
         '<p class="sm">' + buka.length + ' iuran berjalan' + (tutup.length ? ' &middot; ' + tutup.length + ' ditutup' : '') +
           (IX.length ? ' &middot; keluar ' + rp(sum(IX, jml)) + ' &middot; sisa <b>' + rp(sum(IP, jml) - sum(IX, jml)) + '</b>' : '') + '</p></div>' +
+      (canEdit ? formTambahIuran() : '') +
       (buka.map(kartuIB).join('') ||
-        '<div class="card"><p class="sm">Belum ada iuran berjalan.' + (canEdit ? ' Buat di tab Catat.' : '') + '</p></div>') +
+        '<div class="card"><p class="sm">Belum ada iuran berjalan.' + (canEdit ? ' Ketuk Tambah iuran di atas untuk membuat.' : '') + '</p></div>') +
       (tutup.length ? '<h2 style="margin-top:6px">Iuran ditutup</h2>' + tutup.map(kartuIB).join('') : '') +
       kartuBayar();
+    if (canEdit && ibBuat && $('#fr2')) {
+      $('#inm').value = ibF.n; $('#ipr2').value = ibF.p; $('#itg').value = ibF.t;
+      maskRupiah($('#ipr2'));
+      $('#fr2').oninput = function () { ibF = { n: $('#inm').value, p: $('#ipr2').value, t: $('#itg').value }; };
+      $('#fr2').onsubmit = buatIB;
+    }
+  }
+  /** Beranda Iuran bersama (pengurus): tombol plus sederhana; setelah diketuk baru muncul form lengkap. */
+  function formTambahIuran() {
+    if (!ibBuat) return menuSet([['tambah', 'Tambah iuran', 'Buat iuran bersama baru']]).replace('data-go="tambah"', 'data-a="ibn"');
+    return '<form id="fr2" class="card"><h2>Tambah iuran</h2>' +
+      '<input id="inm" placeholder="Nama iuran, misalnya Wisuda" maxlength="60" required>' +
+      '<div class="row"><input id="ipr2" inputmode="numeric" placeholder="Nominal per anggota (kosong = bebas)"><input id="itg" type="date" aria-label="Tenggat"></div>' +
+      '<p class="sm">Nominal kosong berarti bebas: anggota membayar berapa pun. Tenggat boleh dikosongkan.</p>' +
+      '<button class="btn">Buat iuran</button> <button class="btn ghost" type="button" data-a="ibb">Batal</button><p id="imsg2" class="sm"></p></form>';
   }
 
   function fRincianI() {
@@ -2465,11 +2478,12 @@
     var d = { nama: nama, per: per, tutup: false, ts: Date.now() };
     if (tg) d.tenggat = tg;
     msg.className = 'sm'; msg.textContent = 'Menyimpan…';
-    $('#inm').value = $('#ipr2').value = $('#itg').value = '';
+    ibBuat = false; ibF = { n: '', p: '', t: '' };
     simpan(function (b) { b.set(db.collection('iur').doc(), d); }, 'Buat iuran',
       nama + (per > 0 ? ' ' + rp(per) + ' per anggota' : ' (nominal bebas)') + (tg ? ', tenggat ' + tg : '')).then(function (ok) {
-      msg.className = ok ? 'ok' : 'err';
-      msg.textContent = ok ? 'Iuran ' + nama + ' dibuat.' : 'Gagal menyimpan. Isi lagi dan coba ulang.';
+      if (!ok) { ibBuat = true; ibF = { n: nama, p: per ? String(per) : '', t: tg || '' }; }
+      else note('Iuran ' + nama + ' dibuat.');
+      fill();
     });
   }
 
@@ -2637,9 +2651,9 @@
   /* =========================================================
    * Pengaturan: daftar -> sub-halaman
    * ========================================================= */
-  var SET_JUDUL = { akun: 'Akun', room: 'Room', pengurus: 'Pengurus', anggota: 'Kelola anggota', iuran: 'Nominal kas', data: 'Data', tampilan: 'Tampilan', tentang: 'Tentang', semua: 'Semua room', bayar: 'Metode bayar', fitur: 'Fitur room', kelola: 'Kelola room', tambah: 'Tambah room' };
+  var SET_JUDUL = { akun: 'Akun', room: 'Room', pengurus: 'Pengurus', anggota: 'Kelola anggota', iuran: 'Nominal kas', data: 'Cadangan data', tampilan: 'Tampilan', tentang: 'Tentang', semua: 'Semua room', bayar: 'Metode bayar', fitur: 'Fitur room', kelola: 'Kelola room', tambah: 'Tambah room' };
   /* halaman yang dibuka dari folder "Kelola room" (tombol Kembali menuju folder itu) */
-  var KELOLA_ISI = ['fitur', 'pengurus', 'bayar', 'anggota', 'iuran'];
+  var KELOLA_ISI = ['fitur', 'pengurus', 'bayar', 'anggota', 'iuran', 'data'];
   var TEMA = ['auto', 'light', 'dark', 'hitam', 'biru', 'mawar', 'eukaliptus', 'nordik'];
   var TEMA_BAR = { light: '#F2F4F1', dark: '#0F1613', hitam: '#000000', biru: '#222F4C', mawar: '#F6E7E3', eukaliptus: '#EBF0EC', nordik: '#EDF1F4' };
   var UKURAN = ['75', '88', '100', '118'];
@@ -2804,7 +2818,6 @@
       if (isDev) it.push(['semua', 'Semua room', 'Khusus Dev: lihat dan masuk ke room mana pun']);
       if (isHost || canEdit) it.push(['kelola', 'Kelola room', isHost ? 'Fitur, pengurus, metode bayar, dan anggota' : 'Anggota dan nominal kas']);
       it.push(['tampilan', 'Tampilan', 'Gaya UI, tema warna, dan ukuran teks']);
-      if (canEdit) it.push(['data', 'Data', 'Cadangan universal (JSON)']);
       it.push(['tentang', 'Tentang', 'Versi dan privasi']);
       h = menuSet(it);
     } else if (sub === 'kelola') {
@@ -2815,6 +2828,7 @@
       if (canEdit) {
         ik.push(['anggota', 'Kelola anggota', 'Tambah dan impor anggota']);
         if (ff.kas) ik.push(['iuran', 'Nominal kas', 'Sekarang ' + rp(nominal(cur())) + ' per ' + SATUAN()]);
+        ik.push(['data', 'Cadangan data', 'Unduh salinan utuh room (JSON)']);
       }
       h = menuSet(ik);
     } else if (sub === 'semua') {
