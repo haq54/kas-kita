@@ -431,3 +431,31 @@
 
 /* ===== Animasi masuk gaya retro: cepat dan patah-patah (--pg-dur 80ms, kurva steps, jeda baris pendek) ===== */
 :root[data-ui="terminal"], :root[data-ui="pixel-art"], :root[data-ui="brutalist"] { --pg-dur: 80ms; --ez: steps(3, end); --stg: 14ms; --stg0: 20ms; }
+/* ===== Kotak sapaan kaca gelap (Glassmorphism & Liquid Glass) ===== */
+:root[data-ui="glassmorphism"] .hero, :root[data-ui="liquid-glass"] .hero {
+  --accent-ink: #F5F8FB; color: #F5F8FB;
+  border-bottom: 1px solid rgba(255, 255, 255, .22); box-shadow: 0 8px 24px rgba(0, 0, 0, .20);
+}
+:root[data-ui="glassmorphism"] .hero { background: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 45%), rgba(62, 76, 94, .92); }
+:root[data-ui="liquid-glass"] .hero { background: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 45%), rgba(30, 26, 66, .90); }
+
+/* ===== Liquid Glass bening: satu pantulan, tanpa glow ===== */
+:root[data-ui="liquid-glass"] nav, :root[data-ui="liquid-glass"] .seg {
+  background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .18); border-top-color: rgba(255, 255, 255, .26);
+  -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .18);
+}
+:root[data-ui="liquid-glass"] .lens::after { content: none; }
+:root[data-ui="liquid-glass"] .lens {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, 0) 48%), linear-gradient(120deg, rgba(150, 120, 255, .18), rgba(110, 170, 255, .12));
+  -webkit-backdrop-filter: blur(2px) saturate(140%) brightness(1.1); backdrop-filter: blur(2px) saturate(140%) brightness(1.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25), 0 4px 12px rgba(0, 0, 0, .18);
+}
+:root[data-ui="liquid-glass"] .btn:not(.ghost) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, 0) 48%), linear-gradient(120deg, rgba(150, 120, 255, .42), rgba(110, 170, 255, .34));
+  border-color: rgba(255, 255, 255, .25); box-shadow: 0 6px 16px rgba(0, 0, 0, .18);
+}
+
+/* ===== Sudut kotak sapaan mengikuti kartu pada gaya bersudut tegas ===== */
+:root[data-ui="neobrutalism"] .hero, :root[data-ui="manga"] .hero, :root[data-ui="terminal"] .hero,
+:root[data-ui="skeuomorphism"] .hero, :root[data-ui="vaporwave"] .hero { border-radius: 0 0 var(--r) var(--r); }
