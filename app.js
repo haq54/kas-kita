@@ -1334,14 +1334,14 @@
   function setujuiKlaim(id) {
     var x = K.filter(function (k) { return k.id === id; })[0], m = M.filter(function (a) { return a.id === id; })[0];
     if (!x) return;
-    putuskanKlaim(id, 'disetujui', 'Catat pembayaran', (m ? m.nama : x.mid) + ' ' + rp(x.jumlah) + ' tgl ' + x.tgl + ' (klaim disetujui)', function (b) {
+    putuskanKlaim(id, 'disetujui', 'Catat pembayaran', (m ? m.nama : x.mid) + ' ' + rp(x.jumlah) + ' tgl ' + x.tgl + ' (klaim disetujui' + (id === akuId() ? ', klaim sendiri' : '') + ')', function (b) {
       b.set(db.collection('pay').doc(), { mid: x.mid, tgl: x.tgl, jumlah: x.jumlah, ts: Date.now() });
     });
   }
   function tolakKlaim(id) {
     var x = K.filter(function (k) { return k.id === id; })[0], m = M.filter(function (a) { return a.id === id; })[0];
     if (!x) return;
-    putuskanKlaim(id, 'ditolak', 'Tolak klaim pembayaran', (m ? m.nama : x.mid) + ' ' + rp(x.jumlah) + ' tgl ' + x.tgl);
+    putuskanKlaim(id, 'ditolak', 'Tolak klaim pembayaran', (m ? m.nama : x.mid) + ' ' + rp(x.jumlah) + ' tgl ' + x.tgl + (id === akuId() ? ' (klaim sendiri)' : ''));
   }
   /** Tombol di Riwayat: foto bukti klaim yang sudah diputuskan, tampil sebagai pop-up. */
   function popupBukti(id) {
@@ -1377,11 +1377,14 @@
     if (!canEdit || !K.length) return '';
     var rows = K.slice().sort(function (a, b) { return a.ts - b.ts; }).map(function (x) {
       var m = M.filter(function (a) { return a.id === x.id; })[0];
+      var terbuka = klBuka === x.id && kBukti[x.id];
       return '<div class="kv"><span><b>' + esc(m ? m.nama : 'Anggota dihapus') + '</b><br><small class="sm">' + rp(x.jumlah) + ' &middot; tgl ' + esc(x.tgl) + '</small></span>' +
-        '<span class="acts"><button class="btn ghost sm2" type="button" data-a="klb" data-id="' + esc(x.id) + '">' + (klBuka === x.id ? 'Tutup' : 'Bukti') + '</button>' +
-        '<button class="btn sm2" type="button" data-a="kset" data-id="' + esc(x.id) + '">Setujui</button>' +
-        '<button class="btn ghost sm2 del" type="button" data-a="ktol" data-id="' + esc(x.id) + '">' + (armed === 'kt' + x.id ? 'Yakin?' : 'Tolak') + '</button></span></div>' +
-        (klBuka === x.id && kBukti[x.id] ? '<img alt="Bukti transfer" src="' + kBukti[x.id] + '" style="max-width:100%;border-radius:8px;margin:6px 0">' : '');
+        '<span class="acts"><button class="btn ghost sm2" type="button" data-a="klb" data-id="' + esc(x.id) + '">' + (klBuka === x.id ? 'Tutup' : 'Bukti') + '</button></span></div>' +
+        (terbuka   /* Setujui dan Tolak baru muncul setelah bukti terbuka, di bawah gambarnya */
+          ? '<img alt="Bukti transfer" src="' + kBukti[x.id] + '" style="max-width:100%;border-radius:8px;margin:6px 0">' +
+            '<div class="row"><button class="btn" type="button" data-a="kset" data-id="' + esc(x.id) + '">Setujui</button>' +
+            '<button class="btn ghost del" type="button" data-a="ktol" data-id="' + esc(x.id) + '">' + (armed === 'kt' + x.id ? 'Yakin?' : 'Tolak') + '</button></div>'
+          : '');
     }).join('');
     return '<div class="card"><h2>Menunggu konfirmasi (' + K.length + ')</h2>' + rows +
       '<p class="sm">Periksa buktinya dan cocokkan dengan uang yang masuk. Saldo dan status anggota baru berubah setelah kamu menyetujui.</p></div>';
@@ -1413,7 +1416,7 @@
       h += info + '<div class="kv"><span>Nomor ' + esc(BAYAR.dompet) + '</span><b class="mono" style="font-size: calc(1.15rem * var(--fz, 1));word-break:break-all">' + esc(BAYAR.nomor) + '</b></div>' +
         '<div class="row"><button class="btn" type="button" data-a="bys">Salin nomor</button><button class="btn ghost" type="button" data-a="byx">Sembunyikan</button></div>' +
         '<p class="sm">Setelah transfer: simpan screenshot bukti dan konfirmasi langsung ke bendahara.</p>';
-      if (!canEdit && !kl) {
+      if (!kl) {   /* anggota, bendahara, Host, dan Dev yang juga anggota: semua bisa mengirim klaim bayar */
         if (!akuAnggota()) h += '<p class="sm">Mau kirim klaim bayar? Pilih namamu dulu di tab Anggota (tombol "Ini aku").</p>';
         else {
           var kj = kForm.j !== '' ? kForm.j : String(nominal(cur()));
