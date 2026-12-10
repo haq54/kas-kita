@@ -1763,6 +1763,7 @@
     if (a === 'bsim' && isHost) { simpanBayar(); return; }
     if (a === 'bhap' && isHost) { hapusBayar(); return; }
     if (a === 'sb') { ubahBase(); return; }
+    if (a === 'kb') { var kk = $('#cbKartu'); if (kk) { kk.hidden = !kk.hidden; if (!kk.hidden) { $('#cb').focus(); kk.scrollIntoView({ block: 'center', behavior: 'smooth' }); } } return; }
     if (a === 'ssa') { simpanSaldoAwal(); return; }
     if (a === 'dn') { hapusNaik(id); return; }
 
@@ -1954,8 +1955,9 @@
     var v = num($('#cb').value);
     if (!v) return;
     $('#cb').value = '';
+    if ($('#cbKartu')) $('#cbKartu').hidden = true;
     simpan(function (b) { b.set(db.doc('cfg/main'), Object.assign({}, CFG, { base: v })); },
-      'Ubah nominal dasar', rp(CFG.base || 10000) + ' menjadi ' + rp(v));
+      'Ubah nominal awal', rp(CFG.base || 10000) + ' menjadi ' + rp(v));
   }
 
   function hapusNaik(dari) {
@@ -3196,16 +3198,16 @@
             '<p id="imsg" class="sm"></p>' +
           '</div>' + (canEdit ? kartuLabelKode() : '');
     } else if (sub === 'iuran') {
-      h = '<div class="card"><h2>Kas per ' + SATUAN() + '</h2><div id="nkList"></div></div>' +
+      h = '<div class="card"><h2>Nominal kas</h2><div id="nkList"></div></div>' +
           '<div class="card"><h2>Ubah nominal kas</h2>' +
             '<p class="sm">Perubahan hanya berlaku mulai ' + SATUAN() + ' yang dipilih, yang sebelumnya tetap.</p>' +
             '<div class="row"><input id="cn" inputmode="numeric" placeholder="Nominal baru">' +
             '<input id="cm" type="' + (MINGGU() ? 'date' : 'month') + '" value="' + (MINGGU() ? today() : cur()) + '"><button class="btn" type="button" data-a="cok">Terapkan</button></div>' +
             '<p id="cmsg" class="err" role="alert" hidden></p>' +
           '</div>' +
-          '<div class="card"><h2>Nominal dasar</h2>' +
-            '<p class="sm">Nominal sebelum kenaikan pertama berlaku.</p>' +
-            '<div class="row"><input id="cb" inputmode="numeric" placeholder="Nominal dasar"><button class="btn" type="button" data-a="sb">Simpan</button></div>' +
+          '<div class="card" id="cbKartu" hidden><h2>Koreksi nominal awal</h2>' +
+            '<p class="sm">Nominal awal berlaku sampai perubahan pertama. Mengubahnya ikut mengubah tagihan semua ' + SATUAN() + ' sebelum perubahan pertama. Untuk menaikkan atau menurunkan kas mulai ' + SATUAN() + ' tertentu, pakai "Ubah nominal kas" di atas.</p>' +
+            '<div class="row"><input id="cb" inputmode="numeric" placeholder="Nominal awal"><button class="btn" type="button" data-a="sb">Simpan</button></div>' +
           '</div>' +
           '<div class="card"><h2>Saldo awal</h2>' +
             '<p class="sm">Uang yang sudah ada sebelum room kas ini dibuat. Masuk ke kas umum sebagai pemasukan lain, tidak memengaruhi tagihan anggota.</p>' +
@@ -3503,12 +3505,14 @@
     var box = $('#nkList');
     if (!box) return;
     var naik = (CFG.naik || []).slice().sort(function (a, c) { return a.dari < c.dari ? -1 : 1; });
-    box.innerHTML = '<div class="kv"><span>Nominal dasar</span><b class="mono">' + rp(CFG.base || 10000) + '</b></div>' +
+    box.innerHTML = '<div class="kv"><span><b>Berlaku sekarang</b></span><b class="mono">' + rp(nominal(cur())) + ' per ' + SATUAN() + '</b></div>' +
+      '<p class="sm">Riwayat nominal</p>' +
+      '<div class="kv"><span>Nominal awal</span><span class="acts"><b class="mono">' + rp(CFG.base || 10000) + '</b>' +
+        '<button class="btn ghost sm2" type="button" data-a="kb">Koreksi</button></span></div>' +
       naik.map(function (x) {
         return '<div class="kv"><span>Mulai ' + bln(x.dari) + '</span><span class="acts"><b class="mono">' + rp(x.nominal) + '</b>' +
           '<button class="btn ghost sm2 del" type="button" data-a="dn" data-id="' + esc(x.dari) + '">' + (armed === 'dn' + x.dari ? 'Yakin?' : 'Hapus') + '</button></span></div>';
-      }).join('') +
-      '<p class="sm">' + (MINGGU() ? 'Minggu' : 'Bulan') + ' ini: ' + rp(nominal(cur())) + ' per ' + SATUAN() + '.</p>';
+      }).join('');
   }
 
   /* =========================================================
