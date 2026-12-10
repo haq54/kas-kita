@@ -405,13 +405,34 @@ body.sambut #hero { display: none !important; }
 .sambut-atas .sm { margin: 0; max-width: 28ch; }
 .atau { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: calc(.78rem * var(--fz, 1)); letter-spacing: .08em; }
 .atau::before, .atau::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+/* Cetak / PDF rekap kas: hanya tampil saat mencetak */
+#cetak { display: none; }
+@media print {
+  @page { margin: 14mm; }
+  body.mencetak > *:not(#cetak) { display: none !important; }
+  body.mencetak { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+  #cetak { display: block; color: #000; background: #fff; font-size: 11pt; line-height: 1.4; }
+  #cetak h1 { font-size: 18pt; margin: 0 0 2pt; }
+  #cetak .ct-tgl { margin: 0 0 12pt; color: #444; }
+  #cetak .ct-ring { display: flex; gap: 10pt; margin-bottom: 14pt; }
+  #cetak .ct-ring div { flex: 1; border: 1px solid #999; border-radius: 6pt; padding: 8pt 10pt; }
+  #cetak .ct-ring small { display: block; color: #444; font-size: 9pt; }
+  #cetak .ct-ring b { font-size: 13pt; }
+  #cetak table { width: 100%; border-collapse: collapse; }
+  #cetak th, #cetak td { border-bottom: 1px solid #ccc; padding: 4pt 5pt; text-align: left; }
+  #cetak th { border-bottom: 2px solid #000; font-size: 10pt; }
+  #cetak .r { text-align: right; white-space: nowrap; }
+  #cetak tr { page-break-inside: avoid; }
+  #cetak .ct-ft { margin-top: 14pt; color: #666; font-size: 9pt; }
+}
 </style>
-<link rel="stylesheet" href="themes.css?v=72">
+<link rel="stylesheet" href="themes.css?v=73">
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="app.js?v=72"></script>
+<script defer src="app.js?v=73"></script>
 </head>
 
 <body>

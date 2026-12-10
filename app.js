@@ -432,13 +432,41 @@
     else t.push('', 'Semua anggota sudah lunas.');
     return t.join('\n');
   }
+  /** Cetak / simpan PDF: rekap kas dan status semua anggota, lewat dialog cetak bawaan browser. */
+  function cetakRekap() {
+    var saldo = sum(P, jml) + sum(X.filter(function (x) { return x.kind === 'masuk'; }), jml) - sum(X.filter(function (x) { return x.kind !== 'masuk'; }), jml);
+    var akt = D.filter(isAktif), belum = akt.filter(function (m) { return m.kurang > 0; });
+    var urut = D.slice().sort(byNama), adaNim = urut.some(function (m) { return m.nim; });
+    var baris = urut.map(function (m) {
+      return '<tr><td>' + esc(m.nama) + '</td>' + (adaNim ? '<td>' + esc(m.nim || '') + '</td>' : '') +
+        '<td>' + (isAktif(m) ? (m.kurang > 0 ? 'Belum lunas' : 'Lunas') : 'Nonaktif') + '</td>' +
+        '<td class="r">' + rp(m.paid) + '</td><td class="r">' + rp(m.tagih) + '</td><td class="r">' + (m.kurang > 0 ? rp(m.kurang) : '-') + '</td><td class="r">' + (m.dimuka > 0 ? rp(m.dimuka) : '-') + '</td></tr>';
+    }).join('');
+    var h = '<h1>' + esc(RNAMA || 'Kas') + ' &middot; Rekap kas</h1><p class="ct-tgl">Per ' + esc(tglID(today())) + '</p>' +
+      '<div class="ct-ring"><div><small>Saldo di tangan bendahara</small><b>' + rp(saldo) + '</b></div>' +
+      '<div><small>Anggota lunas</small><b>' + (akt.length - belum.length) + ' dari ' + akt.length + '</b></div>' +
+      '<div><small>Total tunggakan</small><b>' + rp(sum(belum, function (m) { return m.kurang; })) + '</b></div></div>' +
+      '<table><thead><tr><th>Nama</th>' + (adaNim ? '<th>NIM</th>' : '') + '<th>Status</th><th class="r">Dibayar</th><th class="r">Ditagih</th><th class="r">Kurang</th><th class="r">Bayar di muka</th></tr></thead><tbody>' +
+      (baris || '<tr><td colspan="7">Belum ada anggota.</td></tr>') + '</tbody></table><p class="ct-ft">Dibuat dengan Kaskita</p>';
+    var el = document.createElement('div'); el.id = 'cetak'; el.innerHTML = h; document.body.appendChild(el);
+    document.body.classList.add('mencetak');
+    var judul = document.title;
+    document.title = namaBerkas('pdf').replace(/\.pdf$/, '');   /* nama berkas PDF bawaan */
+    var bersih = function () {
+      window.removeEventListener('afterprint', bersih);
+      document.body.classList.remove('mencetak'); document.title = judul;
+      if (el.parentNode) el.parentNode.removeChild(el);
+    };
+    window.addEventListener('afterprint', bersih);
+    setTimeout(function () { try { window.print(); } catch (e) { bersih(); } }, 60);
+  }
   function unduhRekap() {
     var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
     var baris = [['Nama', 'NIM', 'Status', 'Mulai ditagih', 'Total dibayar', 'Total ditagih', 'Kurang', 'Bayar di muka'].map(q).join(',')];
     D.slice().sort(byNama).forEach(function (m) {
       baris.push([m.nama, m.nim, isAktif(m) ? (m.kurang > 0 ? 'Belum lunas' : 'Lunas') : 'Nonaktif', m.mulai, m.paid, m.tagih, m.kurang, m.dimuka].map(q).join(','));
     });
-    unduh(namaBerkas('csv'), '﻿' + baris.join('\r\n'), 'text/csv;charset=utf-8');
+    unduh(namaBerkas('csv'), baris.join('\r\n'), 'text/csv;charset=utf-8');
     note('Rekap kas ' + D.length + ' anggota diunduh (bisa dibuka di Excel).');
   }
 
@@ -1597,6 +1625,7 @@
     if (a === 'kkpilih') { bukaPilihAnggota(); return; }
     if (a === 'kkganti') { bukaMenuGanti(); return; }
     if (a === 'xc') { unduhRekap(); return; }
+    if (a === 'xp') { cetakRekap(); return; }
     if (a === 'xs') { salin(teksRingkasKas(), b); return; }
     if (a === 'ibr') { var ir = IUR.filter(function (x) { return x.id === id; })[0]; if (ir) salin(teksRingkasIB(ir), b); return; }
 
@@ -2119,7 +2148,8 @@
       '</div>' +
       '<div class="card"><h2>Rekap kas</h2><p class="sm">Bagikan atau simpan status kas semua anggota.</p>' +
         '<div class="row"><button class="btn ghost" type="button" data-a="xs">Salin ringkasan</button>' +
-        '<button class="btn ghost" type="button" data-a="xc">Unduh rekap (CSV)</button></div></div>' +
+        '<button class="btn ghost" type="button" data-a="xc">Unduh rekap (CSV)</button>' +
+        '<button class="btn ghost" type="button" data-a="xp">Cetak / PDF</button></div></div>' +
       '<div class="card"><h2>Riwayat perubahan</h2>' +
         '<p class="sm">Jejak 100 perubahan terakhir, termasuk yang dibatalkan. Angka kas dihitung dari data yang berlaku.</p>' +
         '<div class="chips">' + KAT.map(function (k) {
@@ -2566,7 +2596,7 @@
     IX.filter(function (x) { return x.iid === id; }).sort(terbaru).forEach(function (x) { L([x.ket, x.tgl, x.jumlah]); });
     b.push(''); L(['Pembayaran', 'Tanggal', 'Jumlah']);
     r.pay.slice().sort(terbaru).forEach(function (p) { var m = M.filter(function (z) { return z.id === p.mid; })[0] || {}; L([m.nama || '?', p.tgl, p.jumlah]); });
-    unduh('iuran-' + String(i.nama).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + today() + '.csv', '\uFEFF' + b.join('\r\n'), 'text/csv;charset=utf-8');
+    unduh('iuran-' + String(i.nama).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + today() + '.csv', b.join('\r\n'), 'text/csv;charset=utf-8');
     note('Rekap ' + esc(i.nama) + ' diunduh (bisa dibuka di Excel).');
   }
   function unduhRekapSemuaIB() {
@@ -2575,7 +2605,7 @@
       var r = ringI(i);
       b.push([i.nama, i.tutup ? 'Ditutup' : 'Berjalan', i.per > 0 ? i.per : 'Bebas', i.tenggat || '', r.terkumpul, i.per > 0 ? r.target : '', r.keluar, r.sisa, r.lunas, r.n].map(csvQ).join(','));
     });
-    unduh(namaBerkas('csv').replace('kas-', 'iuran-'), '\uFEFF' + b.join('\r\n'), 'text/csv;charset=utf-8');
+    unduh(namaBerkas('csv').replace('kas-', 'iuran-'), b.join('\r\n'), 'text/csv;charset=utf-8');
     note('Rekap semua iuran diunduh (bisa dibuka di Excel).');
   }
 
