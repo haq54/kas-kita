@@ -437,6 +437,8 @@
     if (!u) { msg.className = 'err'; msg.textContent = 'Masuk atau daftar akun dulu.'; return; }
     var nama = $('#rn').value.trim().replace(/\s+/g, ' ').slice(0, 40);
     if (nama.length < 3) { msg.className = 'err'; msg.textContent = 'Nama room minimal 3 huruf.'; return; }
+    var nomAwal = $('#rb') ? num($('#rb').value) : 0;
+    if ($('#rb') && $('#rb').value.trim() && (nomAwal < 1 || nomAwal >= 1000000000000)) { msg.className = 'err'; msg.textContent = 'Nominal kas harus lebih dari 0, atau kosongkan.'; return; }
     msg.className = 'sm'; msg.textContent = 'Membuat room…';
     tombol.disabled = true;
     var kodeBaru, periode = ($('#rp') && $('#rp').value === 'minggu') ? 'minggu' : 'bulan';
@@ -451,8 +453,8 @@
       return b.commit();
     }).then(function () {
       var r = ruang(kodeBaru), b2 = fdb.batch();
-      b2.set(r.doc('cfg/main'), { base: periode === 'minggu' ? 5000 : 10000, naik: [], periode: periode });
-      b2.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama });
+      b2.set(r.doc('cfg/main'), { base: nomAwal || (periode === 'minggu' ? 5000 : 10000), naik: [], periode: periode });
+      b2.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama + (nomAwal ? ' (nominal ' + rp(nomAwal) + ')' : '') });
       return b2.commit();
     }).then(function () { pilihRoom(kodeBaru, nama); })
       .catch(function () {
@@ -3016,6 +3018,7 @@
           (u2
             ? '<input id="rn" placeholder="Nama kelompok (mis. Kas Fisika A)" maxlength="40">' +
               '<select id="rp" aria-label="Jenis kas"><option value="bulan">Kas bulanan</option><option value="minggu">Kas mingguan (mulai Senin)</option></select>' +
+              '<label class="sm lb">Nominal kas per periode (opsional)<input id="rb" inputmode="numeric" placeholder="Kosong = Rp5.000 (mingguan) atau Rp10.000 (bulanan)"></label>' +
               '<button class="btn" type="button" data-a="br">Buat room</button>' +
               '<p class="sm">Kamu otomatis menjadi Host. Kode room dibuat otomatis.</p>'
             : '<p class="sm">Untuk membuat room kamu perlu akun.</p><button class="btn" type="button" data-a="in">Masuk atau daftar</button>') +
@@ -3261,6 +3264,7 @@
       '</h2>' + (KODE ? '<button class="lnk" type="button" data-a="sback">&larr; Kembali</button>' : '') + '</div>' + h + '</div>';
     if (sub === 'tampilan') pasangMaskotSet();
     if (sub === 'room') cekDataLama();
+    if ((sub === 'room' || sub === 'tambah') && $('#rb')) maskRupiah($('#rb'));
     if (sub === 'semua') { dhKode = ''; dvBuka = ''; dvInfo = {}; dvPulih = null; muatSemuaRoom(); muatAudit(); if ($('#dvf')) $('#dvf').onchange = bacaCadangan; }
     if (sub === 'iuran') { maskRupiah($('#cn')); maskRupiah($('#cb')); updIuran(); }
   }
@@ -3509,6 +3513,7 @@
     var naik = (CFG.naik || []).slice().sort(function (a, c) { return a.dari < c.dari ? -1 : 1; });
     box.innerHTML = '<p style="margin:0 0 10px"><b class="mono" style="font-size:1.5em">' + rp(nominal(cur())) + '</b> <span class="sm">per ' + SATUAN() + '</span></p>' +
       '<p class="sm">Riwayat nominal</p>' +
+      '<p class="sm">Nominal awal adalah nominal sejak room dibuat. Ketuk Koreksi kalau angkanya keliru.</p>' +
       '<div class="kv"><span>Nominal awal</span><span class="acts"><b class="mono">' + rp(CFG.base || 10000) + '</b>' +
         '<button class="btn ghost sm2" type="button" data-a="kb">Koreksi</button></span></div>' +
       naik.map(function (x) {
