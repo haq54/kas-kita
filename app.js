@@ -220,6 +220,61 @@
    * ========================================================= */
   function normKode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
   function kodeSah(s) { return /^[A-Z0-9]{6,8}$/.test(s); }
+
+  /** Ambil kode room dari ketikan atau tempelan: bisa kode biasa, atau tautan undangan (...?r=KODE). Hasil selalu kapital. */
+  function ambilKode(raw) {
+    var t = String(raw || '').trim(), m = t.match(/[?&]r=([^&#\s]+)/i);
+    if (m) { try { m = decodeURIComponent(m[1]); } catch (e) { m = m[1]; } return normKode(m).slice(0, 8); }
+    return normKode(t).slice(0, 8);
+  }
+
+  /** Pesan singkat melayang (toast) */
+  var toastT = 0;
+  function toast(teks) {
+    var el = document.getElementById('toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'toast'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = teks;
+    el.classList.add('on');
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { el.classList.remove('on'); }, 4000);
+  }
+
+  /** Tombol "Tempel kode": baca clipboard, isi kolom kode room. Bila izin ditolak, tampilkan toast petunjuk. */
+  function tempelKode() {
+    var el = $('#rk'); if (!el) return;
+    var cadangan = 'Izin clipboard ditolak. Tekan lama di kolom kode, lalu pilih Tempel.';
+    if (!navigator.clipboard || !navigator.clipboard.readText) { toast(cadangan); el.focus(); return; }
+    navigator.clipboard.readText().then(function (t) {
+      var k = ambilKode(t);
+      if (!k) { toast('Clipboard kosong atau tidak berisi kode room.'); el.focus(); return; }
+      el.value = k; el.focus();
+    }).catch(function () { toast(cadangan); el.focus(); });
+  }
+
+  /** Kolom kode room otomatis kapital (nilai sebenarnya, bukan hanya tampilan); tautan undangan yang ditempel diubah jadi kodenya. */
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'rk') return;
+    var pos = el.selectionStart, awal = el.value, baru = ambilKode(awal);
+    if (baru === awal) return;
+    var adaTautan = /[?&]r=/i.test(awal);
+    el.value = baru;
+    try { var q = adaTautan ? baru.length : ambilKode(awal.slice(0, pos)).length; el.setSelectionRange(q, q); } catch (er) {}
+  });
+
+  /** Isian kode room + tombol Tempel + petunjuk (dipakai layar sambutan dan halaman Room) */
+  function kotakKode() {
+    return '<div class="row rk-row"><div class="rk-in">' +
+        '<input id="rk" class="rk" placeholder="Contoh: KT7M4XR2" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Kode room" aria-describedby="rkh">' +
+        '<button type="button" class="rk-tempel" data-a="tk">Tempel kode</button></div>' +
+      '<button class="btn" type="button" data-a="jr">Masuk</button></div>' +
+      '<div id="rkh" class="rk-hint"><p class="sm">Minta kode room ke bendahara kelompokmu.</p>' +
+      '<p class="sm">Pernah masuk sebelumnya? Tempel tautan undangan atau ketik ulang kode room.</p></div>';
+  }
   function daftarRoom() {
     try {
       var a = JSON.parse(lsGet('kk-rooms') || '[]');
@@ -325,7 +380,7 @@
   }
 
   function masukRoom() {
-    var k = normKode($('#rk').value), msg = $('#rmsg');
+    var k = ambilKode($('#rk').value), msg = $('#rmsg');
     if (!kodeSah(k)) { msg.className = 'err'; msg.textContent = 'Kode terdiri dari 6 sampai 8 huruf atau angka.'; return; }
     msg.className = 'sm'; msg.textContent = 'Mencari room…';
     fdb.collection('groups').doc(k).get().then(function (s) {
@@ -1601,6 +1656,7 @@
       hapusRoom(id); return;
     }
     if (a === 'gr') { var rr = daftarRoom().filter(function (x) { return x.kode === id; })[0]; pilihRoom(id, (rr && rr.nama) || b.getAttribute('data-nm')); return; }
+    if (a === 'tk') { tempelKode(); return; }
     if (a === 'jr') { masukRoom(); return; }
     if (a === 'br') { buatRoom(b); return; }
     if (a === 'kroom') {
@@ -2857,8 +2913,7 @@
   function formTambahRoom() {
     var u2 = auth && auth.currentUser;
     return '<div class="card"><h2>Masuk dengan kode</h2>' +
-          '<div class="row"><input id="rk" placeholder="Kode room" maxlength="8" autocapitalize="characters" autocomplete="off">' +
-          '<button class="btn" type="button" data-a="jr">Masuk</button></div></div>' +
+          kotakKode() + '</div>' +
         '<div class="card"><h2>Buat room baru</h2>' +
           (u2
             ? '<input id="rn" placeholder="Nama kelompok (mis. Kas Fisika A)" maxlength="40">' +
@@ -2881,16 +2936,15 @@
     document.body.classList.add('sambut');   // sembunyikan header (sapaan, jabatan, room) selama layar ini tampil
     v.innerHTML = '<div class="wrap sambut-isi">' +
       '<div class="sambut-atas"><img src="' + encodeURI(MASKOT.tamu) + '" alt="" width="96" height="96" decoding="async" draggable="false">' +
-        '<h1>Kaskita</h1><p class="sm">Catat dan pantau kas kelas dengan transparan.</p></div>' +
+        '<h1>Kaskita</h1><p class="sm">Catat dan pantau kas bersama dengan transparan.</p></div>' +
       '<div class="card" style="gap:12px">' +
         '<h2>Masuk dengan kode</h2>' +
         '<p class="sm" style="margin:0">Untuk anggota yang ingin melihat saldo dan status kasnya.</p>' +
-        '<div class="row" style="width:100%"><input id="rk" placeholder="Kode room" maxlength="8" autocapitalize="characters" autocomplete="off" aria-label="Kode room">' +
-        '<button class="btn" type="button" data-a="jr">Masuk</button></div><p id="rmsg" class="sm" style="margin:0"></p></div>' +
+        kotakKode() + '<p id="rmsg" class="sm" style="margin:0"></p></div>' +
       '<div class="atau"><span>ATAU</span></div>' +
       '<div class="card" style="gap:12px">' +
         '<h2>Untuk bendahara atau pengurus</h2>' +
-        '<p class="sm" style="margin:0">Buat atau kelola kas kelas.</p>' +
+        '<p class="sm" style="margin:0">Buat atau kelola kas kelompok.</p>' +
         '<button class="btn" type="button" id="sbPengurus">Masuk dengan Google</button></div>' +
       '</div>';
     $('#rk').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); masukRoom(); } };
