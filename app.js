@@ -1982,8 +1982,17 @@
       .filter(Boolean)
       .map(function (l) {
         l = l.replace(/^\d{1,3}[.)]\s+/, '');                 // buang nomor urut
-        var nim = '', sisa = l, cocok = l.match(/\d{5,}/);
-        if (cocok) { nim = cocok[0]; sisa = l.replace(nim, ''); }
+        var nim = '', sisa = l, huruf = kodeTampil() && kodeJenis() === 'huruf', cocok = huruf ? null : l.match(/\d{5,}/);
+        if (huruf) {
+          // jenis kode "huruf saja": kode hanya diambil bila dipisah koma, tab, titik koma, atau garis tegak di akhir baris
+          var hk = l.match(/[\t,;|]\s*([A-Za-z]+)\s*$/);
+          if (hk) { nim = hk[1]; sisa = l.slice(0, l.length - hk[0].length); }
+        }
+        else if (cocok) { nim = cocok[0]; sisa = l.replace(nim, ''); }
+        else if (kodeTampil() && kodeJenis() === 'angka' && l.match(/[A-Za-z.](\d+)$/)) {
+          // jenis kode "angka saja": angka yang menempel di nama (Putri3333) diambil sebagai kode, hurufnya tetap nama
+          nim = l.match(/(\d+)$/)[1]; sisa = l.slice(0, l.length - nim.length);
+        }
         else if (kodeTampil()) {
           // kode pendek di akhir baris: setelah tab/koma, setelah spasi (2111, A-12), atau menempel di nama (Haha3333)
           var akhir = l.match(/[\t,;|]\s*([^\t,;|]*\d[^\t,;|]*)$/) || l.match(/\s([^\s,;|]*\d[^\s,;|]*)$/) || l.match(/[a-z.](\d{3,})$/i);
