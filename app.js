@@ -214,7 +214,32 @@
   /* Kode identitas anggota: field di database tetap `nim`, hanya labelnya yang diatur per room (cfg/main). */
   function labelKode() { return (CFG.kodeLabel || '').trim() || 'Kode Anggota'; }
   function kodeTampil() { return CFG.kodeTampil !== false; }
-  function kodeAngka() { return /^(nim|nis|no\.? ?absen)$/i.test(labelKode()); }   // label yang isinya angka saja: papan ketik angka
+  function kodeJenis() { return ['angka', 'huruf-angka', 'huruf'].indexOf(CFG.kodeJenis) > -1 ? CFG.kodeJenis : 'angka'; }
+  function kodeDigit() { return CFG.kodeDigit > 0 ? CFG.kodeDigit : 0; }
+  // papan ketik angka: ikut jenis kode bila sudah diatur; bila belum, tebak dari label (NIM, NIS, No. Absen)
+  function kodeAngka() { return CFG.kodeJenis ? CFG.kodeJenis === 'angka' : /^(nim|nis|no\.? ?absen)$/i.test(labelKode()); }
+  /** Pemeriksaan kode terhadap aturan room. Mengembalikan teks masalah, atau '' bila sesuai (kode kosong tidak diperiksa di sini). */
+  function cekKode(kode) {
+    if (!kode) return '';
+    var j = kodeJenis(), d = kodeDigit(), p = [];
+    if (d && kode.length !== d) p.push('harus ' + d + (j === 'angka' ? ' digit' : ' karakter'));
+    if (j === 'angka' && !/^[0-9]+$/.test(kode)) p.push('hanya boleh angka');
+    else if (j === 'huruf' && !/^[A-Za-z]+$/.test(kode)) p.push('hanya boleh huruf');
+    else if (j === 'huruf-angka' && !/^[A-Za-z0-9]+$/.test(kode)) p.push('hanya boleh huruf dan angka');
+    return p.length ? labelKode() + ' ' + p.join(' dan ') : '';
+  }
+  var kodeDiperingatkan = '';   // kode yang sudah diperingatkan: ketukan kedua dengan isi yang sama tetap disimpan
+  /** true bila kode boleh disimpan; bila tidak sesuai aturan, tampilkan peringatan dan minta ketuk sekali lagi. */
+  function lolosKode(kode, id, msg) {
+    var p = kodeTampil() ? cekKode(kode) : '';
+    if (!p) { kodeDiperingatkan = ''; return true; }
+    var kunciPeringatan = id + '|' + kode;
+    if (kodeDiperingatkan === kunciPeringatan) { kodeDiperingatkan = ''; return true; }
+    kodeDiperingatkan = kunciPeringatan;
+    msg.className = 'err';
+    msg.textContent = p + '. Ketuk sekali lagi untuk tetap menyimpan.';
+    return false;
+  }
   /** Atribut <option> anggota untuk lembar pemilih (lembar itu di luar fungsi utama, jadi datanya dititipkan di sini). */
   function atrKode(m) {
     return kodeTampil() && m.nim
@@ -1730,7 +1755,6 @@
       return;
     }
     if (a === 'aok') { tambahAnggota(); return; }
-    if (a === 'kchip') { $('#kl').value = b.dataset.v; tandaiChip(); return; }
     if (a === 'ksim') { simpanLabelKode(); return; }
     if (a === 'ipr') { pratinjauImpor(); return; }
     if (a === 'iok') { jalankanImpor(); return; }
@@ -1748,6 +1772,7 @@
       var nim = ada ? $('#ei').value.trim() : '';
       if (!nama) { $('#emsg').textContent = 'Nama tidak boleh kosong.'; return; }
       if (nimDipakai(nim, id)) { $('#emsg').textContent = labelKode() + ' itu sudah dipakai anggota lain.'; return; }
+      if (ada && nim !== (m.nim || '') && !lolosKode(nim, id, $('#emsg'))) return;   // kode lama yang tidak diubah tidak diperingatkan
       memEd = null; edBuka = '';
       var ket = function (n, k) { return n + (ada ? ' (' + labelKode() + ' ' + (k || '-') + ')' : ''); };
       simpan(function (bt) { bt.update(db.doc('members/' + id), ada ? { nama: nama, nim: nim } : { nama: nama }); },
@@ -1804,6 +1829,7 @@
     var msg = $('#amsg');
     if (!nama || !mulai) { msg.className = 'err'; msg.textContent = 'Isi nama dan ' + (MINGGU() ? 'tanggal' : 'bulan') + ' mulai.'; return; }
     if (nimDipakai(nim)) { msg.className = 'err'; msg.textContent = labelKode() + ' itu sudah dipakai.'; return; }
+    if (!lolosKode(nim, 'baru', msg)) return;
     msg.className = 'sm';
     msg.textContent = 'Menyimpan…';
     $('#an').value = '';
@@ -1815,15 +1841,11 @@
     });
   }
 
-  function tandaiChip() {
-    var v = $('#kl').value.trim();
-    Array.prototype.forEach.call(document.querySelectorAll('[data-a="kchip"]'), function (c) { c.setAttribute('aria-pressed', String(c.dataset.v === v)); });
-  }
   /** Gambar ulang Kelola anggota setelah label berubah, tanpa menghilangkan isian yang sedang diketik. */
   function gambarKelola(pesan, kelas) {
     if (tab !== 'set' || sub !== 'anggota') return;
     var isian = {};
-    ['an', 'ai', 'am', 'ib', 'im'].forEach(function (i) { var el = $('#' + i); if (el) isian[i] = el.value; });
+    ['an', 'ai', 'am', 'ib', 'im', 'kl', 'kd', 'kj'].forEach(function (i) { var el = $('#' + i); if (el) isian[i] = el.value; });
     PV = [];
     fSet();
     Object.keys(isian).forEach(function (i) { var el = $('#' + i); if (el) el.value = isian[i]; });
@@ -1831,9 +1853,13 @@
   }
   function simpanLabelKode() {
     var teks = $('#kl').value.trim().replace(/\s+/g, ' ').slice(0, 20).trim(), tampil = $('#kt').checked;
-    var lama = CFG, baru = Object.assign({}, CFG, { kodeLabel: teks, kodeTampil: tampil });
+    var dg = $('#kd').value.trim(), jenis = $('#kj').value;
+    if (dg && (!/^\d+$/.test(dg) || +dg < 1 || +dg > 30)) { gambarKelola('Jumlah digit harus angka 1 sampai 30, atau kosongkan.', 'err'); return; }
+    var lama = CFG, baru = Object.assign({}, CFG, { kodeLabel: teks, kodeTampil: tampil, kodeJenis: jenis });
+    if (dg) baru.kodeDigit = +dg; else delete baru.kodeDigit;
     var janji = simpan(function (b) { b.set(db.doc('cfg/main'), baru); },
-      'Ubah label anggota', (teks || 'Kode Anggota') + (tampil ? ' (ditampilkan)' : ' (disembunyikan)'));
+      'Ubah label anggota', (teks || 'Kode Anggota') + (tampil ? ' (ditampilkan)' : ' (disembunyikan)') +
+      ', ' + ({ 'angka': 'angka saja', 'huruf-angka': 'huruf dan angka', 'huruf': 'huruf saja' })[jenis] + (dg ? ', ' + dg + ' digit' : ''));
     CFG = baru;
     gambarKelola('Menyimpan…', 'sm');
     janji.then(function (ok) {
@@ -1980,6 +2006,7 @@
       if (!pk) r.nim = '';                      // kolom kode disembunyikan: hanya nama yang diimpor
       if (r.nim && (nimDipakai(r.nim) || seen[r.nim])) { s = 'bad'; w = labelKode() + ' kembar'; }
       else if ((pk && !r.nim) || !r.nama) { s = 'warn'; w = !r.nama ? 'Nama kosong' : labelKode() + ' kosong'; }
+      else if (pk && cekKode(r.nim)) { s = 'warn'; w = cekKode(r.nim); }
       else if (M.some(function (m) { return m.nama.toLowerCase() === r.nama.toLowerCase(); })) { s = 'warn'; w = 'Mungkin dobel'; }
       if (r.nim) seen[r.nim] = 1;
       r.s = s; r.w = w;
@@ -3018,10 +3045,12 @@
     return '<div class="card"><h2>Label identitas anggota</h2>' +
       '<p class="sm">Nama untuk nomor atau kode tiap anggota di room ini. Bila dikosongkan, dipakai "Kode Anggota".</p>' +
       '<input id="kl" maxlength="20" placeholder="Contoh: NIM, No. Kamar, No. Absen" aria-label="Nama label" autocomplete="off" value="' + esc(isi) + '">' +
-      '<div class="chips">' + ['NIM', 'NIS', 'No. Absen', 'No. Kamar', 'Kode Anggota'].map(function (v) {
-        return '<button type="button" data-a="kchip" data-v="' + v + '" aria-pressed="' + (v === isi) + '">' + v + '</button>';
-      }).join('') + '</div>' +
       '<label class="sm" style="display:flex;gap:10px;align-items:flex-start"><input id="kt" type="checkbox" style="width:auto;min-height:0;margin-top:3px"' + (kodeTampil() ? ' checked' : '') + '><span><b>Tampilkan kolom kode anggota</b><br>Matikan untuk kelompok tanpa nomor induk. Kode yang sudah tersimpan tidak dihapus.</span></label>' +
+      '<label class="sm">Jumlah digit kode (opsional)<input id="kd" type="number" inputmode="numeric" min="1" max="30" step="1" placeholder="Kosong = tidak diperiksa" value="' + (kodeDigit() || '') + '"></label>' +
+      '<label class="sm">Jenis kode<select id="kj">' + [['angka', 'Angka saja'], ['huruf-angka', 'Huruf dan angka'], ['huruf', 'Huruf saja']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (kodeJenis() === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select></label>' +
+      '<p class="sm">Kode yang tidak sesuai tetap bisa disimpan setelah peringatan. Kode kembar tidak bisa.</p>' +
       '<button class="btn" type="button" data-a="ksim">Simpan</button><p id="kmsg" class="sm"></p></div>';
   }
 
@@ -3218,7 +3247,6 @@
     $('#view').innerHTML = '<div class="wrap"><div class="shead"><h2>' + (sub ? SET_JUDUL[sub] : 'Pengaturan') +
       '</h2>' + (KODE ? '<button class="lnk" type="button" data-a="sback">&larr; Kembali</button>' : '') + '</div>' + h + '</div>';
     if (sub === 'tampilan') pasangMaskotSet();
-    if (sub === 'anggota' && $('#kl')) $('#kl').oninput = tandaiChip;
     if (sub === 'room') cekDataLama();
     if (sub === 'semua') { dhKode = ''; dvBuka = ''; dvInfo = {}; dvPulih = null; muatSemuaRoom(); muatAudit(); if ($('#dvf')) $('#dvf').onchange = bacaCadangan; }
     if (sub === 'iuran') { maskRupiah($('#cn')); maskRupiah($('#cb')); updIuran(); }
