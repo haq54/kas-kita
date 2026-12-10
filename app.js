@@ -1950,26 +1950,27 @@
   }
 
   /* ----- Impor massal ----- */
-  function parseImpor(teks) {
+    function parseImpor(teks) {
     return teks.split(/\r?\n/)
       .map(function (l) { return l.trim(); })
       .filter(Boolean)
       .map(function (l) {
         l = l.replace(/^\d{1,3}[.)]\s+/, '');                 // buang nomor urut
-        var cocok = l.match(/\d{5,}/);
-        var nim = cocok ? cocok[0] : '';
-        if (!nim) {   // kode pendek atau berhuruf (12, A-12): harus dipisah tab, koma, ; atau | di akhir baris
-          var akhir = l.match(/[\t,;|]\s*([^\t,;|]*\d[^\t,;|]*)$/);
-          if (akhir && akhir[1].trim().length <= 30) nim = akhir[1].trim();
+        var nim = '', sisa = l, cocok = l.match(/\d{5,}/);
+        if (cocok) { nim = cocok[0]; sisa = l.replace(nim, ''); }
+        else if (kodeTampil()) {
+          // kode pendek di akhir baris: setelah tab/koma, setelah spasi (2111, A-12), atau menempel di nama (Haha3333)
+          var akhir = l.match(/[\t,;|]\s*([^\t,;|]*\d[^\t,;|]*)$/) || l.match(/\s([^\s,;|]*\d[^\s,;|]*)$/) || l.match(/[a-z.](\d{3,})$/i);
+          if (akhir && akhir[1].trim().length <= 30) { nim = akhir[1].trim(); sisa = l.slice(0, l.length - akhir[1].length); }
         }
-        var nama = l.replace(nim, '')
+        var nama = sisa
           .replace(/[\t,;|]+/g, ' ')
-          .replace(/\s[-–]\s/g, ' ')
+          .replace(/\s[-–:](\s|$)/g, ' ')
           .replace(/\s+/g, ' ').trim().toLowerCase()
           .replace(/(^|[\s-])\S/g, function (s) { return s.toUpperCase(); });
         return { nama: nama, nim: nim };
       });
-  }
+    }
 
   function pratinjauImpor() {
     var seen = {};
@@ -3146,7 +3147,7 @@
           '</div>' +
           '<div class="card"><h2>Impor massal</h2>' +
             '<p class="sm">' + (kodeTampil()
-              ? 'Tempel satu anggota per baris (nama dan ' + esc(labelKode()) + ', dipisah tab atau koma; angka 5 digit atau lebih boleh dipisah spasi).'
+                            ? 'Tempel satu anggota per baris (nama dan ' + esc(labelKode()) + ', dipisah spasi, tab, atau koma).'
               : 'Tempel satu nama anggota per baris.') + ' Nomor urut di depan diabaikan.</p>' +
             '<textarea id="ib" placeholder="' + (kodeTampil() ? 'Ahmad Haqi, 2021001&#10;Budi Santoso, 2021002' : 'Ahmad Haqi&#10;Budi Santoso') + '"></textarea>' +
             '<div class="row"><label class="sm">Mulai ditagih ' + (MINGGU() ? '(tanggal, dihitung dari Senin)' : 'bulan') + '<input id="im" type="' + (MINGGU() ? 'date' : 'month') + '" value="' + (MINGGU() ? today() : cur()) + '"></label></div>' +
