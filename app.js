@@ -3198,11 +3198,12 @@
             '<p id="imsg" class="sm"></p>' +
           '</div>' + (canEdit ? kartuLabelKode() : '');
     } else if (sub === 'iuran') {
-      h = '<div class="card"><h2>Nominal kas</h2><div id="nkList"></div></div>' +
+      h = '<div class="card"><h2>Nominal saat ini</h2><div id="nkList"></div></div>' +
           '<div class="card"><h2>Ubah nominal kas</h2>' +
             '<p class="sm">Perubahan hanya berlaku mulai ' + SATUAN() + ' yang dipilih, yang sebelumnya tetap.</p>' +
-            '<div class="row"><input id="cn" inputmode="numeric" placeholder="Nominal baru">' +
-            '<input id="cm" type="' + (MINGGU() ? 'date' : 'month') + '" value="' + (MINGGU() ? today() : cur()) + '"><button class="btn" type="button" data-a="cok">Terapkan</button></div>' +
+            '<div class="row"><label class="sm lb">Nominal baru<input id="cn" inputmode="numeric" placeholder="Contoh: 7.000"></label>' +
+            '<label class="sm lb">Berlaku mulai<input id="cm" type="' + (MINGGU() ? 'date' : 'month') + '" value="' + (MINGGU() ? today() : cur()) + '"></label></div>' +
+            '<div class="row"><button class="btn" type="button" data-a="cok">Terapkan</button></div>' +
             '<p id="cmsg" class="err" role="alert" hidden></p>' +
           '</div>' +
           '<div class="card" id="cbKartu" hidden><h2>Koreksi nominal awal</h2>' +
@@ -3211,8 +3212,9 @@
           '</div>' +
           '<div class="card"><h2>Saldo awal</h2>' +
             '<p class="sm">Uang yang sudah ada sebelum room kas ini dibuat. Masuk ke kas umum sebagai pemasukan lain, tidak memengaruhi tagihan anggota.</p>' +
-            '<div class="row"><input id="sa" inputmode="numeric" placeholder="Jumlah">' +
-            '<input id="st" type="date" value="' + today() + '"><button class="btn" type="button" data-a="ssa">Simpan</button></div>' +
+            '<div class="row"><label class="sm lb">Jumlah<input id="sa" inputmode="numeric" placeholder="Contoh: 150.000"></label>' +
+            '<label class="sm lb">Tanggal<input id="st" type="date" value="' + today() + '"></label></div>' +
+            '<div class="row"><button class="btn" type="button" data-a="ssa">Simpan</button></div>' +
             '<p id="smsg" class="sm"></p>' +
           '</div>';
     } else if (sub === 'data') {
@@ -3505,7 +3507,7 @@
     var box = $('#nkList');
     if (!box) return;
     var naik = (CFG.naik || []).slice().sort(function (a, c) { return a.dari < c.dari ? -1 : 1; });
-    box.innerHTML = '<div class="kv"><span><b>Berlaku sekarang</b></span><b class="mono">' + rp(nominal(cur())) + ' per ' + SATUAN() + '</b></div>' +
+    box.innerHTML = '<p style="margin:0 0 10px"><b class="mono" style="font-size:1.5em">' + rp(nominal(cur())) + '</b> <span class="sm">per ' + SATUAN() + '</span></p>' +
       '<p class="sm">Riwayat nominal</p>' +
       '<div class="kv"><span>Nominal awal</span><span class="acts"><b class="mono">' + rp(CFG.base || 10000) + '</b>' +
         '<button class="btn ghost sm2" type="button" data-a="kb">Koreksi</button></span></div>' +

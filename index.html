@@ -394,7 +394,10 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 .pv.hs .wk { line-height: 1.25; white-space: nowrap; }
 .pv.hs .wk b { display: block; font-weight: 600; color: inherit; }
 .hv { flex-wrap: wrap; }
-.acts { display: flex; gap: 6px; }
+.acts { display: flex; gap: 6px; align-items: center; }
+.lb { display: flex; flex-direction: column; gap: 4px; }
+p.sm:empty, p.err:empty { display: none; }   /* pesan kosong tidak ikut menambah jarak di kartu */
+.kv:last-child { padding-bottom: 0; }
 .ed { border-top: 1px solid var(--line); padding: 8px 0; display: flex; flex-direction: column; gap: 8px; }
 
 /* ===== Pengaturan, progres, tema ===== */
@@ -461,7 +464,7 @@ body.sambut #hero { display: none !important; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="app.js?v=83"></script>
+<script defer src="app.js?v=84"></script>
 </head>
 
 <body>
