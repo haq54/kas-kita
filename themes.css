@@ -486,7 +486,12 @@
 :root[data-ui="material-you"] #nav > .lens::before { content: ""; position: absolute; top: 0; bottom: .5px; left: 0; right: calc(159 * var(--ns)); background: var(--accent); border-radius: 999px 0 0 999px; }
 :root[data-ui="material-you"] #nav > .lens::after { content: ""; position: absolute; top: 0; left: calc(100% - 160 * var(--ns)); width: calc(490 * var(--ns)); height: 46px; background: var(--accent); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='700 62 490 306' preserveAspectRatio='none'%3E%3Cpath d='M699 62H700C790 62 830 120 890 195C945 270 985 330 1060 352C1100 365 1140 368 1190 368C1120 368 1070 362 1020 340C960 312 930 243 865 243C805 243 790 325 700 325H699Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='700 62 490 306' preserveAspectRatio='none'%3E%3Cpath d='M699 62H700C790 62 830 120 890 195C945 270 985 330 1060 352C1100 365 1140 368 1190 368C1120 368 1070 362 1020 340C960 312 930 243 865 243C805 243 790 325 700 325H699Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
 /* tab paling kanan: bentuk dicerminkan supaya ekornya tidak keluar dari navigasi */
-:root[data-ui="material-you"] #nav:has(> button:last-of-type[aria-pressed=true]) > .lens { transform: scaleX(-1); }
+:root[data-ui="material-you"] #nav:has(> button:last-of-type[aria-pressed=true]) > .lens::before { left: calc(159 * var(--ns)); right: 0; border-radius: 0 999px 999px 0; }
+:root[data-ui="material-you"] #nav:has(> button:last-of-type[aria-pressed=true]) > .lens::after { left: auto; right: calc(100% - 160 * var(--ns)); transform: scaleX(-1); }
 /* Progres: > 0% sampai 5% memakai batang pendek membulat (panjang apa adanya), di atasnya kembali bergelombang */
 :root[data-ui="material-you"] .track { background-image: linear-gradient(color-mix(in srgb, var(--ink) 22%, transparent), color-mix(in srgb, var(--ink) 22%, transparent)); }
 :root[data-ui="material-you"] .track > i.kecil { -webkit-mask: none; mask: none; height: 4px; margin-top: 6px; border-radius: 999px; }
+/* Perpindahan tab yang mengalir */
+:root[data-ui="material-you"] #nav > .lens { transition: translate .35s cubic-bezier(.34, 1.25, .64, 1); will-change: translate; }
+:root[data-ui="material-you"] #nav button { transition: color .25s ease; }
+@media (prefers-reduced-motion: reduce) { :root[data-ui="material-you"] #nav > .lens, :root[data-ui="material-you"] #nav button { transition: none; } }
