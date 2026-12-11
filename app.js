@@ -729,7 +729,8 @@
     if (baru) { P.l = document.createElement('i'); P.l.className = 'lens'; P.ui = ui; }
     var l = P.l;
     if (l.parentNode !== el) el.appendChild(l);
-        if (key === 'nav' && ui === 'material-you') { geserNav(el, l, b, baru || snap); return; }
+    if (key === 'nav' && ui !== 'material-you' && P.o && P.o.parentNode) P.o.parentNode.removeChild(P.o);   /* lapisan luar hanya untuk Material You */
+    if (key === 'nav' && ui === 'material-you') { geserNav(el, l, b, baru || snap); return; }
     /* salin gaya tab aktif dari tema (tema kaca punya gaya kapsul sendiri di CSS) */
     var bs = el.querySelectorAll('button'), k;
     for (k = 0; k < bs.length; k++) bs[k].style.transition = 'none';
@@ -763,19 +764,58 @@
       } else l.style.transform = '';
     });
   }
-    /** Navigasi Material You: satu indikator digeser lewat translate (ringan di WebView) plus sedikit melar. */
+  /** Warna teks/ikon tab mengikuti posisi kapsul (bukan status tab), supaya tab yang belum tertutup kapsul tetap terbaca. */
+  var warnaT = 0;
+  function warnaSekali(el, l) {
+    var bs = el.querySelectorAll('button'), r = l.getBoundingClientRect(), k;
+    var basis = 'color-mix(in srgb, var(--ink) 40%, var(--muted))';
+    for (k = 0; k < bs.length; k++) {
+      var br = bs[k].getBoundingClientRect();
+      var o = Math.max(0, Math.min(r.right, br.right) - Math.max(r.left, br.left)) / (br.width || 1);
+      var p = Math.max(0, Math.min(1, (o - .35) / .3)); p = p * p * (3 - 2 * p);
+      bs[k].style.transition = 'none';
+      bs[k].style.color = 'color-mix(in srgb, var(--accent-ink) ' + (p * 100).toFixed(0) + '%, ' + basis + ')';
+    }
+  }
+  function warnaNav(el, l) {
+    cancelAnimationFrame(warnaT);
+    var t0 = performance.now();
+    (function f(now) {
+      warnaSekali(el, l);
+      if (now - t0 < 850) { warnaT = requestAnimationFrame(f); return; }
+      var bs = el.querySelectorAll('button'), k;
+      for (k = 0; k < bs.length; k++) { bs[k].style.color = ''; bs[k].style.transition = ''; }
+    })(t0);
+  }
+  /** Navigasi Material You: kapsul simetris (.lens) digeser lewat translate; lapisan luar (.lens-o) menyusul sedikit di belakang.
+      Keduanya meregang ringan searah gerakan (sisi belakang jadi poros), lalu kembali rapi di tab tujuan. */
   function geserNav(el, l, b, langsung) {
     el.classList.add('pill');
+    var P = PILL.nav, o = P.o || (P.o = document.createElement('i'));
+    o.className = 'lens-o';
+    if (o.parentNode !== el || o.nextSibling !== l) el.insertBefore(o, l);   /* selalu tepat di belakang kapsul utama */
     var ke = b.offsetLeft, jari = parseFloat(l.style.left) || 0;
     var dari = jari || parseFloat(l.style.translate) || 0;
-    l.style.top = b.offsetTop + 'px'; l.style.height = b.offsetHeight + 'px'; l.style.width = b.offsetWidth + 'px';
+    var dOri = parseFloat(o.style.translate);
+    var w = b.offsetWidth, t = b.offsetTop, h = b.offsetHeight;
+    l.style.top = t + 'px'; l.style.height = h + 'px'; l.style.width = w + 'px';
+    o.style.top = (t - 3) + 'px'; o.style.height = (h + 6) + 'px'; o.style.width = (w + 6) + 'px';
     if (langsung || jari) {      /* render pertama, atau baru dilepas dari geseran jari */
       l.style.transition = 'none'; l.style.left = '0px'; l.style.translate = (langsung ? ke : dari) + 'px';
-      void l.offsetWidth; l.style.transition = '';
+      if (langsung) { o.style.transition = 'none'; o.style.translate = ke + 'px'; }
+      void l.offsetWidth; l.style.transition = ''; o.style.transition = '';
     } else l.style.left = '0px';
-    l.style.translate = ke + 'px';
-    if (!langsung && Math.abs(ke - dari) > 1 && l.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-      l.animate([{ scale: '1 1' }, { scale: '1.14 .94', offset: .35 }, { scale: '1 1' }], { duration: 350, easing: 'ease-out' });
+    l.style.translate = ke + 'px'; o.style.translate = ke + 'px';
+    var jarak = Math.abs(ke - dari);
+    if (!langsung && jarak > 1 && l.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      var maju = ke > dari, asal = maju ? 'left center' : 'right center';   /* poros di sisi belakang, sisi depan yang memanjang */
+      var sx = 1 + Math.min(.2, .05 + .07 * (jarak / w)), sy = 1 - (sx - 1) * .4;
+      l.style.transformOrigin = asal; o.style.transformOrigin = asal;
+      l.animate([{ scale: '1 1' }, { scale: sx.toFixed(3) + ' ' + sy.toFixed(3), offset: .4 }, { scale: '1 1' }], { duration: 380, easing: 'ease-out' });
+      o.animate([{ scale: '1 1', opacity: .3 }, { scale: (sx + .05).toFixed(3) + ' ' + (sy - .01).toFixed(3), opacity: 1, offset: .45 }, { scale: '1 1', opacity: .3 }],
+        { duration: 520, delay: 40, easing: 'ease-out' });
+    }
+    warnaNav(el, l);
   }
   function lensKan(key, el) { pillKan(key, el, false); }
   /** Pasang geser-jari pada satu kontainer tab. Dipakai semua grup tab. */
@@ -800,6 +840,9 @@
         var bs = el.querySelectorAll('button'), first = bs[0], last = bs[bs.length - 1];
         var max = last.offsetLeft + last.offsetWidth - st.l.offsetWidth;
         st.l.style.left = Math.max(first.offsetLeft, Math.min(max, st.left0 + dx)) + 'px';
+        var lo = PILL[key] && PILL[key].o;
+        if (lo && lo.parentNode === el) { lo.style.transition = 'translate .16s ease-out'; lo.style.translate = st.l.style.left; lo.style.opacity = '1'; }
+        if (key === 'nav' && lo && lo.parentNode === el) warnaSekali(el, st.l);
         st.v = (e.clientX - st.xl) / Math.max(1, e.timeStamp - (st.tl || st.t0)); st.xl = e.clientX; st.tl = e.timeStamp;
         if (pillCair()) st.l.style.transform = 'scale(' + (1.06 + Math.min(.14, Math.abs(st.v) * .08)).toFixed(3) + ', 1.14)';
       }
@@ -816,6 +859,8 @@
       if (!best) return;
       /* jangan hapus style posisi jari: kapsul bergerak dari sana ke tab tujuan */
       l.style.transition = '';
+      var lo2 = PILL[key] && PILL[key].o;
+      if (lo2) { lo2.style.transition = ''; lo2.style.opacity = ''; }
       if (best.getAttribute('aria-pressed') !== 'true') best.click();   /* render ulang memanggil pillKan */
       else pillKan(key, el, false);
     }
