@@ -70,6 +70,13 @@
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return map[c]; });
   };
 
+  /** Isi batang progres. Di Material You panjangnya persentase asli, dan > 0% sampai 5% diberi class "kecil". */
+  var isiBar = function (ada, target) {
+    var p = target > 0 ? Math.max(0, Math.min(100, ada / target * 100)) : 0;
+    if (document.documentElement.getAttribute('data-ui') !== 'material-you') return '<i style="width:' + Math.round(p) + '%"></i>';
+    return '<i' + (p > 0 && ada * 100 <= target * 5 ? ' class="kecil"' : '') + ' style="width:' + +p.toFixed(3) + '%"></i>';
+  };
+
   var pad2 = function (n) { return String(n).padStart(2, '0'); };
 
   var today = function () {
@@ -1365,7 +1372,7 @@
       (tamu ? '' : '<div class="card"><h2>Kas ' + bln(sk) + '</h2>' +
         (ditagih.length
           ? '<p class="sm"><b>' + tLunas + ' dari ' + ditagih.length + ' anggota</b> sudah lunas ' + SATUAN() + ' ini &middot; ' + rp(tTerisi) + ' dari ' + rp(tTarget) + '</p>' +
-            '<div class="track"><i style="width:' + Math.min(100, tTarget ? Math.round(tTerisi / tTarget * 100) : 0) + '%"></i></div>'
+            '<div class="track">' + isiBar(tTerisi, tTarget) + '</div>'
           : '<p class="sm">Belum ada anggota yang ditagih ' + SATUAN() + ' ini.</p>') +
       '</div>') +
       kartuKlaim() +
@@ -2477,7 +2484,7 @@
       '<span class="sm">' + (i.per > 0
         ? rp(r.terkumpul) + ' dari ' + rp(r.target) + ' &middot; ' + r.lunas + ' dari ' + r.n + ' lunas (' + rp(i.per) + ' per anggota)'
         : rp(r.terkumpul) + ' terkumpul &middot; ' + r.lunas + ' dari ' + r.n + ' sudah bayar (nominal bebas)') + '</span>' +
-      (i.per > 0 ? '<span class="track"><i style="width:' + pct + '%"></i></span>' : '') +
+      (i.per > 0 ? '<span class="track">' + isiBar(r.terkumpul, r.target) + '</span>' : '') +
       (r.keluar > 0 || i.tutup ? '<span class="sm">Keluar ' + rp(r.keluar) + ' &middot; sisa <b>' + rp(r.sisa) + '</b></span>' : '') +
       (i.tenggat ? '<span class="sm' + (u ? ' tg' : '') + '">Tenggat ' + esc(tglID(i.tenggat)) +
         (u ? ' &middot; ' + (u.d > 0 ? u.d + ' hari lagi' : (u.d === 0 ? 'hari ini' : 'Lewat tenggat ' + (-u.d) + ' hari')) : '') + '</span>' : '') +
@@ -2548,7 +2555,7 @@
           ? 'dari target ' + rp(r.target) + ' (' + rp(i.per) + ' &times; ' + r.n + ' anggota) &middot; ' + r.lunas + ' lunas'
           : r.lunas + ' dari ' + r.n + ' anggota sudah bayar &middot; nominal bebas') +
           (i.tenggat ? ' &middot; tenggat ' + esc(tglID(i.tenggat)) : '') + '</p>' +
-        (i.per > 0 ? '<div class="track"><i style="width:' + pct + '%"></i></div>' : '') +
+        (i.per > 0 ? '<div class="track">' + isiBar(r.terkumpul, r.target) + '</div>' : '') +
         '<div class="grid">' +
           '<div><span class="lab out">Keluar</span><div class="mono">' + rp(r.keluar) + '</div></div>' +
           '<div><span class="lab in">Sisa</span><div class="mono ' + (r.sisa < 0 ? 'out' : '') + '">' + rp(r.sisa) + '</div></div>' +
