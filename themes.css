@@ -470,3 +470,27 @@
 :root[data-ui="material-you"][data-theme="hitam"] .card:has(.big) .btn.ghost { background: color-mix(in srgb, var(--surface) 68%, var(--accent) 32%); }
 /* Garis pemisah pada kartu utama saja */
 :root[data-ui="material-you"] .card:has(.big) .grid > div { border-top-color: color-mix(in srgb, var(--ink) 28%, transparent); }
+
+/* ===== Material You, Update 02 ===== */
+/* Navigasi utama: Flowing Active Highlight. Hanya #nav; bilah Kas/Iuran (#modebar) tidak disentuh. */
+:root[data-ui="material-you"] { --pill-transition: left .38s cubic-bezier(.25, 1, .5, 1), width .38s cubic-bezier(.25, 1, .5, 1); --nh: 40px; --ns: calc(var(--nh) / 263); }
+:root[data-ui="material-you"] #nav { padding: 6px 10px; gap: 4px; }
+:root[data-ui="material-you"] #nav button { height: var(--nh); padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: calc(.76rem * var(--fz, 1)); line-height: 1.2; color: color-mix(in srgb, var(--ink) 40%, var(--muted)); }
+:root[data-ui="material-you"] #nav button::before { content: ""; width: 17px; height: 17px; flex: none; background: currentColor; -webkit-mask: var(--ik) center / contain no-repeat; mask: var(--ik) center / contain no-repeat; }
+:root[data-ui="material-you"] #nav button[data-t="home"] { --ik: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' preserveAspectRatio='none'%3E%3Cpath d='M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:root[data-ui="material-you"] #nav button[data-t="anggota"] { --ik: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' preserveAspectRatio='none'%3E%3Cpath d='M9 11.500a3.5 3.500 0 100-7 3.500 3.500 0 000 7zM2 20c0-3.500 3-6 7-6s7 2.500 7 6M16 4.500a3.500 3.500 0 010 7M18 14c2.500.600 4 2.600 4 6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:root[data-ui="material-you"] #nav button[data-t="catat"] { --ik: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' preserveAspectRatio='none'%3E%3Cpath d='M12 3a9 9 0 100 18 9 9 0 000-18zM12 8v8M8 12h8' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:root[data-ui="material-you"] #nav button[data-t="laporan"] { --ik: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' preserveAspectRatio='none'%3E%3Cpath d='M4 20h16M7 20v-7M12 20V5M17 20v-10' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:root[data-ui="material-you"] #nav button[aria-pressed=true] { background: none; color: var(--accent-ink); }
+/* Indikator aktif: kapsul simetris (tanpa ekor) + lapisan luar transparan berkontur tipis (.lens-o, dibuat JS) */
+:root[data-ui="material-you"] #nav > .lens { background: var(--accent) !important; border: 0 !important; box-shadow: none !important; border-radius: 999px; }
+:root[data-ui="material-you"] #nav > .lens-o { position: absolute; z-index: 0; pointer-events: none; box-sizing: border-box; left: -3px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 65%, transparent); opacity: .3; will-change: translate, scale, opacity; }
+/* Progres: > 0% sampai 5% memakai batang pendek membulat (panjang apa adanya), di atasnya kembali bergelombang */
+:root[data-ui="material-you"] .track { background-image: linear-gradient(color-mix(in srgb, var(--ink) 22%, transparent), color-mix(in srgb, var(--ink) 22%, transparent)); }
+:root[data-ui="material-you"] .track > i.kecil { -webkit-mask: none; mask: none; height: 4px; margin-top: 6px; border-radius: 999px; }
+/* Perpindahan tab yang mengalir */
+:root[data-ui="material-you"] #nav > .lens { transition: translate .35s cubic-bezier(.34, 1.25, .64, 1); will-change: translate, scale; }
+/* lapisan luar menyusul sedikit di belakang kapsul utama */
+:root[data-ui="material-you"] #nav > .lens-o { transition: translate .5s cubic-bezier(.3, 1.1, .5, 1) .04s; }
+:root[data-ui="material-you"] #nav button { transition: color .25s ease; }
+@media (prefers-reduced-motion: reduce) { :root[data-ui="material-you"] #nav > .lens, :root[data-ui="material-you"] #nav > .lens-o, :root[data-ui="material-you"] #nav button { transition: none; } }
