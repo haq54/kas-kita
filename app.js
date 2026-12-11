@@ -2839,8 +2839,10 @@
   var SET_JUDUL = { akun: 'Akun', room: 'Room', pengurus: 'Pengurus', anggota: 'Kelola anggota', iuran: 'Nominal kas', data: 'Cadangan data', tampilan: 'Tampilan', tentang: 'Tentang', semua: 'Semua room', bayar: 'Metode bayar', fitur: 'Fitur room', kelola: 'Kelola room', tambah: 'Tambah room' };
   /* halaman yang dibuka dari folder "Kelola room" (tombol Kembali menuju folder itu) */
   var KELOLA_ISI = ['fitur', 'pengurus', 'bayar', 'anggota', 'iuran', 'data'];
-  var TEMA = ['auto', 'light', 'dark', 'hitam', 'biru', 'mawar', 'eukaliptus', 'nordik'];
-  var TEMA_BAR = { light: '#F2F4F1', dark: '#0F1613', hitam: '#000000', biru: '#222F4C', mawar: '#F6E7E3', eukaliptus: '#EBF0EC', nordik: '#EDF1F4' };
+  var TEMA = ['auto', 'light', 'dark', 'sage-light', 'sage-dark', 'hitam', 'biru', 'mawar', 'eukaliptus', 'nordik'];
+  var TEMA_BAR = { light: '#F2F4F1', dark: '#0F1613', hitam: '#000000', biru: '#222F4C', mawar: '#F6E7E3', eukaliptus: '#EBF0EC', nordik: '#EDF1F4', 'sage-light': '#F1F6EA', 'sage-dark': '#0F1613' };
+  /* Tema Sage hanya ada di Material You; gaya lain memakai padanannya tanpa mengubah pilihan tersimpan */
+  var TEMA_SAGE = { 'sage-light': 'light', 'sage-dark': 'dark' };
   var UKURAN = ['75', '88', '100', '118'];
   var lsGet = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
   var lsSet = function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -2905,6 +2907,7 @@
     if (typeof pillSegarkan === 'function') pillSegarkan();
     var tm = lsGet('kk-tema');
     if (TEMA.indexOf(tm) === -1) tm = 'auto';
+    if (ui !== 'material-you' && TEMA_SAGE[tm]) tm = TEMA_SAGE[tm];
     var kunci = uiKunci(ui);
     if (tm === 'auto' || kunci) document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', tm);
@@ -3229,13 +3232,15 @@
         auto: 'linear-gradient(135deg,#F2F4F1 50%,#0F1613 50%)',
         light: 'linear-gradient(90deg,#F2F4F1 55%,#FFFFFF 55% 80%,#1F4E79 80%)',
         dark: 'linear-gradient(90deg,#0F1613 55%,#18221E 55% 80%,#7FB0E0 80%)',
+        'sage-light': 'linear-gradient(90deg,#F1F6EA 55%,#FAFDF5 55% 80%,#2F6B3A 80%)',
+        'sage-dark': 'linear-gradient(90deg,#0F1613 55%,#18221E 55% 80%,#A8D5A0 80%)',
         hitam: 'linear-gradient(90deg,#000 55%,#111413 55% 80%,#7FB0E0 80%)',
         biru: 'linear-gradient(90deg,#222F4C 55%,#26344F 55% 80%,#9DB8E0 80%)',
         mawar: 'linear-gradient(90deg,#F3E4E1 55%,#FBF3F1 55% 80%,#8C2F39 80%)',
         eukaliptus: 'linear-gradient(90deg,#EBF0EC 55%,#F9FBF9 55% 80%,#2C3E35 80%)',
         nordik: 'linear-gradient(90deg,#EDF1F4 55%,#FFFFFF 55% 80%,#1E4E5F 80%)'
       };
-      var nm = { auto: 'Otomatis', light: 'Terang', dark: 'Gelap', hitam: 'Hitam', biru: 'Biru', mawar: 'Mawar', eukaliptus: 'Eukaliptus', nordik: 'Nordik' };
+      var nm = { auto: 'Otomatis', light: 'Terang', dark: 'Gelap', 'sage-light': 'Sage Light', 'sage-dark': 'Sage Dark', hitam: 'Hitam', biru: 'Biru', mawar: 'Mawar', eukaliptus: 'Eukaliptus', nordik: 'Nordik' };
       var un = { '75': 'Mini', '88': 'Kecil', '100': 'Normal', '118': 'Besar' };
       var uiNow = uiAktif(), kunciUI = uiKunci(uiNow);
       h = '<div class="card"><p class="sm">Gaya UI (berlaku di perangkat ini)</p><div class="uikat">' +
@@ -3247,7 +3252,7 @@
                 }).join('') + '</div>' : '');
             }).join('') + '</div></div>' +
           '<div class="card"><p class="sm">Tema warna (berlaku di perangkat ini)</p><div class="themes' + (kunciUI ? ' kunci' : '') + '">' +
-            TEMA.map(function (k) {
+            TEMA.filter(function (k) { return uiNow === 'material-you' || !TEMA_SAGE[k]; }).map(function (k) {
               return '<button type="button" data-t="' + k + '" aria-pressed="' + (k === tm) + '"' + (kunciUI ? ' disabled' : '') + '><span class="sw" style="background:' + sw[k] + '"></span>' + nm[k] + '</button>';
             }).join('') + '</div>' +
           (kunciUI ? '<p class="sm">Palet warna otomatis mengikuti gaya UI ini.</p>' : '') +

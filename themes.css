@@ -2,8 +2,10 @@
    Gaya berpalet bebas (flat-minimalis, material-you, neumorphism) mengikuti "Tema warna".
    Gaya lain mengunci seluruh palet sendiri supaya kontras angka kas tetap terbaca. */
 :root[data-ui="material-you"] { --r: 28px; --rf: 18px; --rb: 999px; --rn: 999px; --bw: 0px; --sh: 0 1px 2px rgba(0, 0, 0, .10), 0 2px 8px rgba(0, 0, 0, .06); }
-:root[data-ui="material-you"]:not([data-theme]) { --accent: #2F6B3A; --accent-ink: #FFFFFF; --bg: #F1F6EA; --field: #EAF1E2; --surface: #FAFDF5; --line: #D5E0CA; --in: #1F6B3A; --in-soft: #D9F0D0; }
+:root[data-ui="material-you"]:not([data-theme]), :root[data-ui="material-you"][data-theme="sage-light"] { --accent: #2F6B3A; --accent-ink: #FFFFFF; --bg: #F1F6EA; --field: #EAF1E2; --surface: #FAFDF5; --line: #D5E0CA; --in: #1F6B3A; --in-soft: #D9F0D0; }
 @media (prefers-color-scheme: dark) { :root[data-ui="material-you"]:not([data-theme]) { --accent: #A8D5A0; --accent-ink: #0F2A14; --bg: #0F1613; --field: #121B17; --surface: #18221E; --line: #2A3832; --in: #5CC58D; --in-soft: #173126; } }
+/* Sage Dark tetap: nilainya sama dengan Otomatis di mode gelap */
+:root[data-ui="material-you"][data-theme="sage-dark"] { color-scheme: dark; --accent: #A8D5A0; --accent-ink: #0F2A14; --bg: #0F1613; --field: #121B17; --surface: #18221E; --line: #2A3832; --ink: #E7EEEA; --muted: #93A39B; --in: #5CC58D; --in-soft: #173126; --out: #F0897A; --out-soft: #3A1D19; --warn: #E6C265; --warn-soft: #3A311A; --muka: #38bdf8; }
 :root[data-ui="material-you"] .wrap { --g: 18px; }
 :root[data-ui="material-you"] .card { padding: 20px; gap: 14px; background: color-mix(in srgb, var(--surface) 88%, var(--accent) 12%); }
 :root[data-ui="material-you"] .card:has(.big) { background: color-mix(in srgb, var(--surface) 62%, var(--accent) 38%); border-radius: 32px; padding: 22px; }
@@ -431,6 +433,7 @@
 
 /* ===== Animasi masuk gaya retro: cepat dan patah-patah (--pg-dur 80ms, kurva steps, jeda baris pendek) ===== */
 :root[data-ui="terminal"], :root[data-ui="pixel-art"], :root[data-ui="brutalist"] { --pg-dur: 80ms; --ez: steps(3, end); --stg: 14ms; --stg0: 20ms; }
+
 /* ===== Kotak sapaan kaca gelap (Glassmorphism & Liquid Glass) ===== */
 :root[data-ui="glassmorphism"] .hero, :root[data-ui="liquid-glass"] .hero {
   --accent-ink: #F5F8FB; color: #F5F8FB;
@@ -459,3 +462,11 @@
 /* ===== Sudut kotak sapaan mengikuti kartu pada gaya bersudut tegas ===== */
 :root[data-ui="neobrutalism"] .hero, :root[data-ui="manga"] .hero, :root[data-ui="terminal"] .hero,
 :root[data-ui="skeuomorphism"] .hero, :root[data-ui="vaporwave"] .hero { border-radius: 0 0 var(--r) var(--r); }
+
+/* ===== Material You, Update 01 ===== */
+/* Hitam (AMOLED): campuran aksen pada kartu dikurangi */
+:root[data-ui="material-you"][data-theme="hitam"] .card { background: color-mix(in srgb, var(--surface) 94%, var(--accent) 6%); }
+:root[data-ui="material-you"][data-theme="hitam"] .card:has(.big) { background: color-mix(in srgb, var(--surface) 82%, var(--accent) 18%); }
+:root[data-ui="material-you"][data-theme="hitam"] .card:has(.big) .btn.ghost { background: color-mix(in srgb, var(--surface) 68%, var(--accent) 32%); }
+/* Garis pemisah pada kartu utama saja */
+:root[data-ui="material-you"] .card:has(.big) .grid > div { border-top-color: color-mix(in srgb, var(--ink) 28%, transparent); }
