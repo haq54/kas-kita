@@ -117,7 +117,7 @@
 }
 :root[data-ui="liquid-glass"] nav button, :root[data-ui="liquid-glass"] .seg button { position: relative; z-index: 1; border-radius: 999px; background: none; transition: color .3s; }
 :root[data-ui="liquid-glass"] nav button[aria-pressed=true], :root[data-ui="liquid-glass"] .seg button[aria-pressed=true] { background: none; color: #fff; }
-:root[data-ui="liquid-glass"] { --pill-transition: left .55s cubic-bezier(.34, 1.56, .64, 1), width .55s cubic-bezier(.34, 1.56, .64, 1), transform .55s cubic-bezier(.34, 1.56, .64, 1); }
+:root[data-ui="liquid-glass"] { --pill-transition: translate .55s cubic-bezier(.34, 1.56, .64, 1), width .55s cubic-bezier(.34, 1.56, .64, 1), transform .55s cubic-bezier(.34, 1.56, .64, 1); }
 :root[data-ui="liquid-glass"] .lens::after { content: ""; position: absolute; left: 12%; right: 12%; top: 2px; height: 38%; border-radius: 999px; background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0)); }
 :root[data-ui="liquid-glass"] .lens {
   border-radius: 999px;
@@ -385,7 +385,7 @@
 :root[data-ui="hand-drawn"] input, :root[data-ui="hand-drawn"] select, :root[data-ui="hand-drawn"] textarea, :root[data-ui="hand-drawn"] .selbtn, :root[data-ui="hand-drawn"] .btn.ghost { border: 2px solid #2B2B2B; }
 
 /* -- Gerak kapsul tab: retro = tegas & kaku -- */
-:root[data-ui="terminal"], :root[data-ui="pixel-art"], :root[data-ui="brutalist"] { --pill-transition: left .1s linear, width .1s linear, transform .1s linear; --pg-dur: 80ms; }
+:root[data-ui="terminal"], :root[data-ui="pixel-art"], :root[data-ui="brutalist"] { --pill-transition: translate .1s linear, width .1s linear, transform .1s linear; --pg-dur: 80ms; }
 
 /* -- Tipografi per gaya UI: --font-main (teks) dan --font-mono (angka/label) -- */
 :root[data-ui="material-you"] { --font-main: "Outfit", system-ui, sans-serif; }
@@ -473,7 +473,7 @@
 
 /* ===== Material You, Update 02 ===== */
 /* Navigasi utama: Flowing Active Highlight. Hanya #nav; bilah Kas/Iuran (#modebar) tidak disentuh. */
-:root[data-ui="material-you"] { --pill-transition: left .38s cubic-bezier(.25, 1, .5, 1), width .38s cubic-bezier(.25, 1, .5, 1); --nh: 40px; --ns: calc(var(--nh) / 263); }
+:root[data-ui="material-you"] { --pill-transition: translate .38s cubic-bezier(.25, 1, .5, 1), width .38s cubic-bezier(.25, 1, .5, 1); --nh: 40px; --ns: calc(var(--nh) / 263); }
 :root[data-ui="material-you"] #nav { padding: 6px 10px; gap: 4px; }
 :root[data-ui="material-you"] #nav button { height: var(--nh); padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: calc(.76rem * var(--fz, 1)); line-height: 1.2; color: color-mix(in srgb, var(--ink) 40%, var(--muted)); }
 :root[data-ui="material-you"] #nav button::before { content: ""; width: 17px; height: 17px; flex: none; background: currentColor; -webkit-mask: var(--ik) center / contain no-repeat; mask: var(--ik) center / contain no-repeat; }
@@ -494,3 +494,25 @@
 :root[data-ui="material-you"] #nav > .lens-o { transition: translate .5s cubic-bezier(.3, 1.1, .5, 1) .04s; }
 :root[data-ui="material-you"] #nav button { transition: color .25s ease; }
 @media (prefers-reduced-motion: reduce) { :root[data-ui="material-you"] #nav > .lens, :root[data-ui="material-you"] #nav > .lens-o, :root[data-ui="material-you"] #nav button { transition: none; } }
+
+/* ===== Mode hemat performa (atribut data-hemat pada <html>; diatur otomatis dari RAM/inti CPU atau manual di Pengaturan > Tampilan) =====
+   Hanya mengurangi biaya render: blur, bayangan berat, animasi masuk. Warna, bentuk, dan tata letak tidak berubah. */
+/* 1) tanpa backdrop-filter (blur) di mana pun */
+:root[data-hemat] :is(.card, nav, .seg, .smenu, .lens, .hero, .alert) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* tanpa blur, kaca perlu sedikit lebih pekat agar teks tetap terbaca */
+:root[data-hemat][data-ui="liquid-glass"] { --surface: rgba(255, 255, 255, .12); }
+:root[data-hemat][data-ui="liquid-glass"] :is(nav, .seg) { background: rgba(255, 255, 255, .10); }
+/* 2) bayangan besar diperkecil (radius blur ~ separuh) */
+:root[data-hemat][data-ui="neumorphism"] { --sh: 8px 8px 16px var(--nd), -8px -8px 16px var(--nl); --shb: 5px 5px 10px var(--nd), -5px -5px 10px var(--nl); --shi: inset 4px 4px 8px var(--nd), inset -4px -4px 8px var(--nl); }
+:root[data-hemat][data-ui="neumorphism"] .btn:not(.ghost) { box-shadow: var(--shb), 0 4px 10px color-mix(in srgb, var(--accent) 40%, transparent); }
+:root[data-hemat][data-ui="glassmorphism"] { --sh: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 0 0 1px rgba(255, 255, 255, .05), 0 4px 12px rgba(0, 0, 0, .22); }
+:root[data-hemat][data-ui="liquid-glass"] { --sh: inset 1px 1px 0 rgba(255, 255, 255, .38), 0 4px 12px rgba(0, 0, 0, .30); }
+:root[data-hemat][data-ui="liquid-glass"] :is(nav, .seg) { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .30), 0 4px 12px rgba(0, 0, 0, .22); }
+:root[data-hemat][data-ui="liquid-glass"] .lens { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25), 0 2px 6px rgba(0, 0, 0, .18); }
+:root[data-hemat][data-ui="aurora-gradient"] { --sh: 0 4px 12px rgba(0, 0, 0, .30); }
+:root[data-hemat][data-ui="aurora-terang"] { --sh: 0 4px 12px rgba(110, 90, 200, .14), inset 0 1px 0 rgba(255, 255, 255, .9); }
+:root[data-hemat][data-ui="vaporwave"] { --sh: 0 3px 10px rgba(14, 3, 32, .5); }
+:root[data-hemat][data-ui="vaporwave"] #view .wrap > :first-child { box-shadow: 0 0 8px rgba(255, 154, 86, .25), var(--sh); }
+/* 3) animasi masuk non-esensial dimatikan (kartu naik berurutan, geser halaman, progres tumbuh); gerak kapsul tab tetap */
+:root[data-hemat] #view.msk *, :root[data-hemat] #view.msk-f > *, :root[data-hemat] #view.msk-b > *, :root[data-hemat] #view.msk-k *,
+:root[data-hemat] #view.pg-f > *, :root[data-hemat] #view.pg-b > * { animation: none !important; }

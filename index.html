@@ -5,7 +5,11 @@
 <script>try { var _t = localStorage.getItem('kk-tema'), _g = localStorage.getItem('kk-ui'), _UI = ['flat-minimalis', 'material-you', 'glassmorphism', 'liquid-glass', 'aurora-gradient', 'aurora-terang', 'neumorphism', 'skeuomorphism', 'neobrutalism', 'brutalist', 'terminal', 'pixel-art', 'manga', 'y2k-chrome', 'vaporwave', 'bauhaus', 'hand-drawn'], _KU = ['glassmorphism', 'liquid-glass', 'aurora-gradient', 'aurora-terang', 'skeuomorphism', 'neobrutalism', 'brutalist', 'terminal', 'pixel-art', 'manga', 'y2k-chrome', 'vaporwave', 'bauhaus', 'hand-drawn']; if (_UI.indexOf(_g) < 0) _g = _t === 'kaca' ? 'glassmorphism' : 'flat-minimalis'; document.documentElement.setAttribute('data-ui', _g); if (_g !== 'material-you') _t = _t === 'sage-light' ? 'light' : _t === 'sage-dark' ? 'dark' : _t; if (_KU.indexOf(_g) < 0 && ['light', 'dark', 'sage-light', 'sage-dark', 'hitam', 'biru', 'mawar', 'eukaliptus', 'nordik'].indexOf(_t) > -1) document.documentElement.setAttribute('data-theme', _t); var _u = localStorage.getItem('kk-ukuran'); if (['75', '88', '100', '118'].indexOf(_u) > -1) document.documentElement.style.fontSize = _u + '%'; var _FN = { 'material-you': 'Outfit:wght@400;500;600;700', 'glassmorphism': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'liquid-glass': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'aurora-gradient': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'aurora-terang': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'skeuomorphism': 'Lora:wght@400;500;600;700&family=Courier+Prime:wght@400;700', 'neobrutalism': 'Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'brutalist': 'Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'terminal': 'Fira+Code:wght@400;500;600;700', 'pixel-art': 'Silkscreen:wght@400;700', 'manga': 'Comic+Neue:wght@400;700&family=Space+Mono:wght@400;700', 'y2k-chrome': 'Syne:wght@400;500;600;700;800&family=Chakra+Petch:wght@400;500;600;700', 'vaporwave': 'Syne:wght@400;500;600;700;800&family=Chakra+Petch:wght@400;500;600;700', 'bauhaus': 'Josefin+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600', 'hand-drawn': 'Patrick+Hand&family=Kalam:wght@400;700' };
 /* Font gaya UI dimuat malas: hanya saat gaya itu dipakai/dipilih (flat & neumorphism memakai font bawaan). */
 window.kkFont = function (ui) { var q = _FN[ui]; if (!q) return; var h = 'https://fonts.googleapis.com/css2?family=' + q + '&display=swap'; if (document.querySelector('link[href="' + h + '"]')) return; var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = h; document.head.appendChild(l); };
-window.kkFont(_g); } catch (e) {}</script>
+window.kkFont(_g);
+/* Mode hemat performa: perkiraan kemampuan perangkat dari RAM (deviceMemory, GB) dan jumlah inti CPU. Ambang diubah di sini saja. Pilihan manual (kk-hemat: auto | on | off) menang atas perkiraan. */
+window.kkHematAuto = function () { try { var m = navigator.deviceMemory, c = navigator.hardwareConcurrency; return !!((m && m <= 4) || (c && c <= 4)); } catch (e) { return false; } };
+window.kkHematPasang = function () { var p = 'auto'; try { p = localStorage.getItem('kk-hemat') || 'auto'; } catch (e) {} var on = p === 'on' || (p !== 'off' && window.kkHematAuto()); if (on) document.documentElement.setAttribute('data-hemat', ''); else document.documentElement.removeAttribute('data-hemat'); return on; };
+window.kkHematPasang(); } catch (e) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kaskita</title>
 <meta name="description" content="Kaskita: pencatatan kas kelompok">
@@ -34,7 +38,7 @@ window.kkFont(_g); } catch (e) {}</script>
   --warn: #8A6100; --warn-soft: #FBF0D0;
   --font-main: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "Courier New", monospace;
-  --pill-transition: left .3s cubic-bezier(.25, 1, .5, 1), width .3s cubic-bezier(.25, 1, .5, 1), transform .3s cubic-bezier(.25, 1, .5, 1); /* karakter gerak kapsul tab */
+  --pill-transition: translate .3s cubic-bezier(.25, 1, .5, 1), width .3s cubic-bezier(.25, 1, .5, 1), transform .3s cubic-bezier(.25, 1, .5, 1); /* karakter gerak kapsul tab */
   --pg-dur: 220ms; /* durasi transisi halaman */
   --fz: 1; /* pengali ukuran teks per gaya (pixel 0.85, hand-drawn 1.1) */
   --fd: var(--font-main); --fb: var(--font-main); --fm: var(--font-mono);
@@ -355,7 +359,8 @@ input.rk::placeholder { text-transform: none; letter-spacing: 0; }
 #view.msk .pv:nth-child(1) { --i: 0; } #view.msk .pv:nth-child(2) { --i: 0; }
 /* Batang progres terisi dari kiri saat halaman dibuka */
 #view.msk .track > i { transform-origin: 0 50%; animation: tumbuh calc(var(--pg-dur, 220ms) * 1.8) var(--ez, cubic-bezier(.25, 1, .5, 1)) both; animation-delay: calc(var(--stg0, 60ms) + 60ms); }
-.lens { position: absolute; z-index: 0; pointer-events: none; box-sizing: border-box; transition: var(--pill-transition); will-change: left, width, transform; }
+/* Posisi kapsul digeser lewat translate (jalur GPU), bukan left: left selalu 0, JS hanya mengubah translate. width ikut di transisi hanya untuk kasus jumlah tab berubah. */
+.lens { position: absolute; left: 0; z-index: 0; pointer-events: none; box-sizing: border-box; transition: var(--pill-transition); will-change: translate, transform; }
 @media (prefers-reduced-motion: reduce) { :root { --pill-transition: none !important; --pg-dur: 1ms !important; --stg: 0ms !important; --stg0: 0ms !important; } #view.msk *, #view.msk-f > *, #view.msk-b > *, #view.msk-k * { animation: none !important; } }
 .seg button { height: 34px; border: 0; border-radius: 7px; background: none; color: var(--muted); font-weight: 600; font-size: calc(.85rem * var(--fz, 1)); cursor: pointer; }
 .seg button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
@@ -420,6 +425,7 @@ p.sm:empty, p.err:empty { display: none; }   /* pesan kosong tidak ikut menambah
 .chips button { min-height: 36px; padding: 0 12px; border: 2px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: calc(.85rem * var(--fz, 1)); font-weight: 600; cursor: pointer; }
 .chips button[aria-pressed="true"] { border-color: var(--accent); }
 .sizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sizes.hm { grid-template-columns: repeat(3, 1fr); }
 .sizes button { min-height: 40px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font-weight: 600; cursor: pointer; }
 .kv { display: flex; justify-content: space-between; gap: 10px; align-items: center; border-top: 1px solid var(--line); padding: 8px 0; font-size: calc(.9rem * var(--fz, 1)); }
 
@@ -459,12 +465,12 @@ body.sambut #hero { display: none !important; }
   #cetak .ct-ft { margin-top: 14pt; color: #666; font-size: 9pt; }
 }
 </style>
-<link rel="stylesheet" href="themes.css?v=78">
+<link rel="stylesheet" href="themes.css?v=79">
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="app.js?v=90"></script>
+<script defer src="app.js?v=91"></script>
 </head>
 
 <body>

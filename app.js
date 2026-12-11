@@ -756,16 +756,16 @@
     l.style.top = b.offsetTop + 'px'; l.style.height = b.offsetHeight + 'px';
     var tok = P.tok = (P.tok || 0) + 1;
     if (baru || snap) {            /* posisi langsung, tanpa animasi (render pertama, ganti tema, ukuran layar berubah) */
-      l.style.transition = 'none'; l.style.left = x; l.style.width = w; l.style.transform = '';
+      l.style.transition = 'none'; l.style.left = '0px'; l.style.width = w; l.style.translate = x; l.style.transform = '';
       void l.offsetWidth; l.style.transition = '';
       return;
     }
-    if (l.style.left === x && l.style.width === w && !l.style.transform) return;
+    if (l.style.translate === x && l.style.width === w && !l.style.transform) return;
     void l.offsetWidth;            /* kunci posisi awal (posisi jari bila baru dilepas) sebelum bergerak */
     requestAnimationFrame(function () {
       if (P.tok !== tok) return;
       l.style.transition = '';     /* aktifkan lagi CSS transition, lalu pindah ke tab tujuan */
-      l.style.left = x; l.style.width = w;
+      l.style.translate = x; l.style.width = w;   /* posisi lewat translate (GPU); left tetap 0 */
       if (pillCair()) {
         l.style.transform = 'scale(1.06, 1.14)';
         setTimeout(function () { if (P.tok === tok) l.style.transform = ''; }, 200);
@@ -802,17 +802,18 @@
     var P = PILL.nav, o = P.o || (P.o = document.createElement('i'));
     o.className = 'lens-o';
     if (o.parentNode !== el || o.nextSibling !== l) el.insertBefore(o, l);   /* selalu tepat di belakang kapsul utama */
-    var ke = b.offsetLeft, jari = parseFloat(l.style.left) || 0;
-    var dari = jari || parseFloat(l.style.translate) || 0;
+    var ke = b.offsetLeft;
+    var dari = parseFloat(l.style.translate) || 0;   /* posisi terakhir kapsul (juga posisi jari bila baru dilepas dari geseran) */
     var dOri = parseFloat(o.style.translate);
     var w = b.offsetWidth, t = b.offsetTop, h = b.offsetHeight;
     l.style.top = t + 'px'; l.style.height = h + 'px'; l.style.width = w + 'px';
     o.style.top = (t - 3) + 'px'; o.style.height = (h + 6) + 'px'; o.style.width = (w + 6) + 'px';
-    if (langsung || jari) {      /* render pertama, atau baru dilepas dari geseran jari */
-      l.style.transition = 'none'; l.style.left = '0px'; l.style.translate = (langsung ? ke : dari) + 'px';
-      if (langsung) { o.style.transition = 'none'; o.style.translate = ke + 'px'; }
+    l.style.left = '0px';
+    if (langsung) {              /* render pertama / ganti gaya / ukuran berubah: langsung di tempat, tanpa animasi */
+      l.style.transition = 'none'; o.style.transition = 'none';
+      l.style.translate = ke + 'px'; o.style.translate = ke + 'px';
       void l.offsetWidth; l.style.transition = ''; o.style.transition = '';
-    } else l.style.left = '0px';
+    }
     l.style.translate = ke + 'px'; o.style.translate = ke + 'px';
     var jarak = Math.abs(ke - dari);
     if (!langsung && jarak > 1 && l.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -826,6 +827,8 @@
     warnaNav(el, l);
   }
   function lensKan(key, el) { pillKan(key, el, false); }
+  /** Posisi horizontal kapsul saat ini (px, dari translate; nilai tampak, termasuk bila sedang bergerak). */
+  function lensX(l) { var t = parseFloat(getComputedStyle(l).translate); return isNaN(t) ? 0 : t; }
   /** Pasang geser-jari pada satu kontainer tab. Dipakai semua grup tab. */
   function lensGeser(sel, key) {
     var el = $(sel), st = null;
@@ -833,7 +836,7 @@
     el.addEventListener('pointerdown', function (e) {
       var P = PILL[key];
       if (!P || !P.l || P.l.parentNode !== el) return;
-      st = { x0: e.clientX, t0: e.timeStamp, xl: e.clientX, v: 0, l: P.l, left0: P.l.offsetLeft + (parseFloat(P.l.style.translate) || 0), drag: false };
+      st = { x0: e.clientX, t0: e.timeStamp, xl: e.clientX, v: 0, l: P.l, left0: lensX(P.l), drag: false };
     });
     el.addEventListener('pointermove', function (e) {
       if (!st) return;
@@ -841,15 +844,16 @@
       if (!st.drag && Math.abs(dx) > 8) {
         st.drag = true;
         try { el.setPointerCapture(e.pointerId); } catch (x) {}
-        st.l.style.transition = 'none'; 
-                st.l.style.translate = ''; st.l.style.left = st.left0 + 'px';/* ikut jari tanpa tertinggal */
+        st.l.style.transition = 'none';
+        st.l.style.translate = st.left0 + 'px';   /* bekukan di posisi tampak, lalu ikut jari tanpa tertinggal */
       }
       if (st.drag) {
         var bs = el.querySelectorAll('button'), first = bs[0], last = bs[bs.length - 1];
         var max = last.offsetLeft + last.offsetWidth - st.l.offsetWidth;
-        st.l.style.left = Math.max(first.offsetLeft, Math.min(max, st.left0 + dx)) + 'px';
+        var px = Math.max(first.offsetLeft, Math.min(max, st.left0 + dx)) + 'px';
+        st.l.style.translate = px;
         var lo = PILL[key] && PILL[key].o;
-        if (lo && lo.parentNode === el) { lo.style.transition = 'translate .16s ease-out'; lo.style.translate = st.l.style.left; lo.style.opacity = '1'; }
+        if (lo && lo.parentNode === el) { lo.style.transition = 'translate .16s ease-out'; lo.style.translate = px; lo.style.opacity = '1'; }
         if (key === 'nav' && lo && lo.parentNode === el) warnaSekali(el, st.l);
         st.v = (e.clientX - st.xl) / Math.max(1, e.timeStamp - (st.tl || st.t0)); st.xl = e.clientX; st.tl = e.timeStamp;
         if (pillCair()) st.l.style.transform = 'scale(' + (1.06 + Math.min(.14, Math.abs(st.v) * .08)).toFixed(3) + ', 1.14)';
@@ -859,7 +863,7 @@
       if (!st) return;
       var s0 = st; st = null;
       if (!s0.drag) return;
-      var l = s0.l, c = l.offsetLeft + l.offsetWidth / 2, best = null, d = 1e9;
+      var l = s0.l, c = lensX(l) + l.offsetWidth / 2, best = null, d = 1e9;
       el.querySelectorAll('button').forEach(function (b) {
         var m = Math.abs(b.offsetLeft + b.offsetWidth / 2 - c);
         if (m < d) { d = m; best = b; }
@@ -1733,7 +1737,7 @@
     var g = e.target.closest('[data-go]');
     if (g) { pgGeser('f', function () { sub = g.dataset.go; PV = []; fSet(); }); return; }
 
-    var b = e.target.closest('button[data-a], button[data-t], button[data-u], button[data-lf], button[data-kat], button[data-ui]');
+    var b = e.target.closest('button[data-a], button[data-t], button[data-u], button[data-lf], button[data-kat], button[data-ui], button[data-hm]');
 
     if (!b) {
       var r = e.target.closest('[data-s]');
@@ -1749,6 +1753,7 @@
     var th = b.dataset.t, uk = b.dataset.u;
     if (b.dataset.kat !== undefined) { uiKat = (uiKat === b.dataset.kat) ? '' : b.dataset.kat; fSet(); return; }
     if (b.dataset.ui) { lsSet('kk-ui', b.dataset.ui); fSet(); return; }
+    if (b.dataset.hm) { lsSet('kk-hemat', b.dataset.hm); fSet(); return; }
     if (th) { lsSet('kk-tema', th); fSet(); return; }
     if (uk) { lsSet('kk-ukuran', uk); fSet(); return; }
     if (b.dataset.lf !== undefined) { lf = b.dataset.lf; gambarLaporan(); return; }
@@ -2997,6 +3002,16 @@
     if (m) m.setAttribute('content', kunci ? UI_BAR[ui] : (tm === 'auto' ? '#F2F4F1' : TEMA_BAR[tm]));
     return tm;
   }
+  /* ----- Mode hemat performa: pilihan perangkat ini (kk-hemat: auto | on | off). Auto = perkiraan dari RAM & inti CPU (window.kkHematAuto di index.html). Dipasang lewat data-hemat pada <html>. ----- */
+  var HEMAT = ['auto', 'on', 'off'];
+  function hematAuto() { return typeof window.kkHematAuto === 'function' ? window.kkHematAuto() : false; }
+  function applyHemat() {
+    var p = lsGet('kk-hemat');
+    if (HEMAT.indexOf(p) === -1) p = 'auto';
+    var on = p === 'on' || (p === 'auto' && hematAuto());
+    if (on) document.documentElement.setAttribute('data-hemat', ''); else document.documentElement.removeAttribute('data-hemat');
+    return p;
+  }
   function applyUkuran() {
     var u = lsGet('kk-ukuran');
     if (UKURAN.indexOf(u) === -1) u = '100';
@@ -3161,7 +3176,7 @@
       if (!authSiap) { $('#view').innerHTML = '<p class="sm">Memuat…</p>'; return; }   /* tunggu status login pasti, supaya tidak berkedip */
       layarSambut(); return;
     }
-    var tm = applyTema(), uk = applyUkuran();
+    var tm = applyTema(), uk = applyUkuran(), hm = applyHemat();
     var h = '';
     if (!sub) {
       var u0 = auth && auth.currentUser;
@@ -3169,7 +3184,7 @@
                 ['room', 'Room', KODE ? ((RNAMA || '') + ' · ' + KODE) : 'Masuk atau buat room']];
       if (isDev) it.push(['semua', 'Semua room', 'Khusus Dev: lihat dan masuk ke room mana pun']);
       if (isHost || canEdit) it.push(['kelola', 'Kelola room', isHost ? 'Fitur, pengurus, metode bayar, dan anggota' : 'Anggota dan nominal kas']);
-      it.push(['tampilan', 'Tampilan', 'Gaya UI, tema warna, dan ukuran teks']);
+      it.push(['tampilan', 'Tampilan', 'Gaya UI, tema warna, ukuran teks, dan mode hemat']);
       it.push(['tentang', 'Tentang', 'Versi dan privasi']);
       h = menuSet(it);
     } else if (sub === 'kelola') {
@@ -3342,7 +3357,13 @@
             UKURAN.map(function (k) {
               return '<button type="button" data-u="' + k + '" aria-pressed="' + (k === uk) + '">' + un[k] + '</button>';
             }).join('') + '</div>' +
-          '<p class="sm">Contoh: saldo kas <b class="mono">Rp 1.250.000</b></p></div>' + kartuMaskotSet();
+          '<p class="sm">Contoh: saldo kas <b class="mono">Rp 1.250.000</b></p></div>' +
+          '<div class="card"><p class="sm">Mode hemat performa (berlaku di perangkat ini)</p><div class="sizes hm">' +
+            HEMAT.map(function (k) {
+              return '<button type="button" data-hm="' + k + '" aria-pressed="' + (k === hm) + '">' + { auto: 'Otomatis', on: 'Aktif', off: 'Nonaktif' }[k] + '</button>';
+            }).join('') + '</div>' +
+          '<p class="sm">Mengurangi blur, bayangan berat, dan animasi masuk supaya lebih lancar di perangkat yang kurang kencang.' +
+            (hm === 'auto' ? ' Otomatis: saat ini ' + (hematAuto() ? 'aktif' : 'nonaktif') + ' (RAM ' + (navigator.deviceMemory || '?') + ' GB, ' + (navigator.hardwareConcurrency || '?') + ' inti).' : '') + '</p></div>' + kartuMaskotSet();
     } else if (sub === 'tentang') {
       h = '<div class="card"><p><b>Kaskita</b> &middot; versi 5.3</p>' +
           '<p class="sm">Catatan kas disimpan di server dan bisa dilihat siapa saja yang tahu kode room: nama anggota, ' + (kodeTampil() || M.some(function (m) { return m.nim; }) ? esc(labelKode()) + ', ' : '') + 'dan status bayar. Hanya Host dan bendahara yang bisa mengubahnya. Jaga kode room, dan jangan membagikannya di tempat umum.</p></div>';
@@ -3672,6 +3693,7 @@
     applyTema();
     lensGeser('#nav', 'nav'); lensGeser('#modebar', 'seg');
     applyUkuran();
+    applyHemat();
     renderNav();
     $('#view').innerHTML = '<p class="sm">Memuat…</p>';
 
