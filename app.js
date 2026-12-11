@@ -729,6 +729,7 @@
     if (baru) { P.l = document.createElement('i'); P.l.className = 'lens'; P.ui = ui; }
     var l = P.l;
     if (l.parentNode !== el) el.appendChild(l);
+        if (key === 'nav' && ui === 'material-you') { geserNav(el, l, b, baru || snap); return; }
     /* salin gaya tab aktif dari tema (tema kaca punya gaya kapsul sendiri di CSS) */
     var bs = el.querySelectorAll('button'), k;
     for (k = 0; k < bs.length; k++) bs[k].style.transition = 'none';
@@ -762,6 +763,20 @@
       } else l.style.transform = '';
     });
   }
+    /** Navigasi Material You: satu indikator digeser lewat translate (ringan di WebView) plus sedikit melar. */
+  function geserNav(el, l, b, langsung) {
+    el.classList.add('pill');
+    var ke = b.offsetLeft, jari = parseFloat(l.style.left) || 0;
+    var dari = jari || parseFloat(l.style.translate) || 0;
+    l.style.top = b.offsetTop + 'px'; l.style.height = b.offsetHeight + 'px'; l.style.width = b.offsetWidth + 'px';
+    if (langsung || jari) {      /* render pertama, atau baru dilepas dari geseran jari */
+      l.style.transition = 'none'; l.style.left = '0px'; l.style.translate = (langsung ? ke : dari) + 'px';
+      void l.offsetWidth; l.style.transition = '';
+    } else l.style.left = '0px';
+    l.style.translate = ke + 'px';
+    if (!langsung && Math.abs(ke - dari) > 1 && l.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      l.animate([{ scale: '1 1' }, { scale: '1.14 .94', offset: .35 }, { scale: '1 1' }], { duration: 350, easing: 'ease-out' });
+  }
   function lensKan(key, el) { pillKan(key, el, false); }
   /** Pasang geser-jari pada satu kontainer tab. Dipakai semua grup tab. */
   function lensGeser(sel, key) {
@@ -770,7 +785,7 @@
     el.addEventListener('pointerdown', function (e) {
       var P = PILL[key];
       if (!P || !P.l || P.l.parentNode !== el) return;
-      st = { x0: e.clientX, t0: e.timeStamp, xl: e.clientX, v: 0, l: P.l, left0: P.l.offsetLeft, drag: false };
+      st = { x0: e.clientX, t0: e.timeStamp, xl: e.clientX, v: 0, l: P.l, left0: P.l.offsetLeft + (parseFloat(P.l.style.translate) || 0), drag: false };
     });
     el.addEventListener('pointermove', function (e) {
       if (!st) return;
@@ -778,7 +793,8 @@
       if (!st.drag && Math.abs(dx) > 8) {
         st.drag = true;
         try { el.setPointerCapture(e.pointerId); } catch (x) {}
-        st.l.style.transition = 'none';        /* ikut jari tanpa tertinggal */
+        st.l.style.transition = 'none'; 
+                st.l.style.translate = ''; st.l.style.left = st.left0 + 'px';/* ikut jari tanpa tertinggal */
       }
       if (st.drag) {
         var bs = el.querySelectorAll('button'), first = bs[0], last = bs[bs.length - 1];
@@ -1096,9 +1112,15 @@
     var el = $('#nav');
     el.hidden = tab === 'set';
     el.style.gridTemplateColumns = 'repeat(' + t.length + ', 1fr)';
-    el.innerHTML = t.map(function (x) {
-      return '<button data-t="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>';
-    }).join('');
+    var susunan = t.map(function (x) { return x[0]; }).join();
+    if (el.getAttribute('data-susunan') !== susunan) {
+      el.setAttribute('data-susunan', susunan);
+      el.innerHTML = t.map(function (x) {
+        return '<button data-t="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>';
+      }).join('');
+    } else {   /* tombol dipertahankan supaya warna ikon dan label bisa bertransisi */
+      Array.prototype.forEach.call(el.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-t') === tab)); });
+ }
     renderMode();
     lensKan('nav', el);
   }
