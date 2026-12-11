@@ -70,6 +70,13 @@
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return map[c]; });
   };
 
+  /** Isi batang progres. Di Material You panjangnya persentase asli, dan > 0% sampai 5% diberi class "kecil". */
+  var isiBar = function (ada, target) {
+    var p = target > 0 ? Math.max(0, Math.min(100, ada / target * 100)) : 0;
+    if (document.documentElement.getAttribute('data-ui') !== 'material-you') return '<i style="width:' + Math.round(p) + '%"></i>';
+    return '<i' + (p > 0 && ada * 100 <= target * 5 ? ' class="kecil"' : '') + ' style="width:' + +p.toFixed(3) + '%"></i>';
+  };
+
   var pad2 = function (n) { return String(n).padStart(2, '0'); };
 
   var today = function () {
@@ -719,9 +726,20 @@
     if (!b) return;
     var ui = pillUI(), P = PILL[key] || (PILL[key] = {});
     var baru = !P.l || P.ui !== ui;
-    if (baru) { P.l = document.createElement('i'); P.l.className = 'lens'; P.ui = ui; }
+if (baru) {
+  if (P.l && P.l.parentNode) P.l.parentNode.removeChild(P.l);   /* buang kapsul gaya UI sebelumnya */
+  if (P.o && P.o.parentNode) P.o.parentNode.removeChild(P.o);
+  P.l = document.createElement('i'); P.l.className = 'lens'; P.ui = ui;
+  Array.prototype.forEach.call(el.querySelectorAll('button'), function (x) { x.style.color = ''; x.style.transition = ''; });
+}
+var l = P.l;
+Array.prototype.slice.call(el.children).forEach(function (c) {   /* sapu kapsul yatim yang tersisa */
+  if ((c.classList.contains('lens') && c !== l) || (c.classList.contains('lens-o') && c !== P.o)) el.removeChild(c);
+});
     var l = P.l;
     if (l.parentNode !== el) el.appendChild(l);
+    if (key === 'nav' && ui !== 'material-you' && P.o && P.o.parentNode) P.o.parentNode.removeChild(P.o);   /* lapisan luar hanya untuk Material You */
+    if (key === 'nav' && ui === 'material-you') { geserNav(el, l, b, baru || snap); return; }
     /* salin gaya tab aktif dari tema (tema kaca punya gaya kapsul sendiri di CSS) */
     var bs = el.querySelectorAll('button'), k;
     for (k = 0; k < bs.length; k++) bs[k].style.transition = 'none';
@@ -755,6 +773,59 @@
       } else l.style.transform = '';
     });
   }
+  /** Warna teks/ikon tab mengikuti posisi kapsul (bukan status tab), supaya tab yang belum tertutup kapsul tetap terbaca. */
+  var warnaT = 0;
+  function warnaSekali(el, l) {
+    var bs = el.querySelectorAll('button'), r = l.getBoundingClientRect(), k;
+    var basis = 'color-mix(in srgb, var(--ink) 40%, var(--muted))';
+    for (k = 0; k < bs.length; k++) {
+      var br = bs[k].getBoundingClientRect();
+      var o = Math.max(0, Math.min(r.right, br.right) - Math.max(r.left, br.left)) / (br.width || 1);
+      var p = Math.max(0, Math.min(1, (o - .35) / .3)); p = p * p * (3 - 2 * p);
+      bs[k].style.transition = 'none';
+      bs[k].style.color = 'color-mix(in srgb, var(--accent-ink) ' + (p * 100).toFixed(0) + '%, ' + basis + ')';
+    }
+  }
+  function warnaNav(el, l) {
+    cancelAnimationFrame(warnaT);
+    var t0 = performance.now();
+    (function f(now) {
+      warnaSekali(el, l);
+      if (now - t0 < 850) { warnaT = requestAnimationFrame(f); return; }
+      var bs = el.querySelectorAll('button'), k;
+      for (k = 0; k < bs.length; k++) { bs[k].style.color = ''; bs[k].style.transition = ''; }
+    })(t0);
+  }
+  /** Navigasi Material You: kapsul simetris (.lens) digeser lewat translate; lapisan luar (.lens-o) menyusul sedikit di belakang.
+      Keduanya meregang ringan searah gerakan (sisi belakang jadi poros), lalu kembali rapi di tab tujuan. */
+  function geserNav(el, l, b, langsung) {
+    el.classList.add('pill');
+    var P = PILL.nav, o = P.o || (P.o = document.createElement('i'));
+    o.className = 'lens-o';
+    if (o.parentNode !== el || o.nextSibling !== l) el.insertBefore(o, l);   /* selalu tepat di belakang kapsul utama */
+    var ke = b.offsetLeft, jari = parseFloat(l.style.left) || 0;
+    var dari = jari || parseFloat(l.style.translate) || 0;
+    var dOri = parseFloat(o.style.translate);
+    var w = b.offsetWidth, t = b.offsetTop, h = b.offsetHeight;
+    l.style.top = t + 'px'; l.style.height = h + 'px'; l.style.width = w + 'px';
+    o.style.top = (t - 3) + 'px'; o.style.height = (h + 6) + 'px'; o.style.width = (w + 6) + 'px';
+    if (langsung || jari) {      /* render pertama, atau baru dilepas dari geseran jari */
+      l.style.transition = 'none'; l.style.left = '0px'; l.style.translate = (langsung ? ke : dari) + 'px';
+      if (langsung) { o.style.transition = 'none'; o.style.translate = ke + 'px'; }
+      void l.offsetWidth; l.style.transition = ''; o.style.transition = '';
+    } else l.style.left = '0px';
+    l.style.translate = ke + 'px'; o.style.translate = ke + 'px';
+    var jarak = Math.abs(ke - dari);
+    if (!langsung && jarak > 1 && l.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      var maju = ke > dari, asal = maju ? 'left center' : 'right center';   /* poros di sisi belakang, sisi depan yang memanjang */
+      var sx = 1 + Math.min(.2, .05 + .07 * (jarak / w)), sy = 1 - (sx - 1) * .4;
+      l.style.transformOrigin = asal; o.style.transformOrigin = asal;
+      l.animate([{ scale: '1 1' }, { scale: sx.toFixed(3) + ' ' + sy.toFixed(3), offset: .4 }, { scale: '1 1' }], { duration: 380, easing: 'ease-out' });
+      o.animate([{ scale: '1 1', opacity: .3 }, { scale: (sx + .05).toFixed(3) + ' ' + (sy - .01).toFixed(3), opacity: 1, offset: .45 }, { scale: '1 1', opacity: .3 }],
+        { duration: 520, delay: 40, easing: 'ease-out' });
+    }
+    warnaNav(el, l);
+  }
   function lensKan(key, el) { pillKan(key, el, false); }
   /** Pasang geser-jari pada satu kontainer tab. Dipakai semua grup tab. */
   function lensGeser(sel, key) {
@@ -763,7 +834,7 @@
     el.addEventListener('pointerdown', function (e) {
       var P = PILL[key];
       if (!P || !P.l || P.l.parentNode !== el) return;
-      st = { x0: e.clientX, t0: e.timeStamp, xl: e.clientX, v: 0, l: P.l, left0: P.l.offsetLeft, drag: false };
+      st = { x0: e.clientX, t0: e.timeStamp, xl: e.clientX, v: 0, l: P.l, left0: P.l.offsetLeft + (parseFloat(P.l.style.translate) || 0), drag: false };
     });
     el.addEventListener('pointermove', function (e) {
       if (!st) return;
@@ -771,12 +842,16 @@
       if (!st.drag && Math.abs(dx) > 8) {
         st.drag = true;
         try { el.setPointerCapture(e.pointerId); } catch (x) {}
-        st.l.style.transition = 'none';        /* ikut jari tanpa tertinggal */
+        st.l.style.transition = 'none'; 
+                st.l.style.translate = ''; st.l.style.left = st.left0 + 'px';/* ikut jari tanpa tertinggal */
       }
       if (st.drag) {
         var bs = el.querySelectorAll('button'), first = bs[0], last = bs[bs.length - 1];
         var max = last.offsetLeft + last.offsetWidth - st.l.offsetWidth;
         st.l.style.left = Math.max(first.offsetLeft, Math.min(max, st.left0 + dx)) + 'px';
+        var lo = PILL[key] && PILL[key].o;
+        if (lo && lo.parentNode === el) { lo.style.transition = 'translate .16s ease-out'; lo.style.translate = st.l.style.left; lo.style.opacity = '1'; }
+        if (key === 'nav' && lo && lo.parentNode === el) warnaSekali(el, st.l);
         st.v = (e.clientX - st.xl) / Math.max(1, e.timeStamp - (st.tl || st.t0)); st.xl = e.clientX; st.tl = e.timeStamp;
         if (pillCair()) st.l.style.transform = 'scale(' + (1.06 + Math.min(.14, Math.abs(st.v) * .08)).toFixed(3) + ', 1.14)';
       }
@@ -793,6 +868,8 @@
       if (!best) return;
       /* jangan hapus style posisi jari: kapsul bergerak dari sana ke tab tujuan */
       l.style.transition = '';
+      var lo2 = PILL[key] && PILL[key].o;
+      if (lo2) { lo2.style.transition = ''; lo2.style.opacity = ''; }
       if (best.getAttribute('aria-pressed') !== 'true') best.click();   /* render ulang memanggil pillKan */
       else pillKan(key, el, false);
     }
@@ -1089,9 +1166,15 @@
     var el = $('#nav');
     el.hidden = tab === 'set';
     el.style.gridTemplateColumns = 'repeat(' + t.length + ', 1fr)';
-    el.innerHTML = t.map(function (x) {
-      return '<button data-t="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>';
-    }).join('');
+    var susunan = t.map(function (x) { return x[0]; }).join();
+    if (el.getAttribute('data-susunan') !== susunan) {
+      el.setAttribute('data-susunan', susunan);
+      el.innerHTML = t.map(function (x) {
+        return '<button data-t="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>';
+      }).join('');
+    } else {   /* tombol dipertahankan supaya warna ikon dan label bisa bertransisi */
+      Array.prototype.forEach.call(el.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-t') === tab)); });
+ }
     renderMode();
     lensKan('nav', el);
   }
@@ -1365,7 +1448,7 @@
       (tamu ? '' : '<div class="card"><h2>Kas ' + bln(sk) + '</h2>' +
         (ditagih.length
           ? '<p class="sm"><b>' + tLunas + ' dari ' + ditagih.length + ' anggota</b> sudah lunas ' + SATUAN() + ' ini &middot; ' + rp(tTerisi) + ' dari ' + rp(tTarget) + '</p>' +
-            '<div class="track"><i style="width:' + Math.min(100, tTarget ? Math.round(tTerisi / tTarget * 100) : 0) + '%"></i></div>'
+            '<div class="track">' + isiBar(tTerisi, tTarget) + '</div>'
           : '<p class="sm">Belum ada anggota yang ditagih ' + SATUAN() + ' ini.</p>') +
       '</div>') +
       kartuKlaim() +
@@ -2477,7 +2560,7 @@
       '<span class="sm">' + (i.per > 0
         ? rp(r.terkumpul) + ' dari ' + rp(r.target) + ' &middot; ' + r.lunas + ' dari ' + r.n + ' lunas (' + rp(i.per) + ' per anggota)'
         : rp(r.terkumpul) + ' terkumpul &middot; ' + r.lunas + ' dari ' + r.n + ' sudah bayar (nominal bebas)') + '</span>' +
-      (i.per > 0 ? '<span class="track"><i style="width:' + pct + '%"></i></span>' : '') +
+      (i.per > 0 ? '<span class="track">' + isiBar(r.terkumpul, r.target) + '</span>' : '') +
       (r.keluar > 0 || i.tutup ? '<span class="sm">Keluar ' + rp(r.keluar) + ' &middot; sisa <b>' + rp(r.sisa) + '</b></span>' : '') +
       (i.tenggat ? '<span class="sm' + (u ? ' tg' : '') + '">Tenggat ' + esc(tglID(i.tenggat)) +
         (u ? ' &middot; ' + (u.d > 0 ? u.d + ' hari lagi' : (u.d === 0 ? 'hari ini' : 'Lewat tenggat ' + (-u.d) + ' hari')) : '') + '</span>' : '') +
@@ -2548,7 +2631,7 @@
           ? 'dari target ' + rp(r.target) + ' (' + rp(i.per) + ' &times; ' + r.n + ' anggota) &middot; ' + r.lunas + ' lunas'
           : r.lunas + ' dari ' + r.n + ' anggota sudah bayar &middot; nominal bebas') +
           (i.tenggat ? ' &middot; tenggat ' + esc(tglID(i.tenggat)) : '') + '</p>' +
-        (i.per > 0 ? '<div class="track"><i style="width:' + pct + '%"></i></div>' : '') +
+        (i.per > 0 ? '<div class="track">' + isiBar(r.terkumpul, r.target) + '</div>' : '') +
         '<div class="grid">' +
           '<div><span class="lab out">Keluar</span><div class="mono">' + rp(r.keluar) + '</div></div>' +
           '<div><span class="lab in">Sisa</span><div class="mono ' + (r.sisa < 0 ? 'out' : '') + '">' + rp(r.sisa) + '</div></div>' +
