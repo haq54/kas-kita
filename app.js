@@ -726,7 +726,16 @@
     if (!b) return;
     var ui = pillUI(), P = PILL[key] || (PILL[key] = {});
     var baru = !P.l || P.ui !== ui;
-    if (baru) { P.l = document.createElement('i'); P.l.className = 'lens'; P.ui = ui; }
+if (baru) {
+  if (P.l && P.l.parentNode) P.l.parentNode.removeChild(P.l);   /* buang kapsul gaya UI sebelumnya */
+  if (P.o && P.o.parentNode) P.o.parentNode.removeChild(P.o);
+  P.l = document.createElement('i'); P.l.className = 'lens'; P.ui = ui;
+  Array.prototype.forEach.call(el.querySelectorAll('button'), function (x) { x.style.color = ''; x.style.transition = ''; });
+}
+var l = P.l;
+Array.prototype.slice.call(el.children).forEach(function (c) {   /* sapu kapsul yatim yang tersisa */
+  if ((c.classList.contains('lens') && c !== l) || (c.classList.contains('lens-o') && c !== P.o)) el.removeChild(c);
+});
     var l = P.l;
     if (l.parentNode !== el) el.appendChild(l);
     if (key === 'nav' && ui !== 'material-you' && P.o && P.o.parentNode) P.o.parentNode.removeChild(P.o);   /* lapisan luar hanya untuk Material You */
