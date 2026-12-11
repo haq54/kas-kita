@@ -23,17 +23,17 @@
   --r: 24px; --rf: 16px; --rb: 16px; --rn: 14px; --bw: 0px;
   --surface: var(--bg); --field: var(--bg);
   --nl: rgba(255, 255, 255, 1); --nd: rgba(60, 40, 55, .42);
-  --sh: 14px 14px 30px var(--nd), -14px -14px 30px var(--nl);
-  --shb: 8px 8px 16px var(--nd), -8px -8px 16px var(--nl);
-  --shi: inset 6px 6px 12px var(--nd), inset -6px -6px 12px var(--nl);
+  --sh: 9px 9px 18px var(--nd), -9px -9px 18px var(--nl);
+  --shb: 5px 5px 10px var(--nd), -5px -5px 10px var(--nl);
+  --shi: inset 4px 4px 9px var(--nd), inset -4px -4px 9px var(--nl);   /* tahap 3: radius & offset dikecilkan, arah terang-gelap & inset tetap */
 }
 /* mode gelap: latar sedikit diangkat agar bayangan gelap terlihat, sisi terang dipertegas */
 /* mode gelap: latar dinaikkan sedikit agar bayangan gelap terlihat, sisi terang dibuat halus supaya nyaman */
 :root[data-ui="neumorphism"][data-theme="dark"], :root[data-ui="neumorphism"][data-theme="hitam"], :root[data-ui="neumorphism"][data-theme="biru"] {
   --nl: rgba(255, 255, 255, .085); --nd: rgba(0, 0, 0, .62); --bg-img: none;
-  --sh: 12px 12px 26px var(--nd), -10px -10px 22px var(--nl);
-  --shb: 7px 7px 15px var(--nd), -6px -6px 13px var(--nl);
-  --shi: inset 6px 6px 12px var(--nd), inset -5px -5px 10px var(--nl);
+  --sh: 8px 8px 16px var(--nd), -7px -7px 14px var(--nl);
+  --shb: 5px 5px 10px var(--nd), -4px -4px 9px var(--nl);
+  --shi: inset 4px 4px 9px var(--nd), inset -4px -4px 8px var(--nl);
 }
 :root[data-ui="neumorphism"][data-theme="dark"] { --bg: #232E29; }
 :root[data-ui="neumorphism"][data-theme="hitam"] { --bg: #1C1D1D; }
@@ -41,9 +41,9 @@
 @media (prefers-color-scheme: dark) {
   :root[data-ui="neumorphism"]:not([data-theme]) {
     --bg: #232E29; --nl: rgba(255, 255, 255, .085); --nd: rgba(0, 0, 0, .62);
-    --sh: 12px 12px 26px var(--nd), -10px -10px 22px var(--nl);
-    --shb: 7px 7px 15px var(--nd), -6px -6px 13px var(--nl);
-    --shi: inset 6px 6px 12px var(--nd), inset -5px -5px 10px var(--nl);
+    --sh: 8px 8px 16px var(--nd), -7px -7px 14px var(--nl);
+    --shb: 5px 5px 10px var(--nd), -4px -4px 9px var(--nl);
+    --shi: inset 4px 4px 9px var(--nd), inset -4px -4px 8px var(--nl);
   }
 }
 :root[data-ui="neumorphism"] .wrap { --g: 26px; }
@@ -57,7 +57,7 @@
 /* tab aktif: tombol timbul berteks aksen (bukan blok gelap) */
 :root[data-ui="neumorphism"] nav button[aria-pressed=true], :root[data-ui="neumorphism"] .seg button[aria-pressed=true] { background: var(--bg); color: var(--accent); box-shadow: var(--shb); }
 /* yang timbul: tombol */
-:root[data-ui="neumorphism"] .btn:not(.ghost) { background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 86%, #fff 14%), color-mix(in srgb, var(--accent) 92%, #000 8%)); box-shadow: var(--shb), 0 10px 22px color-mix(in srgb, var(--accent) 48%, transparent); }
+:root[data-ui="neumorphism"] .btn:not(.ghost) { background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 86%, #fff 14%), color-mix(in srgb, var(--accent) 92%, #000 8%)); box-shadow: var(--shb), 0 6px 14px color-mix(in srgb, var(--accent) 42%, transparent); }
 :root[data-ui="neumorphism"] .btn:active { box-shadow: var(--shi); transform: scale(.985); }
 :root[data-ui="neumorphism"] .btn.ghost, :root[data-ui="neumorphism"] .chips button, :root[data-ui="neumorphism"] .themes button, :root[data-ui="neumorphism"] .sizes button, :root[data-ui="neumorphism"] .uikat > button, :root[data-ui="neumorphism"] .uigaya button { border: 0; box-shadow: var(--shb); background: var(--bg); }
 :root[data-ui="neumorphism"] .chips button[aria-pressed="true"], :root[data-ui="neumorphism"] .themes button[aria-pressed="true"], :root[data-ui="neumorphism"] .sizes button[aria-pressed="true"], :root[data-ui="neumorphism"] .uikat > button[aria-expanded="true"], :root[data-ui="neumorphism"] .uigaya button[aria-pressed="true"] { box-shadow: var(--shi); color: var(--accent); }
@@ -73,12 +73,12 @@
 :root[data-ui="glassmorphism"] {
   color-scheme: dark; --muka: #7DD3FC;
   --bg: #3E4A57;
-  --bg-img: radial-gradient(60% 38% at 18% 8%, rgba(255, 255, 255, .26), transparent 70%), radial-gradient(55% 40% at 95% 30%, rgba(110, 170, 230, .38), transparent 70%), radial-gradient(70% 40% at 40% 100%, rgba(30, 40, 56, .8), transparent 70%), linear-gradient(160deg, #56677A 0%, #2E3844 58%, #3B4856 100%);
+  --bg-img: radial-gradient(60% 38% at 18% 8%, rgba(255, 255, 255, .26), transparent 70%), radial-gradient(55% 40% at 95% 30%, rgba(110, 170, 230, .38), transparent 70%), linear-gradient(160deg, #56677A 0%, #2E3844 58%, #2B3541 100%);   /* tahap 3: 4 gradasi jadi 3; bayangan gelap bawah dilebur ke ujung gradasi linear */
   --surface: rgba(255, 255, 255, .15); --field: rgba(10, 16, 24, .30); --ink: #F5F8FB; --muted: #CBD5E0;
   --line: rgba(255, 255, 255, .30); --accent: #6BB3FF; --accent-ink: #04101F; --in: #8CF0BF; --in-soft: rgba(110, 230, 170, .18);
   --out: #FFAAA2; --out-soft: rgba(255, 130, 120, .20); --warn: #FFE29A; --warn-soft: rgba(255, 226, 154, .18);
   --r: 24px; --rf: 14px; --rb: 14px; --rn: 12px;
-  --sh: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 0 0 1px rgba(255, 255, 255, .05), 0 12px 32px rgba(0, 0, 0, .28);
+  --sh: inset 0 1px 0 rgba(255, 255, 255, .38), 0 6px 18px rgba(0, 0, 0, .24);
 }
 /* Performa: tanpa backdrop-filter pada kartu/bilah/banner. Di belakangnya hanya ada gradasi latar yang halus, jadi blur nyaris tak terlihat;
    hilangnya saturate() diimbangi alpha --surface yang sedikit lebih tinggi (.13 -> .15). */
@@ -90,7 +90,7 @@
 :root[data-ui="glassmorphism"] input, :root[data-ui="glassmorphism"] select, :root[data-ui="glassmorphism"] textarea, :root[data-ui="glassmorphism"] .selbtn { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3); }
 :root[data-ui="glassmorphism"] .track { background: rgba(10, 16, 24, .38); border-color: rgba(255, 255, 255, .15); }
 :root[data-ui="glassmorphism"] .track > i { background: linear-gradient(90deg, #6BB3FF, #8CF0BF); }
-:root[data-ui="glassmorphism"] .btn:not(.ghost) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 6px 16px rgba(60, 130, 220, .35); }
+:root[data-ui="glassmorphism"] .btn:not(.ghost) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 4px 10px rgba(60, 130, 220, .30); }
 
 :root[data-ui="liquid-glass"] {
   color-scheme: dark; --muka: #38bdf8;
@@ -105,13 +105,11 @@
 :root[data-ui="liquid-glass"] .card, :root[data-ui="liquid-glass"] .smenu, :root[data-ui="liquid-glass"] .alert {
   border-top-color: rgba(255, 255, 255, .5); border-left-color: rgba(255, 255, 255, .42);
 }
-/* Performa: backdrop-filter hanya di kartu saldo, bilah tab, dan .lens; kartu lain memakai latar rgba biasa */
-:root[data-ui="liquid-glass"] .card:has(.big) { -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); }
+/* Performa (tahap 3): backdrop-filter hanya di navigasi utama (#nav). Kartu saldo, .seg, dan .lens tanpa blur: latar di belakangnya gradasi halus, jadi blur nyaris tak terlihat. */
 /* bilah tab: pil kaca; tab aktif = gelembung lensa yang meluncur dan memanjang (elemen .lens dibuat oleh JS) */
 :root[data-ui="liquid-glass"] nav, :root[data-ui="liquid-glass"] .seg {
   position: relative; padding: 5px; gap: 0; border-radius: 999px;
   background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .20); border-top-color: rgba(255, 255, 255, .5);
-  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
   box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .35), 0 10px 26px rgba(0, 0, 0, .35);
   touch-action: pan-y;
 }
@@ -122,7 +120,6 @@
 :root[data-ui="liquid-glass"] .lens {
   border-radius: 999px;
   background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .08));
-  -webkit-backdrop-filter: blur(3px) saturate(200%) brightness(1.3); backdrop-filter: blur(3px) saturate(200%) brightness(1.3);
   box-shadow: inset 1.5px 1.5px 1px rgba(255, 255, 255, .75), inset -1px -1px 1px rgba(255, 255, 255, .30), inset 0 0 16px rgba(255, 255, 255, .22), 0 6px 18px rgba(0, 0, 0, .38);
 }
 :root[data-ui="liquid-glass"] .btn:not(.ghost) { color: #fff; background: linear-gradient(180deg, rgba(143, 184, 255, .60), rgba(143, 184, 255, .30)); border: 1px solid rgba(255, 255, 255, .45); box-shadow: inset 1.5px 1.5px 1px rgba(255, 255, 255, .6), inset 0 0 14px rgba(255, 255, 255, .12), 0 6px 16px rgba(0, 0, 0, .35); }
@@ -156,7 +153,9 @@
   --r: 24px; --rf: 14px; --rb: 16px; --rn: 12px;
   --sh: 0 10px 30px rgba(110, 90, 200, .16), inset 0 1px 0 rgba(255, 255, 255, .9);
 }
-:root[data-ui="aurora-terang"] .card, :root[data-ui="aurora-terang"] nav, :root[data-ui="aurora-terang"] .seg, :root[data-ui="aurora-terang"] .smenu { -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); }
+/* Performa (tahap 3): blur tidak lagi di tiap kartu dan .seg (permukaan sudah ~74% pekat di atas gradasi halus). Tersisa di nav (radius lebih kecil) dan .smenu (menu melayang di atas konten, jadi butuh blur agar teks di bawahnya tidak mengganggu; hanya dirender saat terbuka). */
+:root[data-ui="aurora-terang"] nav { -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); }
+:root[data-ui="aurora-terang"] .smenu { -webkit-backdrop-filter: blur(12px) saturate(140%); backdrop-filter: blur(12px) saturate(140%); }
 :root[data-ui="aurora-terang"] .big { background: linear-gradient(90deg, #4F46E5, #0E9F8E 70%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 :root[data-ui="aurora-terang"] nav button[aria-pressed=true], :root[data-ui="aurora-terang"] .seg button[aria-pressed=true] { background: linear-gradient(120deg, #7C6CF0, #5B4FE0); color: #fff; box-shadow: 0 4px 12px rgba(91, 79, 224, .35); }
 :root[data-ui="aurora-terang"] .btn:not(.ghost) { background: linear-gradient(120deg, #7C6CF0, #4F46E5); box-shadow: 0 6px 16px rgba(91, 79, 224, .35); }
@@ -445,13 +444,13 @@
 /* ===== Liquid Glass bening: satu pantulan, tanpa glow ===== */
 :root[data-ui="liquid-glass"] nav, :root[data-ui="liquid-glass"] .seg {
   background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .18); border-top-color: rgba(255, 255, 255, .26);
-  -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%);
   box-shadow: 0 8px 22px rgba(0, 0, 0, .18);
 }
+/* satu-satunya blur Liquid Glass: navigasi utama */
+:root[data-ui="liquid-glass"] nav { -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); }
 :root[data-ui="liquid-glass"] .lens::after { content: none; }
 :root[data-ui="liquid-glass"] .lens {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, 0) 48%), linear-gradient(120deg, rgba(150, 120, 255, .18), rgba(110, 170, 255, .12));
-  -webkit-backdrop-filter: blur(2px) saturate(140%) brightness(1.1); backdrop-filter: blur(2px) saturate(140%) brightness(1.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, 0) 48%), linear-gradient(120deg, rgba(150, 120, 255, .18), rgba(110, 170, 255, .12));   /* .15 -> .18 mengganti brightness(1.1) yang dibuang */
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25), 0 4px 12px rgba(0, 0, 0, .18);
 }
 :root[data-ui="liquid-glass"] .btn:not(.ghost) {
@@ -503,9 +502,9 @@
 :root[data-hemat][data-ui="liquid-glass"] { --surface: rgba(255, 255, 255, .12); }
 :root[data-hemat][data-ui="liquid-glass"] :is(nav, .seg) { background: rgba(255, 255, 255, .10); }
 /* 2) bayangan besar diperkecil (radius blur ~ separuh) */
-:root[data-hemat][data-ui="neumorphism"] { --sh: 8px 8px 16px var(--nd), -8px -8px 16px var(--nl); --shb: 5px 5px 10px var(--nd), -5px -5px 10px var(--nl); --shi: inset 4px 4px 8px var(--nd), inset -4px -4px 8px var(--nl); }
-:root[data-hemat][data-ui="neumorphism"] .btn:not(.ghost) { box-shadow: var(--shb), 0 4px 10px color-mix(in srgb, var(--accent) 40%, transparent); }
-:root[data-hemat][data-ui="glassmorphism"] { --sh: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 0 0 1px rgba(255, 255, 255, .05), 0 4px 12px rgba(0, 0, 0, .22); }
+:root[data-hemat][data-ui="neumorphism"] { --sh: 6px 6px 12px var(--nd), -6px -6px 12px var(--nl); --shb: 4px 4px 8px var(--nd), -4px -4px 8px var(--nl); --shi: inset 3px 3px 6px var(--nd), inset -3px -3px 6px var(--nl); }
+:root[data-hemat][data-ui="neumorphism"] .btn:not(.ghost) { box-shadow: var(--shb), 0 3px 8px color-mix(in srgb, var(--accent) 36%, transparent); }
+:root[data-hemat][data-ui="glassmorphism"] { --sh: inset 0 1px 0 rgba(255, 255, 255, .38), 0 3px 10px rgba(0, 0, 0, .20); }
 :root[data-hemat][data-ui="liquid-glass"] { --sh: inset 1px 1px 0 rgba(255, 255, 255, .38), 0 4px 12px rgba(0, 0, 0, .30); }
 :root[data-hemat][data-ui="liquid-glass"] :is(nav, .seg) { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .30), 0 4px 12px rgba(0, 0, 0, .22); }
 :root[data-hemat][data-ui="liquid-glass"] .lens { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25), 0 2px 6px rgba(0, 0, 0, .18); }
