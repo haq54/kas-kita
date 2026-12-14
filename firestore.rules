@@ -1,0 +1,484 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =====================================================================
+    // Kaskita: rules baru (login Google wajib, identitas anggota terhubung ke UID)
+    // Keputusan yang ditegakkan di sini: A (anggota terverifikasi lihat semua status bayar),
+    // B (NIM tetap di members; hanya terverifikasi/pengurus yang boleh membaca),
+    // C (Host pembuat boleh menyetujui tautannya sendiri, HANYA ke anggota yang ia buat sendiri
+    //    dalam batch yang sama), D (persetujuan silang untuk pengurus, termasuk keputusan klaim:
+    //    klaim + bukti hanya bisa dihapus bersama arsip keputusan yang sah), E (koleksi audit hanya Dev).
+    // Keputusan lanjutan: persetujuan pengurus mewajibkan NIM ajuan == NIM anggota; UID pembuat room ada di
+    // akses/pembuat (bukan di dokumen room); foto arsip baru bisa dihapus setelah 30 hari, arsip tetap ada.
+    // Kontrak untuk aplikasi (field 'aid', urutan batch, dst.): lihat KONTRAK-FRONTEND.md.
+    // CATATAN: Rules tidak menghapus subkoleksi. Menghapus groups/{kode} TIDAK menghapus isinya;
+    // penghapusan menyeluruh harus lewat penghapusan rekursif (lihat README/penjelasan), bukan Rules.
+    // =====================================================================
+
+    // ---- dasar ----
+    function masuk() { return request.auth != null; }
+    // Dev = pemilik aplikasi. SENGAJA berdiri sendiri: tidak bergantung pada dokumen apa pun, jadi tidak bisa terkunci.
+    function dev() { return masuk() && request.auth.uid == 'bjA3cKodmmfTmgh7tjWPdQoLmKb2'; }
+
+    function roomRef(k) { return /databases/$(database)/documents/groups/$(k); }
+    function rolesDoc(k) { return get(/databases/$(database)/documents/groups/$(k)/akses/roles).data; }
+    function peran(k) { return (request.auth.uid in rolesDoc(k)) ? rolesDoc(k)[request.auth.uid] : ''; }
+    function pengurus(k) { return dev() || (masuk() && peran(k) in ['host', 'bendahara']); }
+    function host(k) { return dev() || (masuk() && peran(k) == 'host'); }
+    // jumlah pengurus = jumlah kunci peta peran, tidak menghitung 'label'
+    function jmlPengurus(k) { return rolesDoc(k).keys().size() - ('label' in rolesDoc(k) ? 1 : 0); }
+    // hanya Host yang menjadi satu-satunya pengurus
+    function soloHost(k) { return masuk() && peran(k) == 'host' && jmlPengurus(k) == 1; }
+    // UID pembuat room disimpan di dokumen terpisah akses/pembuat (hanya pengurus yang boleh membaca),
+    // bukan di dokumen room yang bisa dibaca semua pengguna login.
+    function pembuatRef(k) { return /databases/$(database)/documents/groups/$(k)/akses/pembuat; }
+    function pembuatRoom(k) { return get(pembuatRef(k)).data.uid == request.auth.uid; }
+
+    // ---- identitas: akun (UID) <-> anggota (mid) ----
+    function akunRef(k, u) { return /databases/$(database)/documents/groups/$(k)/akun/$(u); }
+    function tautRef(k, mid) { return /databases/$(database)/documents/groups/$(k)/tautMid/$(mid); }
+    function memRef(k, mid) { return /databases/$(database)/documents/groups/$(k)/members/$(mid); }
+    function klaimRef(k, mid) { return /databases/$(database)/documents/groups/$(k)/klaim/$(mid); }
+    function buktiKlaimRef(k, mid) { return /databases/$(database)/documents/groups/$(k)/klaim/$(mid)/bukti/foto; }
+    function arsipRef(k, aid) { return /databases/$(database)/documents/groups/$(k)/klaimArsip/$(aid); }
+    function buktiArsipRef(k, aid) { return /databases/$(database)/documents/groups/$(k)/klaimArsip/$(aid)/bukti/foto; }
+    function terhubung(k) {
+      return masuk() && exists(akunRef(k, request.auth.uid))
+        && get(akunRef(k, request.auth.uid)).data.status == 'terverifikasi';
+    }
+    function midSaya(k) { return get(akunRef(k, request.auth.uid)).data.get('mid', ''); }
+    function milikku(k, mid) { return terhubung(k) && midSaya(k) == mid; }
+    // anggota terverifikasi, pengurus, atau Dev: boleh membaca data room
+    function anggota(k) { return dev() || pengurus(k) || terhubung(k); }
+    // keputusan D: pengurus yang mencatat/menyetujui pembayaran harus sudah terhubung,
+    // dan tidak boleh untuk dirinya sendiri kecuali dia Host dan satu-satunya pengurus
+    function bolehCatat(k, mid) {
+      return dev() || (pengurus(k) && terhubung(k) && (!milikku(k, mid) || soloHost(k)));
+    }
+
+    function idSah(id) { return id.matches('[A-Za-z0-9_-]{1,64}'); }
+    function jmlUbah() {
+      let a = request.resource.data.diff(resource.data).affectedKeys();
+      return a.size() - (a.hasAny(['label']) ? 1 : 0);
+    }
+
+    // ---- kode room baru (tidak berubah) ----
+    function kodeKuat(k) {
+      return k.matches('[A-Z0-9]{8}')
+        && k.matches('.*[0-9].*[0-9].*') && k.matches('.*[A-Z].*[A-Z].*')
+        && !k.matches('.*(AAAA|BBBB|CCCC|DDDD|EEEE|FFFF|GGGG|HHHH|IIII|JJJJ|KKKK|LLLL|MMMM|NNNN|OOOO|PPPP|QQQQ|RRRR|SSSS|TTTT|UUUU|VVVV|WWWW|XXXX|YYYY|ZZZZ|0000|1111|2222|3333|4444|5555|6666|7777|8888|9999).*')
+        && !k.matches('(ABCD|DCBA|BCDE|EDCB|CDEF|FEDC|DEFG|GFED|EFGH|HGFE|FGHI|IHGF|GHIJ|JIHG|HIJK|KJIH|IJKL|LKJI|JKLM|MLKJ|KLMN|NMLK|LMNO|ONML|MNOP|PONM|NOPQ|QPON|OPQR|RQPO|PQRS|SRQP|QRST|TSRQ|RSTU|UTSR|STUV|VUTS|TUVW|WVUT|UVWX|XWVU|VWXY|YXWV|WXYZ|ZYXW|0123|3210|1234|4321|2345|5432|3456|6543|4567|7654|5678|8765|6789|9876).*') && !k.matches('.*(ABCD|DCBA|BCDE|EDCB|CDEF|FEDC|DEFG|GFED|EFGH|HGFE|FGHI|IHGF|GHIJ|JIHG|HIJK|KJIH|IJKL|LKJI|JKLM|MLKJ|KLMN|NMLK|LMNO|ONML|MNOP|PONM|NOPQ|QPON|OPQR|RQPO|PQRS|SRQP|QRST|TSRQ|RSTU|UTSR|STUV|VUTS|TUVW|WVUT|UVWX|XWVU|VWXY|YXWV|WXYZ|ZYXW|0123|3210|1234|4321|2345|5432|3456|6543|4567|7654|5678|8765|6789|9876)');
+    }
+
+    // ---- bentuk data yang sah ----
+    function nominalSah(d) { return d.jumlah is int && d.jumlah > 0 && d.jumlah < 1000000000000; }
+    function tglSah(t) { return t is string && t.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'); }
+    function sahPay() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['mid', 'tgl', 'jumlah', 'ts'])
+        && nominalSah(d) && d.mid is string && tglSah(d.tgl);
+    }
+    function sahExp() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['tgl', 'ket', 'jumlah', 'kind', 'ts'])
+        && nominalSah(d) && tglSah(d.tgl)
+        && d.ket is string && d.ket.size() <= 500
+        && d.kind in ['keluar', 'kembali', 'masuk'];
+    }
+    // 'jumlah' (anggota kelompok) sebelumnya tidak ada di whitelist padahal dipakai aplikasi
+    function sahMember() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nama', 'nim', 'mulai', 'aktif', 'selesai', 'batch', 'ts', 'jumlah'])
+        && d.nama is string && d.nama.size() > 0 && d.nama.size() <= 100
+        && (!('nim' in d) || (d.nim is string && d.nim.size() <= 30))
+        && (!('jumlah' in d) || (d.jumlah is list && d.jumlah.size() <= 240));
+    }
+    // 'tipeAnggota' sebelumnya tidak ada di whitelist padahal ditulis buatRoom
+    function sahCfg() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['base', 'naik', 'periode', 'tipeAnggota', 'kodeLabel', 'kodeTampil', 'kodeDigit', 'kodeJenis'])
+        && d.base is int && d.base > 0 && d.base < 1000000000000
+        && d.naik is list && d.naik.size() <= 120
+        && (!('periode' in d) || d.periode in ['bulan', 'minggu'])
+        && (!('tipeAnggota' in d) || d.tipeAnggota in ['individu', 'kelompok'])
+        && (!('kodeLabel' in d) || (d.kodeLabel is string && d.kodeLabel.size() <= 20))
+        && (!('kodeTampil' in d) || d.kodeTampil is bool)
+        && (!('kodeDigit' in d) || (d.kodeDigit is int && d.kodeDigit >= 1 && d.kodeDigit <= 30))
+        && (!('kodeJenis' in d) || d.kodeJenis in ['angka', 'huruf-angka', 'huruf']);
+    }
+    function sahBayar() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['dompet', 'nomor', 'an', 'ts'])
+        && d.dompet is string && d.dompet.size() > 0 && d.dompet.size() <= 30
+        && d.nomor is string && d.nomor.size() >= 5 && d.nomor.size() <= 30
+        && (!('an' in d) || (d.an is string && d.an.size() <= 60));
+    }
+    function sahIur() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nama', 'per', 'tenggat', 'tutup', 'ts'])
+        && d.nama is string && d.nama.size() > 0 && d.nama.size() <= 60
+        && d.per is int && d.per >= 0 && d.per < 1000000000000
+        && (!('tenggat' in d) || tglSah(d.tenggat))
+        && (!('tutup' in d) || d.tutup is bool);
+    }
+    function sahIpay() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['iid', 'mid', 'tgl', 'jumlah', 'ts'])
+        && nominalSah(d) && d.iid is string && d.mid is string && tglSah(d.tgl);
+    }
+    function sahIexp() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['iid', 'tgl', 'ket', 'jumlah', 'ts'])
+        && nominalSah(d) && d.iid is string && tglSah(d.tgl)
+        && d.ket is string && d.ket.size() > 0 && d.ket.size() <= 500;
+    }
+    function iurBuka(k, iid) {
+      let i = get(/databases/$(database)/documents/groups/$(k)/iur/$(iid)).data;
+      return !('tutup' in i) || i.tutup == false;
+    }
+    function sahFitur() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['kas', 'iuran', 'ts'])
+        && d.kas is bool && d.iuran is bool && (d.kas || d.iuran);
+    }
+    // riwayat: 'uid' pelaku sekarang WAJIB dan harus sama dengan akun yang masuk
+    function sahLog() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['ts', 'aksi', 'ket', 'kat', 'uid'])
+        && d.ts is int
+        && d.aksi is string && d.aksi.size() <= 80
+        && d.ket is string && d.ket.size() <= 1000
+        && (!('kat' in d) || (d.kat is string && d.kat.size() <= 30))
+        && d.uid == request.auth.uid;
+    }
+    function sahData(col) {
+      return (col == 'iur' && sahIur())
+        || (col == 'ipay' && sahIpay())
+        || (col == 'iexp' && sahIexp())
+        || (col == 'pay' && sahPay())
+        || (col == 'exp' && sahExp())
+        || (col == 'members' && sahMember())
+        || (col == 'cfg' && sahCfg());
+    }
+
+    // ---- bentuk dokumen akun ----
+    // status: menunggu | terverifikasi | ditolak | perlu-ulang
+    function dasarAkun(u) {
+      let d = request.resource.data;
+      return d.uid == u
+        && d.nim is string && d.nim.size() <= 30
+        && d.namaAkun is string && d.namaAkun.size() <= 100
+        && d.email == request.auth.token.email
+        && d.ts is int;
+    }
+    function ajuanBaru(u) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'status', 'nim', 'namaAkun', 'email', 'ts'])
+        && d.status == 'menunggu' && d.nim.size() > 0 && dasarAkun(u);
+    }
+    // field identitas tidak boleh berubah saat pengurus memutuskan
+    function identitasTetap() {
+      let b = resource.data;
+      let d = request.resource.data;
+      return d.uid == b.uid && d.nim == b.nim && d.namaAkun == b.namaAkun && d.email == b.email && d.ts == b.ts;
+    }
+    function setujuAkun(k, u) {
+      let b = resource.data;
+      let d = request.resource.data;
+      return b.status == 'menunggu'
+        && d.keys().hasOnly(['uid', 'status', 'nim', 'namaAkun', 'email', 'ts', 'mid', 'oleh'])
+        && d.status == 'terverifikasi' && d.mid is string && idSah(d.mid) && d.oleh == request.auth.uid
+        && identitasTetap()
+        && (u != request.auth.uid
+            || (peran(k) == 'host' && pembuatRoom(k) && anggotaBaruSendiri(k, d.mid, d.nim)))
+        && existsAfter(memRef(k, d.mid))
+        && getAfter(memRef(k, d.mid)).data.get('nim', '') == d.nim   // NIM ajuan wajib sama dengan NIM anggota
+        && existsAfter(tautRef(k, d.mid)) && getAfter(tautRef(k, d.mid)).data.uid == u;
+    }
+    function tolakAkun() {
+      let b = resource.data;
+      let d = request.resource.data;
+      return b.status == 'menunggu'
+        && d.keys().hasOnly(['uid', 'status', 'nim', 'namaAkun', 'email', 'ts', 'oleh'])
+        && d.status == 'ditolak' && d.oleh == request.auth.uid
+        && identitasTetap();
+    }
+    function cabutAkun(k) {
+      let b = resource.data;
+      let d = request.resource.data;
+      return b.status == 'terverifikasi'
+        && d.keys().hasOnly(['uid', 'status', 'nim', 'namaAkun', 'email', 'ts', 'oleh', 'tsPutus'])
+        && d.status == 'perlu-ulang' && d.oleh == request.auth.uid && d.tsPutus is int
+        && identitasTetap()
+        && !existsAfter(tautRef(k, b.mid));
+    }
+    function ajukanUlang(u) {
+      return resource.data.status in ['ditolak', 'perlu-ulang'] && ajuanBaru(u);
+    }
+    // Keputusan C, ruang lingkup: identitas Host pembuat = anggota yang DIBUAT dalam batch yang sama
+    // (belum ada sebelumnya) dengan NIM yang sama dengan NIM akunnya. Dengan begitu Host tidak bisa
+    // mengambil anggota yang sudah ada (terhubung maupun belum). tautMid bersifat hanya-buat, jadi
+    // satu anggota tetap hanya punya satu UID.
+    function anggotaBaruSendiri(k, mid, nim) {
+      return !exists(memRef(k, mid))
+        && existsAfter(memRef(k, mid))
+        && getAfter(memRef(k, mid)).data.get('nim', '') == nim;
+    }
+    // Host pembuat room menautkan dirinya sendiri (keputusan C)
+    function akunHostBaru(k, u) {
+      let d = request.resource.data;
+      return peran(k) == 'host' && pembuatRoom(k)
+        && d.keys().hasOnly(['uid', 'status', 'nim', 'namaAkun', 'email', 'ts', 'mid', 'oleh'])
+        && d.status == 'terverifikasi' && d.mid is string && idSah(d.mid) && d.oleh == request.auth.uid
+        && dasarAkun(u)
+        && anggotaBaruSendiri(k, d.mid, d.nim)
+        && existsAfter(memRef(k, d.mid))
+        && existsAfter(tautRef(k, d.mid)) && getAfter(tautRef(k, d.mid)).data.uid == u;
+    }
+
+    // ---- keputusan klaim: klaim + bukti hanya bisa hilang bersama arsip keputusan yang sah ----
+    // ID arsip ditetapkan klaim itu sendiri (field 'aid', diisi saat klaim dibuat dan tidak bisa diubah),
+    // sehingga aturan hapus klaim dapat menunjuk arsipnya tanpa mengandalkan urutan operasi aplikasi.
+    // Dipakai pada hapus klaim: arsip harus ada SESUDAH batch, milik klaim ini, dan diputus oleh pengguna ini.
+    function arsipKeputusan(k, mid, kl) {
+      return existsAfter(arsipRef(k, kl.aid))
+        && getAfter(arsipRef(k, kl.aid)).data.mid == mid
+        && getAfter(arsipRef(k, kl.aid)).data.uid == kl.uid
+        && getAfter(arsipRef(k, kl.aid)).data.oleh == request.auth.uid;
+    }
+    // Dipakai pada buat arsip: isi arsip setia pada klaim asli; klaim dan buktinya hilang di batch yang sama;
+    // foto arsip hanya ada bila flag foto true; keputusan atas klaim sendiri hanya untuk Host tunggal (D).
+    function arsipSah(k, aid) {
+      let d = request.resource.data;
+      let kl = get(klaimRef(k, d.mid)).data;
+      return aid == kl.aid
+        && d.uid == kl.uid && d.jumlah == kl.jumlah && d.tgl == kl.tgl && d.ts == kl.ts
+        && (dev() || kl.uid != request.auth.uid || soloHost(k))
+        && !existsAfter(klaimRef(k, d.mid))
+        && !existsAfter(buktiKlaimRef(k, d.mid))
+        && existsAfter(buktiArsipRef(k, aid)) == d.foto;
+    }
+
+    // ---- penulisan data room (kas, pengeluaran, iuran, konfigurasi) ----
+    function tulisData(k, col, id) {
+      return (col == 'cfg' && id == 'bayar') ? (host(k) && (dev() || sahBayar()))
+        : (col == 'cfg' && id == 'fitur') ? (host(k) && (dev() || sahFitur()))
+        : (col == 'cfg' && id != 'main') ? dev()
+        : (col in ['pay', 'ipay']) ? (dev() || (sahData(col)
+            && (col == 'pay' || iurBuka(k, request.resource.data.iid))
+            && bolehCatat(k, request.resource.data.mid)
+            && (request.method == 'create' || bolehCatat(k, resource.data.mid))))
+        : (pengurus(k) && (dev() || (sahData(col)
+            && (!(col in ['ipay', 'iexp']) || iurBuka(k, request.resource.data.iid)))));
+    }
+    function hapusData(k, col, id) {
+      return (col == 'pay') ? bolehCatat(k, resource.data.mid)
+        : (col == 'ipay') ? (bolehCatat(k, resource.data.mid) && (host(k) || iurBuka(k, resource.data.iid)))
+        : (col == 'members') ? (pengurus(k) && (dev() || !exists(tautRef(k, id))))
+        : (col == 'exp') ? pengurus(k)
+        : (col == 'iexp') ? (pengurus(k) && (host(k) || iurBuka(k, resource.data.iid)))
+        : (col == 'iur') ? host(k)
+        : (col == 'cfg' && id == 'bayar') ? host(k)
+        : (dev() && col in ['members', 'pay', 'exp', 'log', 'cfg', 'iur', 'ipay', 'iexp']);
+    }
+
+    // ---- jejak audit Dev (keputusan E): hanya Dev; tidak bisa diubah atau dihapus ----
+    match /audit/{id} {
+      allow read, create: if dev();
+      allow update, delete: if false;
+    }
+
+    // ---- daftar room milik akun: collection group 'akun' (query where uid == uid sendiri) ----
+    match /{path=**}/akun/{u} {
+      allow list: if masuk() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---- room: groups/{kode} ----
+    match /groups/{k} {
+      // harus login. Rules tidak bisa membatasi FIELD: pengguna login mana pun (termasuk yang belum
+      // terverifikasi) membaca SEMUA field dokumen ini, yaitu hanya: nama dan dibuat.
+      // Whitelist field di create/update di bawah menjamin tidak ada data lain (UID, email, NIM) yang bisa masuk ke sini.
+      // UID pembuat ada di akses/pembuat.
+      allow get: if masuk();
+      allow list: if dev();
+
+      allow create: if dev() || (masuk()
+        && request.auth.token.email_verified == true
+        && kodeKuat(k)
+        && request.resource.data.keys().hasOnly(['nama', 'dibuat'])
+        && request.resource.data.nama is string
+        && request.resource.data.nama.size() >= 3
+        && request.resource.data.nama.size() <= 40);
+
+      allow update: if dev() || (host(k)
+        && request.resource.data.keys().hasOnly(['nama', 'dibuat'])
+        && request.resource.data.nama is string
+        && request.resource.data.nama.size() >= 3
+        && request.resource.data.nama.size() <= 40);
+
+      allow delete: if dev();
+
+      // daftar peran: {uid: 'host' | 'bendahara', label: {uid: nama}}  (label sebaiknya nama, bukan email)
+      match /akses/roles {
+        allow get: if anggota(k);
+        allow create: if dev() || (masuk()
+          && existsAfter(pembuatRef(k))
+          && getAfter(pembuatRef(k)).data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly([request.auth.uid, 'label'])
+          && request.resource.data[request.auth.uid] == 'host'
+          && request.resource.data.label is map);
+        allow update: if dev() || (host(k)
+          && request.resource.data.label is map
+          && request.resource.data.label.size() <= 30
+          && ((request.resource.data[request.auth.uid] == 'host'
+                && jmlUbah() <= 1)
+              || (request.resource.data[request.auth.uid] == 'bendahara'
+                && jmlUbah() == 2
+                && request.resource.data.diff(resource.data).affectedKeys().hasAny([request.auth.uid])
+                && request.resource.data.values().hasAny(['host']))));
+        allow delete: if dev();
+      }
+
+      // UID pembuat room: {uid}. Hanya bisa DIBUAT bersama dokumen room barunya (room belum ada sebelum
+      // batch), oleh pembuat itu sendiri; tidak bisa diubah. Hanya pengurus yang boleh membaca.
+      match /akses/pembuat {
+        allow get: if pengurus(k);
+        allow create: if dev() || (masuk()
+          && request.auth.token.email_verified == true
+          && !exists(roomRef(k))
+          && existsAfter(roomRef(k))
+          && request.resource.data.keys().hasOnly(['uid'])
+          && request.resource.data.uid == request.auth.uid);
+        allow update: if false;
+        allow delete: if dev();
+      }
+
+      // ---- akun: hubungan UID -> anggota, dikunci ke UID pemiliknya ----
+      match /akun/{u} {
+        allow get: if dev() || (masuk() && (request.auth.uid == u || pengurus(k)));
+        allow list: if dev() || (masuk() && (resource.data.uid == request.auth.uid || pengurus(k)));
+
+        allow create: if dev() || (masuk() && request.auth.uid == u
+          && request.auth.token.email_verified == true
+          && exists(roomRef(k))
+          && (ajuanBaru(u) || (host(k) && akunHostBaru(k, u))));
+
+        allow update: if dev()
+          || (masuk() && pengurus(k) && (setujuAkun(k, u) || tolakAkun() || cabutAkun(k)))
+          || (masuk() && request.auth.uid == u && request.auth.token.email_verified == true && ajukanUlang(u));
+
+        // hanya akun yang belum/tidak lagi terhubung yang bisa dihapus (pemilik atau pengurus)
+        allow delete: if dev() || (masuk() && !('mid' in resource.data) && (pengurus(k) || request.auth.uid == u));
+      }
+
+      // satu anggota hanya punya satu UID aktif: dokumen hanya bisa DIBUAT (tidak bisa ditimpa)
+      match /tautMid/{mid} {
+        allow read: if pengurus(k);
+        allow create: if idSah(mid) && pengurus(k)
+          && request.resource.data.keys().hasOnly(['uid', 'ts', 'oleh'])
+          && request.resource.data.uid is string && request.resource.data.ts is int
+          && request.resource.data.oleh == request.auth.uid
+          && existsAfter(akunRef(k, request.resource.data.uid))
+          && getAfter(akunRef(k, request.resource.data.uid)).data.status == 'terverifikasi'
+          && getAfter(akunRef(k, request.resource.data.uid)).data.mid == mid
+          && existsAfter(memRef(k, mid));
+        allow update: if false;
+        allow delete: if dev() || (pengurus(k)
+          && (!existsAfter(akunRef(k, resource.data.uid))
+              || getAfter(akunRef(k, resource.data.uid)).data.status != 'terverifikasi'));
+      }
+
+      // ---- klaim bayar: identitas ditentukan dari UID yang masuk, bukan pilihan pengguna ----
+      match /klaim/{mid} {
+        allow read: if pengurus(k) || (masuk() && resource.data.uid == request.auth.uid);
+        allow create: if idSah(mid) && terhubung(k) && midSaya(k) == mid
+          && request.resource.data.keys().hasOnly(['mid', 'uid', 'jumlah', 'tgl', 'ts', 'status', 'aid'])
+          && request.resource.data.mid == mid
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && nominalSah(request.resource.data)
+          && tglSah(request.resource.data.tgl)
+          && request.resource.data.ts is int
+          && request.resource.data.aid is string
+          && request.resource.data.aid.matches('a-' + mid + '-[A-Za-z0-9_-]{4,40}')
+          && !exists(arsipRef(k, request.resource.data.aid))
+          && existsAfter(buktiKlaimRef(k, mid));
+        allow update: if false;
+        // memutuskan klaim = hapus klaim + bukti + tulis arsip dalam SATU batch (arsipKeputusan).
+        // Klaim milik sendiri: hanya Host yang menjadi satu-satunya pengurus (keputusan D).
+        // Dev dikecualikan (pemilik aplikasi; dipakai juga untuk pembersihan data).
+        allow delete: if dev() || (pengurus(k) && terhubung(k)
+          && (resource.data.uid != request.auth.uid || soloHost(k))
+          && arsipKeputusan(k, mid, resource.data));
+
+        match /bukti/{b} {
+          allow read: if pengurus(k) || (masuk() && get(klaimRef(k, mid)).data.uid == request.auth.uid);
+          // bukti hanya lahir bersama klaimnya (klaim belum ada sebelum batch ini)
+          allow create: if b == 'foto' && masuk()
+            && request.resource.data.keys().hasOnly(['data', 'ts'])
+            && request.resource.data.data is string
+            && request.resource.data.data.size() > 100
+            && request.resource.data.data.size() <= 800000
+            && !exists(klaimRef(k, mid))
+            && existsAfter(klaimRef(k, mid))
+            && getAfter(klaimRef(k, mid)).data.uid == request.auth.uid;
+          allow update: if false;
+          // bukti tidak bisa dihapus sendirian: klaimnya harus ikut hilang di batch yang sama,
+          // dan penghapusan klaim itu sendiri sudah mewajibkan arsip + persetujuan silang
+          allow delete: if dev() || (pengurus(k) && !existsAfter(klaimRef(k, mid)));
+        }
+      }
+
+      // arsip klaim yang sudah diputuskan (foto dihapus oleh skrip backup setelah 30 hari)
+      match /klaimArsip/{aid} {
+        allow read: if pengurus(k) || (masuk() && resource.data.uid == request.auth.uid);
+        // arsip hanya bisa dibuat bersama penghapusan klaim aslinya dan isinya harus setia pada klaim itu (arsipSah)
+        allow create: if idSah(aid) && (dev() || (pengurus(k) && terhubung(k)))
+          && request.resource.data.keys().hasOnly(['mid', 'jumlah', 'tgl', 'ts', 'status', 'putus', 'foto', 'uid', 'oleh'])
+          && request.resource.data.mid is string && idSah(request.resource.data.mid)
+          && (request.resource.data.status == 'disetujui' || request.resource.data.status == 'ditolak')
+          && request.resource.data.foto is bool
+          && request.resource.data.putus is int
+          && request.resource.data.oleh == request.auth.uid
+          && arsipSah(k, aid);
+        allow update: if false;
+        // arsip milik keputusan atas klaim pengurus sendiri tidak boleh dihapus pengurus itu sendiri
+        // (kecuali Host tunggal), supaya persetujuan silang tidak bisa dihapus jejaknya
+        allow delete: if dev() || (pengurus(k) && terhubung(k)
+          && (resource.data.uid != request.auth.uid || soloHost(k)));
+
+        match /bukti/{b} {
+          allow read: if pengurus(k) || (masuk() && get(/databases/$(database)/documents/groups/$(k)/klaimArsip/$(aid)).data.uid == request.auth.uid);
+          // foto arsip hanya lahir bersama dokumen arsipnya (flag foto true)
+          allow create: if b == 'foto' && (dev() || (pengurus(k) && terhubung(k)))
+            && request.resource.data.keys().hasOnly(['data', 'ts'])
+            && request.resource.data.data is string
+            && request.resource.data.data.size() > 100
+            && request.resource.data.data.size() <= 800000
+            && !exists(arsipRef(k, aid))
+            && existsAfter(arsipRef(k, aid))
+            && getAfter(arsipRef(k, aid)).data.foto == true;
+          allow update: if false;
+          // retensi foto: pengurus hanya boleh menghapus foto SETELAH 30 hari sejak keputusan (field 'putus',
+          // milidetik), atau bila dokumen arsipnya ikut dihapus di batch yang sama (persetujuan silang di hapus arsip),
+          // atau bila arsipnya sudah tidak ada (foto yatim). Menghapus foto TIDAK menghapus dokumen arsip.
+          // Berlaku untuk klien yang tunduk pada Rules; Admin SDK/service account melewati Rules sepenuhnya.
+          allow delete: if dev() || (pengurus(k)
+            && (!existsAfter(arsipRef(k, aid))
+                || request.time.toMillis() >= get(arsipRef(k, aid)).data.putus + 2592000000));
+        }
+      }
+
+      // ---- data kas: hanya anggota terverifikasi, pengurus, dan Dev yang boleh membaca ----
+      match /{col}/{id} {
+        allow read: if col in ['members', 'pay', 'exp', 'log', 'cfg', 'iur', 'ipay', 'iexp'] && anggota(k);
+        allow create, update: if idSah(id)
+          && col in ['members', 'pay', 'exp', 'cfg', 'iur', 'ipay', 'iexp']
+          && tulisData(k, col, id);
+        allow create: if col == 'log' && idSah(id) && (dev() || (pengurus(k) && sahLog()));
+        allow delete: if hapusData(k, col, id);
+      }
+    }
+  }
+}
