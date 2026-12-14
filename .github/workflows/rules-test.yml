@@ -1,0 +1,29 @@
+name: Uji Firestore Rules
+
+on:
+  push:
+    paths: ['firestore.rules', 'rules-test/**', 'firebase.json', '.github/workflows/rules-test.yml']
+  pull_request:
+    paths: ['firestore.rules', 'rules-test/**', 'firebase.json', '.github/workflows/rules-test.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Pasang dependensi pengujian
+        run: npm --prefix rules-test install
+      - name: Jalankan Emulator dan uji rules
+        run: npx --yes firebase-tools@13 emulators:exec --only firestore --project demo-kaskita "npm --prefix rules-test test"
+        
