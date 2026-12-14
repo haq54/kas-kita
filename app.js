@@ -448,6 +448,7 @@
     if ($('#rb') && $('#rb').value.trim() && (nomAwal < 1 || nomAwal >= 1000000000000)) { msg.className = 'err'; msg.textContent = 'Nominal kas harus lebih dari 0, atau kosongkan.'; return; }
     msg.className = 'sm'; msg.textContent = 'Membuat room…';
     tombol.disabled = true;
+    var kelompok = !!$('#rta') && $('#rta').value === 'kelompok';
     var kodeBaru, periode = ($('#rp') && $('#rp').value === 'minggu') ? 'minggu' : 'bulan';
     kodeBebas(5).then(function (kode) {
       kodeBaru = kode;
@@ -460,7 +461,7 @@
       return b.commit();
     }).then(function () {
       var r = ruang(kodeBaru), b2 = fdb.batch();
-      b2.set(r.doc('cfg/main'), { base: nomAwal || (periode === 'minggu' ? 5000 : 10000), naik: [], periode: periode });
+      b2.set(r.doc('cfg/main'), { base: nomAwal || (periode === 'minggu' ? 5000 : 10000), naik: [], periode: periode, tipeAnggota: kelompok ? 'kelompok' : 'individu' });
       b2.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama + (nomAwal ? ' (nominal ' + rp(nomAwal) + ')' : '') });
       return b2.commit();
     }).then(function () { pilihRoom(kodeBaru, nama); })
@@ -545,7 +546,7 @@
     var akt = D.filter(isAktif), belum = akt.filter(function (m) { return m.kurang > 0; });
     var urut = D.slice().sort(byNama), adaNim = kodeTampil() && urut.some(function (m) { return m.nim; });
     var baris = urut.map(function (m) {
-      return '<tr><td>' + esc(m.nama) + '</td>' + (adaNim ? '<td>' + esc(m.nim || '') + '</td>' : '') +
+      return '<tr><td>' + esc(m.nama) + '</td>' + (adaNim ? '<td>' + esc(m.nim || '') + '</td>' : '') + (KELOMPOK() ? '<td>' + orangKini(m) + '</td>' : '') +
         '<td>' + (isAktif(m) ? (m.kurang > 0 ? 'Belum lunas' : 'Lunas') : 'Nonaktif') + '</td>' +
         '<td class="r">' + rp(m.paid) + '</td><td class="r">' + rp(m.tagih) + '</td><td class="r">' + (m.kurang > 0 ? rp(m.kurang) : '-') + '</td><td class="r">' + (m.dimuka > 0 ? rp(m.dimuka) : '-') + '</td></tr>';
     }).join('');
@@ -553,8 +554,8 @@
       '<div class="ct-ring"><div><small>Saldo di tangan bendahara</small><b>' + rp(saldo) + '</b></div>' +
       '<div><small>Anggota lunas</small><b>' + (akt.length - belum.length) + ' dari ' + akt.length + '</b></div>' +
       '<div><small>Total tunggakan</small><b>' + rp(sum(belum, function (m) { return m.kurang; })) + '</b></div></div>' +
-      '<table><thead><tr><th>Nama</th>' + (adaNim ? '<th>' + esc(labelKode()) + '</th>' : '') + '<th>Status</th><th class="r">Dibayar</th><th class="r">Ditagih</th><th class="r">Kurang</th><th class="r">Bayar di muka</th></tr></thead><tbody>' +
-      (baris || '<tr><td colspan="7">Belum ada anggota.</td></tr>') + '</tbody></table><p class="ct-ft">Dibuat dengan Kaskita</p>';
+      '<table><thead><tr><th>Nama</th>' + (adaNim ? '<th>' + esc(labelKode()) + '</th>' : '') + (KELOMPOK() ? '<th>Orang ' + esc(bln(cur())) + '</th>' : '') + '<th>Status</th><th class="r">Dibayar</th><th class="r">Ditagih</th><th class="r">Kurang</th><th class="r">Bayar di muka</th></tr></thead><tbody>' +
+      (baris || '<tr><td colspan="8">Belum ada anggota.</td></tr>') + '</tbody></table><p class="ct-ft">Dibuat dengan Kaskita</p>';
     var el = document.createElement('div'); el.id = 'cetak'; el.innerHTML = h; document.body.appendChild(el);
     document.body.classList.add('mencetak');
     var judul = document.title;
@@ -567,12 +568,14 @@
     window.addEventListener('afterprint', bersih);
     setTimeout(function () { try { window.print(); } catch (e) { bersih(); } }, 60);
   }
+  /** "4/25" periode berjalan, atau '-' bila belum ditagih. */
+  function orangKini(m) { var r = m.rows.filter(function (x) { return x.b === cur(); })[0]; return r ? orangBayar(m, r) : '-'; }
   function unduhRekap() {
     var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
     var pk = kodeTampil();
-    var baris = [['Nama'].concat(pk ? [labelKode()] : [], ['Status', 'Mulai ditagih', 'Total dibayar', 'Total ditagih', 'Kurang', 'Bayar di muka']).map(q).join(',')];
+    var baris = [['Nama'].concat(pk ? [labelKode()] : [], ['Status', 'Mulai ditagih', 'Total dibayar', 'Total ditagih', 'Kurang', 'Bayar di muka'], KELOMPOK() ? ['Orang terbayar ' + bln(cur())] : []).map(q).join(',')];
     D.slice().sort(byNama).forEach(function (m) {
-      baris.push([m.nama].concat(pk ? [m.nim] : [], [isAktif(m) ? (m.kurang > 0 ? 'Belum lunas' : 'Lunas') : 'Nonaktif', m.mulai, m.paid, m.tagih, m.kurang, m.dimuka]).map(q).join(','));
+      baris.push([m.nama].concat(pk ? [m.nim] : [], [isAktif(m) ? (m.kurang > 0 ? 'Belum lunas' : 'Lunas') : 'Nonaktif', m.mulai, m.paid, m.tagih, m.kurang, m.dimuka], KELOMPOK() ? ['="' + orangKini(m) + '"'] : []).map(q).join(','));
     });
     unduh(namaBerkas('csv'), baris.join('\r\n'), 'text/csv;charset=utf-8');
     note('Rekap kas ' + D.length + ' anggota diunduh (bisa dibuka di Excel).');
@@ -635,6 +638,30 @@
     return n;
   }
 
+  /* ----- Room kelompok: satu anggota = satu kelompok berisi beberapa orang ----- */
+  var KELOMPOK = function () { return CFG.tipeAnggota === 'kelompok'; };
+  /** Jumlah orang yang berlaku pada periode b. m.jumlah = [{ dari, n }]. Selalu minimal 1. */
+  function jumlahPada(m, b) {
+    if (!KELOMPOK()) return 1;
+    var l = (m.jumlah || []).slice().sort(function (a, c) { return a.dari < c.dari ? -1 : 1; });
+    var n = l.length ? l[0].n : 1;
+    l.forEach(function (x) { if (x.dari <= b) n = x.n; });
+    return Math.max(1, n || 1);
+  }
+  function tagihanPer(m, b) { return nominal(b) * jumlahPada(m, b); }
+  /** Status orang pada satu baris periode, mis. "4/25". */
+  function orangBayar(m, r) { var n = jumlahPada(m, r.b); return Math.min(n, Math.floor(r.c / nominal(r.b))) + '/' + n; }
+  /** Periode berjalan + tunggakan terlama (maksimal 2), untuk daftar anggota. */
+  function ringkasOrang(m) {
+    var kini = cur(), ini = m.rows.filter(function (r) { return r.b === kini; })[0];
+    var lama = m.rows.filter(function (r) { return r.b < kini && r.c < r.n; });
+    var t = lama.slice(0, 2).map(function (r) { return bln(r.b) + ': ' + orangBayar(m, r); });
+    if (lama.length > 2) t.push('+' + (lama.length - 2) + ' periode lagi');
+    if (ini) t.push(bln(kini) + ': ' + orangBayar(m, ini));
+    return t.length ? t.join(' · ') : jumlahPada(m, m.mulai || kini) + ' orang';
+  }
+  function bacaJumlah(v) { v = String(v || '').trim(); var n = /^\d{1,5}$/.test(v) ? parseInt(v, 10) : 0; return n >= 1 ? n : 0; }
+
   /**
    * Hitung satu anggota. Setiap pembayaran (urut tanggal) mengisi periode paling lama dulu (FIFO):
    * tunggakan -> periode berjalan -> periode depan (baris fut). Sisa yang kurang dari satu periode
@@ -652,12 +679,12 @@
     var bayar = sum(pays, jml)
               - sum(X.filter(function (x) { return x.mid === m.id && x.kind === 'kembali'; }), jml);
 
-    var rows = bulan.map(function (b) { return { b: b, n: nominal(b), c: 0, tg: [], fut: false }; });
+    var rows = bulan.map(function (b) { return { b: b, n: tagihanPer(m, b), c: 0, tg: [], fut: false }; });
     if (!nonaktif) {
       var tot = sum(rows, function (r) { return r.n; });
       var nb = rows.length ? nextKey(rows[rows.length - 1].b) : (m.mulai || skrg), guard = 600;
       while (tot < bayar && guard-- > 0) {
-        var r0 = { b: nb, n: nominal(nb), c: 0, tg: [], fut: nb > skrg };
+        var r0 = { b: nb, n: tagihanPer(m, nb), c: 0, tg: [], fut: nb > skrg };
         rows.push(r0); tot += r0.n; nb = nextKey(nb);
       }
     }
@@ -1278,7 +1305,7 @@
       ed.jml = $('#hjm').value;
       if ($('#hkt')) ed.ket = $('#hkt').value;
     }
-    if (sel && $('#en')) memEd = { id: sel, nama: $('#en').value, nim: $('#ei') ? $('#ei').value : (M.find(function (x) { return x.id === sel; }) || {}).nim };
+    if (sel && $('#en')) memEd = { id: sel, nama: $('#en').value, nim: $('#ei') ? $('#ei').value : (M.find(function (x) { return x.id === sel; }) || {}).nim, jml: $('#ej') ? $('#ej').value : null, dari: $('#eb') ? $('#eb').value : '' };
   }
 
   /* Animasi masuk saat tab/mode dibuka (bukan tiap data berubah): kartu naik, baris berurutan, batang tumbuh */
@@ -1634,7 +1661,7 @@
       if (!kl) {   /* anggota, bendahara, Host, dan Dev yang juga anggota: semua bisa mengirim klaim bayar */
         if (!akuAnggota()) h += '<p class="sm">Mau kirim klaim bayar? Pilih namamu dulu di tab Anggota (tombol "Ini aku").</p>';
         else {
-          var kj = kForm.j !== '' ? kForm.j : String(nominal(cur()));
+          var kj = kForm.j !== '' ? kForm.j : String(tagihanPer(akuAnggota(), cur()));
           h += '<h3 style="margin:10px 0 0">Saya sudah bayar</h3>' +
             '<p class="sm">Lampirkan foto bukti transfer. Bendahara akan memeriksa, dan kasmu baru tercatat setelah disetujui.</p>' +
             '<div class="row"><input id="kj" inputmode="numeric" placeholder="Jumlah yang dibayar" value="' + esc(kj) + '"><input id="kt" type="date" value="' + esc(kForm.t || today()) + '"></div>' +
@@ -1671,7 +1698,7 @@
     var html = L.map(function (m) {
       var row =
         '<div class="m" data-s="' + m.id + '">' +
-          '<div><b>' + esc(m.nama) + '</b>' + subKode(m) + '</div>' +
+          '<div><b>' + esc(m.nama) + '</b>' + subKode(m) + (KELOMPOK() ? '<small>' + esc(ringkasOrang(m)) + '</small>' : '') + '</div>' +
           '<div style="text-align:right">' + chipStatus(m) +
             (m.kurang > 0 && isAktif(m) ? '<div class="sm mono">kurang ' + rp(m.kurang) + '</div>' : '') +
           '</div>' +
@@ -1691,7 +1718,8 @@
         var muka = r.tg.some(function (t) { return kunci(t) < r.b; });
         return '<tr><td>' + bln(r.b) + '</td><td class="mono">' + rp(r.n) + '</td>' +
                '<td class="mono ' + (r.c >= r.n ? 'in' : 'out') + '">' + rp(r.c) +
-                 (r.c < r.n ? '<span class="dm" style="color:var(--out)">Kurang ' + rp(r.n - r.c) + '</span>' : '') + '</td>' +
+                 (r.c < r.n ? '<span class="dm" style="color:var(--out)">Kurang ' + rp(r.n - r.c) + '</span>' : '') +
+                 (KELOMPOK() ? '<span class="dm">' + orangBayar(m, r) + ' orang</span>' : '') + '</td>' +
                '<td class="sm">' + (r.tg.length ? r.tg.map(tglByr).join(', ') : '-') +
                  (muka ? '<span class="dm">(Bayar di muka)</span>' : '') + '</td></tr>';
       }).join('') + '</table></div>';
@@ -1843,6 +1871,7 @@
       b.textContent = 'Tersalin';
       return;
     }
+    if (a === 'sj') { simpanJumlah(id); return; }
     if (a === 'aok') { tambahAnggota(); return; }
     if (a === 'ksim') { simpanLabelKode(); return; }
     if (a === 'ipr') { pratinjauImpor(); return; }
@@ -1920,11 +1949,16 @@
     if (!nama || !mulai) { msg.className = 'err'; msg.textContent = 'Isi nama dan ' + (MINGGU() ? 'tanggal' : 'bulan') + ' mulai.'; return; }
     if (nimDipakai(nim)) { msg.className = 'err'; msg.textContent = labelKode() + ' itu sudah dipakai.'; return; }
     if (!lolosKode(nim, 'baru', msg)) return;
+    var orang = KELOMPOK() ? bacaJumlah($('#aj').value) : 0;
+    if (KELOMPOK() && !orang) { msg.className = 'err'; msg.textContent = 'Isi jumlah orang, minimal 1.'; return; }
     msg.className = 'sm';
     msg.textContent = 'Menyimpan…';
+    if ($('#aj')) $('#aj').value = '';
     $('#an').value = '';
     if ($('#ai')) $('#ai').value = '';
-    simpan(function (b) { b.set(db.collection('members').doc(), { nama: nama, nim: nim, mulai: mulai, aktif: true, ts: Date.now() }); },
+    simpan(function (b) { var d = { nama: nama, nim: nim, mulai: mulai, aktif: true, ts: Date.now() };
+      if (orang) d.jumlah = [{ dari: mulai, n: orang }];
+      b.set(db.collection('members').doc(), d); },
       'Tambah anggota', nama).then(function (ok) {
       msg.className = ok ? 'ok' : 'err';
       msg.textContent = ok ? nama + ' ditambahkan.' : 'Gagal menyimpan. Isi lagi dan coba ulang.';
@@ -1935,7 +1969,7 @@
   function gambarKelola(pesan, kelas) {
     if (tab !== 'set' || sub !== 'anggota') return;
     var isian = {};
-    ['an', 'ai', 'am', 'ib', 'im', 'kl', 'kd', 'kj'].forEach(function (i) { var el = $('#' + i); if (el) isian[i] = el.value; });
+    ['an', 'ai', 'aj', 'am', 'ib', 'im', 'kl', 'kd', 'kj'].forEach(function (i) { var el = $('#' + i); if (el) isian[i] = el.value; });
     PV = [];
     fSet();
     Object.keys(isian).forEach(function (i) { var el = $('#' + i); if (el) el.value = isian[i]; });
@@ -2073,6 +2107,10 @@
       .filter(Boolean)
       .map(function (l) {
         l = l.replace(/^\d{1,3}[.)]\s+/, '');                 // buang nomor urut
+        if (KELOMPOK()) {                                     // format: Nama kelompok, jumlah orang
+          var g = l.match(/^(.*?)\s*[\t,;|]\s*(\d+)\s*$/);
+          return { nama: (g ? g[1] : l).replace(/\s+/g, ' ').trim(), nim: '', orang: g ? bacaJumlah(g[2]) : 0 };
+        }
         var nim = '', sisa = l, huruf = kodeTampil() && kodeJenis() === 'huruf', cocok = huruf ? null : l.match(/\d{5,}/);
         if (huruf) {
           // jenis kode "huruf saja": kode hanya diambil bila dipisah koma, tab, titik koma, atau garis tegak di akhir baris
@@ -2100,7 +2138,7 @@
 
   function pratinjauImpor() {
     var seen = {};
-    var pk = kodeTampil();
+    var pk = kodeTampil() && !KELOMPOK();
     PV = parseImpor($('#ib').value).map(function (r) {
       var s = 'ok', w = '';
       if (!pk) r.nim = '';                      // kolom kode disembunyikan: hanya nama yang diimpor
@@ -2108,6 +2146,7 @@
       else if ((pk && !r.nim) || !r.nama) { s = 'warn'; w = !r.nama ? 'Nama kosong' : labelKode() + ' kosong'; }
       else if (pk && cekKode(r.nim)) { s = 'warn'; w = cekKode(r.nim); }
       else if (M.some(function (m) { return m.nama.toLowerCase() === r.nama.toLowerCase(); })) { s = 'warn'; w = 'Mungkin dobel'; }
+      if (KELOMPOK() && !r.orang) { s = 'bad'; w = 'Jumlah orang harus diisi, minimal 1'; }
       if (r.nim) seen[r.nim] = 1;
       r.s = s; r.w = w;
       return r;
@@ -2122,7 +2161,7 @@
       hitungStatus('bad') + ' bermasalah.</b> Baris bermasalah dilewati.</p>' +
       PV.map(function (r) {
         return '<div class="pv"><span class="chip ' + kelas[r.s] + '">' + label[r.s] + '</span>' +
-               '<span>' + esc(r.nama || '(tanpa nama)') + '</span><span class="mono">' + esc(r.nim) + '</span>' +
+               '<span>' + esc(r.nama || '(tanpa nama)') + (r.orang ? ' · ' + r.orang + ' orang' : '') + '</span><span class="mono">' + esc(r.nim) + '</span>' +
                '<span class="sm">' + esc(r.w) + '</span></div>';
       }).join('');
 
@@ -2139,7 +2178,9 @@
     im.textContent = 'Menyimpan…';
     simpan(function (b) {
       ok.forEach(function (r) {
-        b.set(db.collection('members').doc(), { nama: r.nama, nim: r.nim, mulai: mulai, aktif: true, batch: batch, ts: batch });
+        var d = { nama: r.nama, nim: r.nim, mulai: mulai, aktif: true, batch: batch, ts: batch };
+        if (KELOMPOK()) d.jumlah = [{ dari: mulai, n: r.orang }];
+        b.set(db.collection('members').doc(), d);
       });
     }, 'Impor anggota', ok.length + ' anggota, mulai ditagih ' + bln(mulai)).then(function (berhasil) {
       var el = $('#imsg');
@@ -2374,7 +2415,7 @@
         (depan
           ? '<td class="mono">-</td><td class="mono">-</td>'
           : '<td class="mono out">' + rp(o.o) + '</td><td class="mono">' + rp(kini ? total : run) + '</td>') + '</tr>';
-    }).reverse().join('');
+    }).join('');
 
     var KAT = [['', 'Semua'], ['keuangan', 'Keuangan'], ['anggota', 'Anggota'], ['pengurus', 'Pengurus'], ['batal', 'Dibatalkan']];
     var riwayat = LOG.filter(function (l) { return !lf || (l.kat || kategori(l.aksi)) === lf; }).map(barisRiwayat).join('');
@@ -2450,10 +2491,40 @@
                ? ''
                : '<button class="btn ghost sm2 del" data-a="dm" data-id="' + m.id + '">' +
                    (armed === 'dm' + m.id ? 'Yakin hapus?' : 'Hapus anggota') + '</button>') +
-           '</div>' + (extra || '');
+           '</div>' + (KELOMPOK() ? formJumlah(m, mn) : '') + (extra || '');
     }
     return h + '<div class="pen"><button type="button" class="btn ghost sm2" data-a="pen" data-id="' + m.id + '" aria-pressed="' + buka +
       '" aria-label="Ubah anggota" title="Ubah anggota">' + PENSIL + '</button></div>';
+  }
+
+  function formJumlah(m, mn) {
+    var depan = nextKey(cur()); if (m.mulai && m.mulai > depan) depan = m.mulai;
+    return '<div class="row"><label class="sm">Jumlah orang<input id="ej" inputmode="numeric" maxlength="5" value="' + esc(mn.jml != null ? mn.jml : String(jumlahPada(m, depan))) + '"></label>' +
+      '<label class="sm">Berlaku mulai<input id="eb" type="' + (MINGGU() ? 'date' : 'month') + '" value="' + esc(mn.dari || depan) + '"></label>' +
+      '<button class="btn sm2" type="button" data-a="sj" data-id="' + m.id + '">Simpan jumlah</button></div><p id="jmsg" class="err"></p>';
+  }
+  var sjTunda = '';   // koreksi periode berjalan/lampau: ketukan kedua pada isian yang sama melanjutkan
+  function simpanJumlah(id) {
+    var m = M.filter(function (x) { return x.id === id; })[0], msg = $('#jmsg');
+    if (!m) return;
+    var n = bacaJumlah($('#ej').value), d = kunci($('#eb').value);
+    if (!n || !d) { msg.textContent = 'Isi jumlah orang (minimal 1) dan periode berlakunya.'; return; }
+    if (m.mulai && d < m.mulai) d = m.mulai;
+    var lama = (m.jumlah || []).length ? m.jumlah : [{ dari: m.mulai, n: 1 }];
+    var baru = lama.filter(function (x) { return x.dari !== d; }).concat([{ dari: d, n: n }])
+      .sort(function (a, c) { return a.dari < c.dari ? -1 : 1; });
+    var kk = id + '|' + d + '|' + n;
+    if (d <= cur() && sjTunda !== kk) {
+      var h0 = hitung(m), h1 = hitung(Object.assign({}, m, { jumlah: baru }));
+      if (h0.tagih !== h1.tagih) {
+        sjTunda = kk;
+        msg.textContent = 'Ini mengubah tagihan periode yang sudah berjalan: total ' + rp(h0.tagih) + ' menjadi ' + rp(h1.tagih) + '. Ketuk Simpan jumlah sekali lagi untuk melanjutkan.';
+        return;
+      }
+    }
+    sjTunda = ''; memEd = null; edBuka = '';
+    simpan(function (b) { b.update(db.doc('members/' + id), { jumlah: baru }); },
+      'Ubah jumlah anggota', m.nama + ' ' + n + ' orang mulai ' + bln(d));
   }
 
   /** Hitungan satu iuran: peserta = anggota aktif (plus yang sudah membayar), terkumpul, lunas. */
@@ -3118,6 +3189,7 @@
           (u2
             ? '<input id="rn" placeholder="Nama kelompok (mis. Kas Fisika A)" maxlength="40">' +
               '<select id="rp" aria-label="Jenis kas"><option value="bulan">Kas bulanan</option><option value="minggu">Kas mingguan (mulai Senin)</option></select>' +
+              '<select id="rta" aria-label="Jenis anggota"><option value="individu">Anggota perorangan</option><option value="kelompok">Anggota berupa kelompok (nominal dihitung per orang)</option></select>' +
               '<label class="sm lb">Nominal kas per periode (opsional)<input id="rb" inputmode="numeric" placeholder="Kosong = Rp5.000 (mingguan) atau Rp10.000 (bulanan)"></label>' +
               '<button class="btn" type="button" data-a="br">Buat room</button>' +
               '<p class="sm">Kamu otomatis menjadi Host. Kode room dibuat otomatis.</p>'
@@ -3194,7 +3266,7 @@
       if (isHost) ik.push(['bayar', 'Metode bayar', BAYAR && BAYAR.nomor ? BAYAR.dompet + ' \u00b7 sudah diatur' : 'Nomor dompet digital untuk kas']);
       if (canEdit) {
         ik.push(['anggota', 'Kelola anggota', 'Tambah dan impor anggota']);
-        if (ff.kas) ik.push(['iuran', 'Nominal kas', 'Sekarang ' + rp(nominal(cur())) + ' per ' + SATUAN()]);
+        if (ff.kas) ik.push(['iuran', 'Nominal kas', 'Sekarang ' + rp(nominal(cur())) + (KELOMPOK() ? ' per orang' : '') + ' per ' + SATUAN()]);
         ik.push(['data', 'Cadangan data', 'Unduh salinan utuh room (JSON)']);
       }
       h = menuSet(ik);
@@ -3284,6 +3356,7 @@
       h = '<div class="card"><h2>Tambah anggota</h2>' +
             '<div class="row"><input id="an" placeholder="Nama">' +
             (kodeTampil() ? '<input id="ai" placeholder="' + esc(labelKode()) + '" maxlength="30"' + (kodeAngka() ? ' inputmode="numeric"' : '') + '>' : '') +
+            (KELOMPOK() ? '<input id="aj" inputmode="numeric" placeholder="Jumlah orang" aria-label="Jumlah orang" maxlength="5">' : '') +
             '<input id="am" type="' + (MINGGU() ? 'date' : 'month') + '" value="' + (MINGGU() ? today() : cur()) + '"></div>' +
             (MINGGU() ? '<p class="sm">Pilih tanggal mana saja; ditagih mulai Senin minggu itu.</p>' : '') +
             '<button class="btn" type="button" data-a="aok">Tambah</button><p id="amsg" class="err"></p>' +
@@ -3292,7 +3365,7 @@
             '<p class="sm">' + (kodeTampil()
                             ? 'Tempel satu anggota per baris (nama dan ' + esc(labelKode()) + ', dipisah spasi, tab, atau koma).'
               : 'Tempel satu nama anggota per baris.') + ' Nomor urut di depan diabaikan.</p>' +
-            '<textarea id="ib" placeholder="' + (kodeTampil() ? 'Ahmad Haqi, 2021001&#10;Budi Santoso, 2021002' : 'Ahmad Haqi&#10;Budi Santoso') + '"></textarea>' +
+            '<textarea id="ib" placeholder="' + (KELOMPOK() ? 'Kelas A, 30&#10;Kelas B, 25' : kodeTampil() ? 'Ahmad Haqi, 2021001&#10;Budi Santoso, 2021002' : 'Ahmad Haqi&#10;Budi Santoso') + '"></textarea>' +
             '<div class="row"><label class="sm">Mulai ditagih ' + (MINGGU() ? '(tanggal, dihitung dari Senin)' : 'bulan') + '<input id="im" type="' + (MINGGU() ? 'date' : 'month') + '" value="' + (MINGGU() ? today() : cur()) + '"></label></div>' +
             '<div id="ipv"></div>' +
             '<div class="row"><button class="btn ghost" type="button" data-a="ipr">Pratinjau</button>' +
@@ -3619,7 +3692,7 @@
     var box = $('#nkList');
     if (!box) return;
     var naik = (CFG.naik || []).slice().sort(function (a, c) { return a.dari < c.dari ? -1 : 1; });
-    box.innerHTML = '<p style="margin:0 0 10px"><b class="mono" style="font-size:1.5em">' + rp(nominal(cur())) + '</b> <span class="sm">per ' + SATUAN() + '</span></p>' +
+    box.innerHTML = '<p style="margin:0 0 10px"><b class="mono" style="font-size:1.5em">' + rp(nominal(cur())) + '</b> <span class="sm">' + (KELOMPOK() ? 'per orang ' : '') + 'per ' + SATUAN() + '</span></p>' +
       '<p class="sm">Riwayat nominal</p>' +
       '<p class="sm">Nominal awal adalah nominal sejak room dibuat. Ketuk Koreksi kalau angkanya keliru.</p>' +
       '<div class="kv"><span>Nominal awal</span><span class="acts"><b class="mono">' + rp(CFG.base || 10000) + '</b>' +
@@ -3811,7 +3884,7 @@
         if (!d) { kForm.foto = ''; kForm.info = 'Foto tidak bisa diproses atau terlalu besar. Coba foto lain.'; }
         else { kForm.foto = d; kForm.info = 'Foto terlampir (' + Math.round(d.length * 0.75 / 1024) + ' KB).'; }
         var i2 = $('#kfinfo'); if (i2) i2.textContent = kForm.info;
-        var kk = $('#kkirim'); if (kk) kk.disabled = !(kForm.foto && num(kForm.j || String(nominal(cur()))));
+        var kk = $('#kkirim'); if (kk) kk.disabled = !(kForm.foto && num(kForm.j || String(akuAnggota() ? tagihanPer(akuAnggota(), cur()) : nominal(cur()))));
       });
     });
     db.doc('cfg/bayar').onSnapshot(function (s) {
