@@ -1,0 +1,11 @@
+{
+  "name": "kaskita-rules-test",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Pengujian Firestore Security Rules Kaskita (Emulator)",
+  "scripts": { "test": "node --test" },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "firebase": "^10.12.2"
+  }
+}
