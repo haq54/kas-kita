@@ -959,8 +959,22 @@ test('Dev tetap berfungsi setelah dokumen peran dan room terhapus; non-Dev tidak
   await assertSucceeds(db.doc(P('klaim/m1/bukti/foto')).delete());
   await assertSucceeds(db.doc(P('klaim/m1')).delete());
   await assertSucceeds(db.doc('audit/a2').set({ ts: 2, kode: K, nama: 'x', aksi: 'uji', ket: '' }));
+  // data yatim: akun masih 'terverifikasi', tetapi room sudah tiada, jadi tidak ada hak baca maupun tulis non-Dev
+  await assertFails(ctx('uU').collection(P('members')).get());
   await assertFails(ctx('uHost').collection(P('members')).get());
+  await assertFails(ctx('uA').collection(P('members')).get());
   await assertFails(ctx('uHost').doc(P('members/m3')).delete());
+  await assertFails(ctx('uHost').doc(P('pay/zz1')).set(payDoc('m2')));
+});
+test('room dihapus tetapi dokumen peran masih tertinggal: Host dan Bendahara kehilangan hak, Dev tetap bisa', async () => {
+  await seedIsiPenuh();
+  await assertSucceeds(ctx(DEV).doc(`groups/${K}`).delete());
+  await assertFails(ctx('uHost').doc(P('exp/y1')).set({ tgl: '2026-12-14', ket: 'x', jumlah: 5, kind: 'keluar', ts: 1 }));
+  await assertFails(ctx('uBen').doc(P('exp/y2')).set({ tgl: '2026-12-14', ket: 'x', jumlah: 5, kind: 'keluar', ts: 1 }));
+  await assertFails(ctx('uHost').doc(P('akses/roles')).set({ uHost: 'host', uBen: 'bendahara', uX: 'bendahara', label: {} }));
+  await assertFails(ctx('uBen').collection(P('klaim')).get());
+  await assertSucceeds(ctx(DEV).collection(P('members')).get());
+  await assertSucceeds(ctx(DEV).doc(P('exp/y3')).set({ tgl: '2026-12-14', ket: 'x', jumlah: 5, kind: 'keluar', ts: 1 }));
 });
 test('Dev: menulis riwayat tanpa uid (pemulihan cadangan) diizinkan', async () => {
   await assertSucceeds(ctx(DEV).doc(P('log/dv2')).set({ ts: 1, aksi: 'Pulih', ket: 'x' }));
