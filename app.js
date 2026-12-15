@@ -1518,6 +1518,11 @@
 
   /** Kartu "Metode bayar": nomor baru tampil setelah tiga lapis pengingat. */
   /* ----- KLAIM BAYAR: anggota mengirim "Saya sudah bayar" + bukti; pengurus menyetujui atau menolak ----- */
+  /** Host yang menjadi satu-satunya pengurus (boleh memutuskan klaim dan mencatat pembayarannya sendiri, keputusan D). */
+  function soloHostKini() {
+    var u = auth && auth.currentUser;
+    return !!u && ROLES[u.uid] === 'host' && Object.keys(ROLES).filter(function (k) { return k !== 'label'; }).length === 1;
+  }
   function klaimSaya() { var id = akuId(); return id ? K.filter(function (x) { return x.id === id; })[0] : null; }
   function refKlaim(id) { return fdb.collection('groups').doc(KODE).collection('klaim').doc(id); }
 
@@ -1559,8 +1564,9 @@
     if (!j) { msg.textContent = 'Isi jumlah yang kamu bayar.'; return; }
     if (!kForm.foto) { msg.textContent = 'Lampirkan foto bukti transfer dulu.'; return; }
     msg.className = 'sm'; msg.textContent = 'Mengirim\u2026';
-    var b = fdb.batch(), r = refKlaim(m.id), ts = Date.now();
-    b.set(r, { mid: m.id, jumlah: j, tgl: t, ts: ts, status: 'pending' });
+    // aid = ID arsip keputusan (format a-{mid}-{acak}); sekaligus ID catatan riwayat. Rules mewajibkannya dan uid dari sesi login.
+    var b = fdb.batch(), r = refKlaim(m.id), ts = Date.now(), aid = 'a-' + m.id + '-' + db.collection('log').doc().id;
+    b.set(r, { mid: m.id, uid: auth.currentUser.uid, jumlah: j, tgl: t, ts: ts, status: 'pending', aid: aid });
     b.set(r.collection('bukti').doc('foto'), { data: kForm.foto, ts: ts });
     tulis(b.commit()).then(function (ok) {
       if (ok) { kForm = { j: '', t: '', foto: '', info: '' }; bayarLangkah = 0; fill(); return; }
@@ -1580,11 +1586,12 @@
   function putuskanKlaim(id, status, aksi, ket, tambah) {
     var x = K.filter(function (k) { return k.id === id; })[0];
     if (!x) return;
+    if (!x.aid || !x.uid) { note('Klaim ini dibuat sebelum pembaruan (tanpa kode arsip). Minta Dev menghapusnya, lalu anggota kirim ulang.', 'red'); return; }
     ambilBukti(id, function (foto) {
-      var lid = db.collection('log').doc().id, ra = refArsip(lid), t = Date.now();
+      var lid = x.aid, ra = refArsip(lid), t = Date.now();   // ID arsip = aid klaim (diwajibkan Rules); ID riwayat sama supaya tombol bukti tetap cocok
       simpan(function (b) {
         if (tambah) tambah(b, x);
-        b.set(ra, { mid: x.mid, jumlah: x.jumlah, tgl: x.tgl, ts: x.ts, status: status, putus: t, foto: !!foto });
+        b.set(ra, { mid: x.mid, jumlah: x.jumlah, tgl: x.tgl, ts: x.ts, status: status, putus: t, foto: !!foto, uid: x.uid, oleh: auth.currentUser.uid });
         if (foto) b.set(ra.collection('bukti').doc('foto'), { data: foto, ts: t });
         b.delete(refKlaim(id).collection('bukti').doc('foto'));
         b.delete(refKlaim(id));
@@ -1636,6 +1643,7 @@
   /** Kartu untuk pengurus: klaim yang menunggu konfirmasi. Saldo dan status anggota baru berubah setelah disetujui. */
   function kartuKlaim() {
     if (!canEdit || !K.length) return '';
+    var me = auth.currentUser ? auth.currentUser.uid : '', solo = soloHostKini();
     var rows = K.slice().sort(function (a, b) { return a.ts - b.ts; }).map(function (x) {
       var m = M.filter(function (a) { return a.id === x.id; })[0];
       var terbuka = klBuka === x.id && kBukti[x.id];
@@ -1643,8 +1651,9 @@
         '<span class="acts"><button class="btn ghost sm2" type="button" data-a="klb" data-id="' + esc(x.id) + '">' + (klBuka === x.id ? 'Tutup' : 'Bukti') + '</button></span></div>' +
         (terbuka   /* Setujui dan Tolak baru muncul setelah bukti terbuka, di bawah gambarnya */
           ? '<img alt="Bukti transfer" src="' + kBukti[x.id] + '" style="max-width:100%;border-radius:8px;margin:6px 0">' +
+            ((x.uid === me && !solo && !isDev) ? '<p class="sm">Ini klaimmu sendiri. Pengurus lain yang harus menyetujui atau menolaknya.</p>' :
             '<div class="row"><button class="btn" type="button" data-a="kset" data-id="' + esc(x.id) + '">Setujui</button>' +
-            '<button class="btn ghost del" type="button" data-a="ktol" data-id="' + esc(x.id) + '">' + (armed === 'kt' + x.id ? 'Yakin?' : 'Tolak') + '</button></div>'
+            '<button class="btn ghost del" type="button" data-a="ktol" data-id="' + esc(x.id) + '">' + (armed === 'kt' + x.id ? 'Yakin?' : 'Tolak') + '</button></div>')
           : '');
     }).join('');
     return '<div class="card"><h2>Menunggu konfirmasi (' + K.length + ')</h2>' + rows +
@@ -4079,13 +4088,15 @@
       }, function () { IBMUAT[c] = true; if (mode() === 'iuran') fill(); });   // aturan lama belum mengenal koleksi ini: tampil kosong
     });
     var klaimPertama = true;
-    db.collection('klaim').onSnapshot(function (sn) {
+    // Rules: hanya pengurus/Dev yang boleh membaca semua klaim; anggota hanya klaim miliknya (query wajib difilter uid)
+    var qKlaim = (pengurusKini() || isDev) ? db.collection('klaim') : db.collection('klaim').where('uid', '==', auth.currentUser.uid);
+    qKlaim.onSnapshot(function (sn) {
       K = sn.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (x) { return x.status === 'pending'; });
       if (klaimPertama) { klaimPertama = false; if (tab === 'home') fill(); return; }
       if (!sn.docChanges().length) return;
       if (tab === 'home') fill();
     }, function () { K = []; });   // aturan lama belum mengenal koleksi ini: tampil kosong
-    fdb.collection('groups').doc(KODE).collection('klaimArsip').orderBy('putus', 'desc').limit(100).onSnapshot(function (sn) {
+    if (pengurusKini() || isDev) fdb.collection('groups').doc(KODE).collection('klaimArsip').orderBy('putus', 'desc').limit(100).onSnapshot(function (sn) {
       AR = {}; sn.docs.forEach(function (d) { AR[d.id] = d.data(); });
       if (tab === 'laporan' && sn.docChanges().length) fill();
     }, function () { AR = {}; });   // bukan pengurus atau aturan belum dipasang: tanpa tombol bukti

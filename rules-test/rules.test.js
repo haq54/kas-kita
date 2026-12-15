@@ -619,6 +619,43 @@ test('bukti klaim tidak bisa dihapus sendirian (pengurus maupun pemilik)', async
   await assertFails(ctx('uHost').doc(P('klaim/m1/bukti/foto')).delete());
   await assertFails(ctx('uA').doc(P('klaim/m1/bukti/foto')).delete());
 });
+// Batch keputusan PERSIS seperti yang dikirim app.js (putuskanKlaim + simpan): pay, arsip, foto arsip, hapus bukti,
+// hapus klaim, dan log berID sama dengan aid. Enam operasi: tes ini juga menguji batas panggilan akses dokumen Rules.
+function putusSepertiApp(db, mid, uid, oleh, status, foto) {
+  const aid = aidTetap(mid), b = db.batch();
+  if (status === 'disetujui') b.set(db.doc(P('pay/py-app-' + mid)), payDoc(mid));
+  b.set(db.doc(P('klaimArsip/' + aid)), arsipDoc(mid, uid, oleh, status, { foto }));
+  if (foto) b.set(db.doc(P(`klaimArsip/${aid}/bukti/foto`)), FOTO);
+  b.delete(db.doc(P(`klaim/${mid}/bukti/foto`)));
+  b.delete(db.doc(P('klaim/' + mid)));
+  b.set(db.doc(P('log/' + aid)), { ts: Date.now(), aksi: 'Catat pembayaran', ket: 'klaim', kat: 'kas', uid: oleh });
+  return b.commit();
+}
+test('batch keputusan lengkap seperti aplikasi: disetujui dengan foto arsip dan log (enam operasi)', async () => {
+  await seedKlaim('uA', 'm1');
+  await assertSucceeds(putusSepertiApp(ctx('uBen'), 'm1', 'uA', 'uBen', 'disetujui', true));
+  await seed(async (db) => {
+    assert.equal((await db.doc(P('klaim/m1')).get()).exists, false);
+    assert.equal((await db.doc(P('klaimArsip/' + aidTetap('m1'))).get()).exists, true);
+    assert.equal((await db.doc(P(`klaimArsip/${aidTetap('m1')}/bukti/foto`)).get()).exists, true);
+    assert.equal((await db.doc(P('log/' + aidTetap('m1'))).get()).exists, true);
+  });
+});
+test('batch keputusan lengkap seperti aplikasi: ditolak tanpa foto arsip, dan Host memutuskan klaim Bendahara', async () => {
+  await seedKlaim('uA', 'm1');
+  await assertSucceeds(putusSepertiApp(ctx('uHost'), 'm1', 'uA', 'uHost', 'ditolak', false));
+  await seedKlaim('uBen', 'mBen');
+  await assertSucceeds(putusSepertiApp(ctx('uHost'), 'mBen', 'uBen', 'uHost', 'disetujui', true));
+});
+test('batch keputusan lengkap: Bendahara tetap tidak bisa memutuskan klaimnya sendiri (keputusan D)', async () => {
+  await seedKlaim('uBen', 'mBen');
+  await assertFails(putusSepertiApp(ctx('uBen'), 'mBen', 'uBen', 'uBen', 'disetujui', true));
+});
+test('anggota biasa membaca klaim miliknya lewat query berfilter uid, tetapi tidak lewat query tanpa filter', async () => {
+  await seedKlaim('uA', 'm1');
+  await assertSucceeds(ctx('uA').collection(P('klaim')).where('uid', '==', 'uA').get());
+  await assertFails(ctx('uA').collection(P('klaim')).get());
+});
 test('keputusan yang sah berhasil, dan anggota bisa mengirim klaim baru sesudahnya', async () => {
   await seedKlaim('uA', 'm1');
   await assertSucceeds(putus(ctx('uBen'), 'm1', 'uA', 'uBen', 'ditolak'));
