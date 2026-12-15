@@ -28,6 +28,7 @@
   // Gerbang akses: dokumen akun/{uid} milik pengguna (status penautan ke anggota) dan penanda pemuatan
   var AKUN = null, akunMuat = false, rolesMuat = false, unsubAkun = null, uidSebelum = null;
   var roomMulai = false, dataMulai = false, mulaiData = null, mulaiRoomDoc = null;
+  var AKUNS = [], TAUTS = {}, unsubAkuns = null, unsubTaut = null;   // pengurus: semua ajuan/akun di room dan peta anggota -> UID yang tertaut
   var ALFABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // tanpa I, O (mirip 1, 0)
   var LOG = [];                      // riwayat perubahan
   var CFG = { base: 10000, naik: [] };
@@ -425,7 +426,8 @@
     }
     renderHero();
     if (!canEdit && tab === 'catat') tab = 'home';
-    if (!canEdit && (sub === 'anggota' || sub === 'iuran' || sub === 'data')) sub = '';
+    if (!canEdit && (sub === 'anggota' || sub === 'iuran' || sub === 'data' || sub === 'tautan')) sub = '';
+    if (canEdit && db && !unsubAkuns) langgananAkun();
     if (!isHost && !canEdit && sub === 'kelola') sub = '';
     if (!isHost && (sub === 'pengurus' || sub === 'bayar' || sub === 'fitur')) sub = '';
     pengingat = '';
@@ -1877,6 +1879,10 @@
     if (a === 'pad' && isHost) { tambahPengurus(); return; }
     if (a === 'prm' && isHost) { hapusPengurus(id); return; }
     if (a === 'thost' && isHost) { alihHost(id); return; }
+    if (a === 'tsetuju' && canEdit) { if (arm('ts' + id + b.dataset.m)) setujuiAjuan(id, b.dataset.m); return; }
+    if (a === 'ttolak' && canEdit) { if (arm('tt' + id)) tolakAjuan(id); return; }
+    if (a === 'tcabut' && canEdit) { if (arm('tc' + id)) cabutTautan(id); return; }
+    if (a === 'thapus' && canEdit) { if (arm('th2' + id)) hapusAkunLain(id); return; }
     var m = D.find(function (x) { return x.id === id; });
 
     if (a === 'kel') { openSet('anggota'); return; }
@@ -3012,9 +3018,9 @@
   /* =========================================================
    * Pengaturan: daftar -> sub-halaman
    * ========================================================= */
-  var SET_JUDUL = { akun: 'Akun', room: 'Room', pengurus: 'Pengurus', anggota: 'Kelola anggota', iuran: 'Nominal kas', data: 'Cadangan data', tampilan: 'Tampilan', tentang: 'Tentang', semua: 'Semua room', bayar: 'Metode bayar', fitur: 'Fitur room', kelola: 'Kelola room', tambah: 'Tambah room' };
+  var SET_JUDUL = { tautan: 'Penautan akun', akun: 'Akun', room: 'Room', pengurus: 'Pengurus', anggota: 'Kelola anggota', iuran: 'Nominal kas', data: 'Cadangan data', tampilan: 'Tampilan', tentang: 'Tentang', semua: 'Semua room', bayar: 'Metode bayar', fitur: 'Fitur room', kelola: 'Kelola room', tambah: 'Tambah room' };
   /* halaman yang dibuka dari folder "Kelola room" (tombol Kembali menuju folder itu) */
-  var KELOLA_ISI = ['fitur', 'pengurus', 'bayar', 'anggota', 'iuran', 'data'];
+  var KELOLA_ISI = ['fitur', 'pengurus', 'tautan', 'bayar', 'anggota', 'iuran', 'data'];
   var TEMA = ['auto', 'light', 'dark', 'sage-light', 'sage-dark', 'hitam', 'biru', 'mawar', 'eukaliptus', 'nordik'];
   var TEMA_BAR = { light: '#F2F4F1', dark: '#0F1613', hitam: '#000000', biru: '#222F4C', mawar: '#F6E7E3', eukaliptus: '#EBF0EC', nordik: '#EDF1F4', 'sage-light': '#F1F6EA', 'sage-dark': '#0F1613' };
   /* Tema Sage hanya ada di Material You; gaya lain memakai padanannya tanpa mengubah pilihan tersimpan */
@@ -3033,6 +3039,7 @@
     semua: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
     bayar: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h13v4"/><path d="M3 7v11a2 2 0 002 2h14a1 1 0 001-1v-9a1 1 0 00-1-1H5a2 2 0 01-2-2z"/><circle cx="16" cy="14.5" r="1"/></svg>',
     data: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>',
+    tautan: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg>',
     kelola: '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>',
     fitur: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="2.5"/></svg>',
     pengurus: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg>'
@@ -3273,7 +3280,7 @@
       var it = [['akun', 'Akun', u0 ? esc(u0.email || 'Sudah masuk') : 'Belum masuk'],
                 ['room', 'Room', KODE ? ((RNAMA || '') + ' · ' + KODE) : 'Masuk atau buat room']];
       if (isDev) it.push(['semua', 'Semua room', 'Khusus Dev: lihat dan masuk ke room mana pun']);
-      if (isHost || canEdit) it.push(['kelola', 'Kelola room', isHost ? 'Fitur, pengurus, metode bayar, dan anggota' : 'Anggota dan nominal kas']);
+      if (isHost || canEdit) it.push(['kelola', 'Kelola room', jmlMenunggu() ? jmlMenunggu() + ' ajuan penautan menunggu' : (isHost ? 'Fitur, pengurus, penautan akun, metode bayar, dan anggota' : 'Penautan akun, anggota, dan nominal kas')]);
       it.push(['tampilan', 'Tampilan', 'Gaya UI, tema warna, ukuran teks, dan mode hemat']);
       it.push(['tentang', 'Tentang', 'Versi dan privasi']);
       h = menuSet(it);
@@ -3281,6 +3288,7 @@
       var ff = fitur(), ik = [];
       if (isHost) ik.push(['fitur', 'Fitur room', ff.kas && ff.iuran ? 'Kas dan ' + NAMA_IB : (ff.iuran ? NAMA_IB : 'Kas')]);
       if (isHost) ik.push(['pengurus', 'Pengurus', 'Bendahara dan Host']);
+      if (canEdit) ik.push(['tautan', 'Penautan akun', jmlMenunggu() ? jmlMenunggu() + ' ajuan menunggu persetujuan' : 'Setujui akun yang mengajukan diri sebagai anggota']);
       if (isHost) ik.push(['bayar', 'Metode bayar', BAYAR && BAYAR.nomor ? BAYAR.dompet + ' \u00b7 sudah diatur' : 'Nomor dompet digital untuk kas']);
       if (canEdit) {
         ik.push(['anggota', 'Kelola anggota', 'Tambah dan impor anggota']);
@@ -3352,6 +3360,8 @@
             '<input id="pu" placeholder="Kode akun calon bendahara" autocomplete="off">' +
             '<input id="pn" placeholder="Nama panggilan" maxlength="30">' +
             '<button class="btn" type="button" data-a="pad">Tambah</button><p id="pmsg2" class="err"></p></div>';
+    } else if (sub === 'tautan') {
+      h = halamanTautan();
     } else if (sub === 'fitur') {
       var fx = fitur();
       h = '<div class="card"><h2>Fitur room</h2>' +
@@ -3795,6 +3805,101 @@
         btn.disabled = false;
       });
   }
+  /* ----- Pengurus: persetujuan penautan akun ke anggota. Aturan sebenarnya ada di firestore.rules (NIM wajib sama,
+   *       tautMid dibuat bersama akun, pengurus tidak boleh menyetujui ajuannya sendiri). ----- */
+  function langgananAkun() {
+    unsubAkuns = db.collection('akun').onSnapshot(function (s) {
+      AKUNS = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+      segarTautan();
+    }, function () { AKUNS = []; });
+    unsubTaut = db.collection('tautMid').onSnapshot(function (s) {
+      TAUTS = {}; s.docs.forEach(function (d) { TAUTS[d.id] = d.data().uid; });
+      segarTautan();
+    }, function () { TAUTS = {}; });
+  }
+  function segarTautan() { if (tab === 'set' && (sub === 'tautan' || sub === 'kelola' || !sub)) fSet(); }
+  function jmlMenunggu() { return canEdit ? AKUNS.filter(function (a) { return a.status === 'menunggu'; }).length : 0; }
+  function akunById(uid) { return AKUNS.filter(function (x) { return x.id === uid; })[0]; }
+  function namaAnggota(mid) { var m = M.filter(function (x) { return x.id === mid; })[0]; return m ? m.nama : 'anggota dihapus'; }
+  /** Riwayat (tanpa email, karena riwayat terbaca semua anggota). Gagal mencatat tidak membatalkan keputusan. */
+  function catatTautan(aksi, ket) {
+    db.collection('log').doc().set({ ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: 'anggota', uid: auth.currentUser.uid }).catch(function () {});
+    if (isDev) audit(KODE, RNAMA, aksi, ket);
+  }
+  function halamanTautan() {
+    var me = auth.currentUser ? auth.currentUser.uid : '';
+    var cmp = function (x, y) { return String(x.namaAkun || '').localeCompare(String(y.namaAkun || ''), 'id'); };
+    var menunggu = AKUNS.filter(function (a) { return a.status === 'menunggu'; }).sort(function (x, y) { return x.ts - y.ts; });
+    var aktif = AKUNS.filter(function (a) { return a.status === 'terverifikasi'; }).sort(cmp);
+    var lain = AKUNS.filter(function (a) { return a.status === 'ditolak' || a.status === 'perlu-ulang'; }).sort(cmp);
+    var info = function (a) { return '<b>' + esc(a.namaAkun) + (a.uid === me ? ' (kamu)' : '') + '</b><br><small class="sm">' + esc(a.email) + '</small>'; };
+    var h = '<div class="card"><h2>Ajuan menunggu</h2>' + (menunggu.length ? menunggu.map(function (a) {
+      var cocok = M.filter(function (m) { return m.nim === a.nim && !TAUTS[m.id]; });
+      var aksi;
+      if (a.uid === me) aksi = '<p class="sm">Ajuanmu sendiri harus disetujui pengurus lain (Host pembuat room tertaut otomatis saat room dibuat).</p>';
+      else if (cocok.length) aksi = '<div class="row">' + cocok.map(function (m) {
+        return '<button class="btn sm2" type="button" data-a="tsetuju" data-id="' + esc(a.id) + '" data-m="' + esc(m.id) + '">' +
+          (armed === 'ts' + a.id + m.id ? 'Yakin tautkan?' : 'Setujui sebagai ' + esc(m.nama)) + '</button>';
+      }).join('') + '</div>';
+      else aksi = '<p class="sm">Tidak ada anggota ber-NIM <b class="mono">' + esc(a.nim) + '</b> yang belum tertaut. Periksa daftar anggota, atau tolak agar pengguna memperbaiki NIM dan mengajukan ulang.</p>';
+      return '<div class="kv"><span>' + info(a) + '<br><small class="sm">NIM diajukan: <span class="mono">' + esc(a.nim) + '</span></small></span>' +
+        (a.uid === me ? '' : '<span class="acts"><button class="btn ghost sm2 del" type="button" data-a="ttolak" data-id="' + esc(a.id) + '">' + (armed === 'tt' + a.id ? 'Yakin?' : 'Tolak') + '</button></span>') +
+        '</div>' + aksi;
+    }).join('') : '<p class="sm">Tidak ada ajuan yang menunggu.</p>') +
+      '<p class="sm">NIM yang diajukan harus sama persis dengan NIM anggota yang dipilih. Bila salah ketik, tolak ajuannya: pengguna memperbaiki lalu mengajukan ulang.</p></div>';
+    h += '<div class="card"><h2>Akun tertaut</h2>' + (aktif.length ? aktif.map(function (a) {
+      return '<div class="kv"><span>' + info(a) + '<br><small class="sm">Anggota: ' + esc(namaAnggota(a.mid)) + '</small></span>' +
+        (a.uid === me ? '' : '<span class="acts"><button class="btn ghost sm2 del" type="button" data-a="tcabut" data-id="' + esc(a.id) + '">' + (armed === 'tc' + a.id ? 'Yakin cabut?' : 'Cabut') + '</button></span>') + '</div>';
+    }).join('') : '<p class="sm">Belum ada akun yang tertaut.</p>') +
+      '<p class="sm">Mencabut tautan membuat akun itu kehilangan akses sampai mengajukan ulang dan disetujui.</p></div>';
+    if (lain.length) h += '<div class="card"><h2>Ditolak atau dicabut</h2>' + lain.map(function (a) {
+      return '<div class="kv"><span>' + info(a) + '<br><small class="sm">' + (a.status === 'ditolak' ? 'Ditolak' : 'Dicabut') + ' &middot; NIM ' + esc(a.nim) + '</small></span>' +
+        '<span class="acts"><button class="btn ghost sm2 del" type="button" data-a="thapus" data-id="' + esc(a.id) + '">' + (armed === 'th2' + a.id ? 'Yakin?' : 'Hapus') + '</button></span></div>';
+    }).join('') + '</div>';
+    return h + '<p id="tmsg" class="err"></p>';
+  }
+  function pesanTautan(t) { var e = $('#tmsg'); if (e) { e.className = 'err'; e.textContent = t; } }
+  /** Setujui: akun -> terverifikasi + tautMid dalam SATU batch (aturan mewajibkan keduanya). */
+  function setujuiAjuan(uid, mid) {
+    var me = auth.currentUser.uid, a = akunById(uid), m = M.filter(function (x) { return x.id === mid; })[0];
+    if (!a || !m || a.status !== 'menunggu' || uid === me) return;
+    if (m.nim !== a.nim) { pesanTautan('NIM anggota tidak sama dengan NIM ajuan.'); return; }
+    if (TAUTS[mid]) { pesanTautan('Anggota itu sudah tertaut ke akun lain.'); return; }
+    var b = db.batch();
+    b.set(db.doc('akun/' + uid), { uid: a.uid, status: 'terverifikasi', nim: a.nim, namaAkun: a.namaAkun, email: a.email, ts: a.ts, mid: mid, oleh: me });
+    b.set(db.doc('tautMid/' + mid), { uid: uid, ts: Date.now(), oleh: me });
+    tulis(b.commit()).then(function (ok) {
+      if (ok) catatTautan('Tautkan akun anggota', a.namaAkun + ' ditautkan ke anggota ' + m.nama);
+      else pesanTautan('Gagal menyetujui. Mungkin anggota itu baru saja tertaut, atau izinmu tidak cukup.');
+    });
+  }
+  function tolakAjuan(uid) {
+    var me = auth.currentUser.uid, a = akunById(uid);
+    if (!a || a.status !== 'menunggu' || uid === me) return;
+    tulis(db.doc('akun/' + uid).set({ uid: a.uid, status: 'ditolak', nim: a.nim, namaAkun: a.namaAkun, email: a.email, ts: a.ts, oleh: me })).then(function (ok) {
+      if (ok) catatTautan('Tolak penautan akun', 'Ajuan ' + a.namaAkun + ' ditolak');
+      else pesanTautan('Gagal menolak ajuan.');
+    });
+  }
+  /** Cabut: akun -> perlu-ulang dan tautMid dihapus dalam SATU batch. */
+  function cabutTautan(uid) {
+    var me = auth.currentUser.uid, a = akunById(uid);
+    if (!a || a.status !== 'terverifikasi' || !a.mid || uid === me) return;
+    var b = db.batch(), nama = namaAnggota(a.mid);
+    b.set(db.doc('akun/' + uid), { uid: a.uid, status: 'perlu-ulang', nim: a.nim, namaAkun: a.namaAkun, email: a.email, ts: a.ts, oleh: me, tsPutus: Date.now() });
+    b.delete(db.doc('tautMid/' + a.mid));
+    tulis(b.commit()).then(function (ok) {
+      if (ok) catatTautan('Cabut tautan akun', 'Tautan ' + a.namaAkun + ' ke anggota ' + nama + ' dicabut');
+      else pesanTautan('Gagal mencabut tautan.');
+    });
+  }
+  /** Bersihkan akun yang ditolak/dicabut dari daftar (aturan hanya mengizinkan hapus akun yang tidak punya mid). */
+  function hapusAkunLain(uid) {
+    var a = akunById(uid);
+    if (!a || (a.status !== 'ditolak' && a.status !== 'perlu-ulang')) return;
+    tulis(db.doc('akun/' + uid).delete()).then(function (ok) { if (!ok) pesanTautan('Gagal menghapus.'); });
+  }
+
   /** Batalkan ajuan yang masih menunggu (aturan hanya mengizinkan hapus akun yang belum tertaut). */
   function batalAjuan() {
     var u = auth && auth.currentUser;
