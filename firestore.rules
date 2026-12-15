@@ -22,10 +22,13 @@ service cloud.firestore {
     function dev() { return masuk() && request.auth.uid == 'bjA3cKodmmfTmgh7tjWPdQoLmKb2'; }
 
     function roomRef(k) { return /databases/$(database)/documents/groups/$(k); }
+    // Rules tidak menghapus subkoleksi: dokumen akun/peran bisa tertinggal (yatim) setelah room dihapus.
+    // Hak non-Dev hanya berlaku selama dokumen room-nya masih ada.
+    function roomAda(k) { return exists(roomRef(k)); }
     function rolesDoc(k) { return get(/databases/$(database)/documents/groups/$(k)/akses/roles).data; }
     function peran(k) { return (request.auth.uid in rolesDoc(k)) ? rolesDoc(k)[request.auth.uid] : ''; }
-    function pengurus(k) { return dev() || (masuk() && peran(k) in ['host', 'bendahara']); }
-    function host(k) { return dev() || (masuk() && peran(k) == 'host'); }
+    function pengurus(k) { return dev() || (masuk() && roomAda(k) && peran(k) in ['host', 'bendahara']); }
+    function host(k) { return dev() || (masuk() && roomAda(k) && peran(k) == 'host'); }
     // jumlah pengurus = jumlah kunci peta peran, tidak menghitung 'label'
     function jmlPengurus(k) { return rolesDoc(k).keys().size() - ('label' in rolesDoc(k) ? 1 : 0); }
     // hanya Host yang menjadi satu-satunya pengurus
@@ -44,7 +47,7 @@ service cloud.firestore {
     function arsipRef(k, aid) { return /databases/$(database)/documents/groups/$(k)/klaimArsip/$(aid); }
     function buktiArsipRef(k, aid) { return /databases/$(database)/documents/groups/$(k)/klaimArsip/$(aid)/bukti/foto; }
     function terhubung(k) {
-      return masuk() && exists(akunRef(k, request.auth.uid))
+      return masuk() && roomAda(k) && exists(akunRef(k, request.auth.uid))
         && get(akunRef(k, request.auth.uid)).data.status == 'terverifikasi';
     }
     function midSaya(k) { return get(akunRef(k, request.auth.uid)).data.get('mid', ''); }
