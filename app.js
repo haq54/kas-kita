@@ -25,6 +25,9 @@
   var DEV_UID = 'bjA3cKodmmfTmgh7tjWPdQoLmKb2';   // pemilik aplikasi; izin sebenarnya ada di firestore.rules
   var isDev = false, devEdit = false, devKuasa = false;
   var KODE = '', RNAMA = '', pesanRoom = '', ROLES = {}, isHost = false, fdb = null, unsubRoles = null;
+  // Gerbang akses: dokumen akun/{uid} milik pengguna (status penautan ke anggota) dan penanda pemuatan
+  var AKUN = null, akunMuat = false, rolesMuat = false, unsubAkun = null, uidSebelum = null;
+  var roomMulai = false, dataMulai = false, mulaiData = null, mulaiRoomDoc = null;
   var ALFABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // tanpa I, O (mirip 1, 0)
   var LOG = [];                      // riwayat perubahan
   var CFG = { base: 10000, naik: [] };
@@ -213,7 +216,7 @@
   function simpan(isi, aksi, ket, logId) {
     var b = db.batch();
     isi(b);
-    b.set(logId ? db.collection('log').doc(logId) : db.collection('log').doc(), { ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi) });
+    b.set(logId ? db.collection('log').doc(logId) : db.collection('log').doc(), { ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi), uid: auth.currentUser.uid });
     if (isDev) audit(KODE, RNAMA, aksi, ket, b);
     return tulis(b.commit());
   }
@@ -432,6 +435,7 @@
   function masukRoom() {
     var k = ambilKode($('#rk').value), msg = $('#rmsg');
     if (!kodeSah(k)) { msg.className = 'err'; msg.textContent = 'Kode terdiri dari 6 sampai 8 huruf atau angka.'; return; }
+    if (!(auth && auth.currentUser)) { msg.className = 'err'; msg.textContent = 'Masuk dengan akun Google dulu untuk bergabung ke room.'; bukaLogin(); return; }
     msg.className = 'sm'; msg.textContent = 'Mencari room…';
     fdb.collection('groups').doc(k).get().then(function (s) {
       if (!s.exists) { msg.className = 'err'; msg.textContent = 'Kode tidak ditemukan. Periksa lagi kodenya.'; return; }
@@ -456,14 +460,25 @@
       var roles = { label: {} };
       roles[u.uid] = 'host';
       roles.label[u.uid] = u.email || 'Host';
-      b.set(root, { nama: nama, pembuat: u.uid, dibuat: Date.now() });
+      b.set(root, { nama: nama, dibuat: Date.now() });                      // dokumen room: hanya nama dan dibuat (terbaca semua pengguna login)
+      b.set(root.collection('akses').doc('pembuat'), { uid: u.uid });        // UID pembuat: hanya terbaca pengurus
       b.set(root.collection('akses').doc('roles'), roles);
       return b.commit();
     }).then(function () {
-      var r = ruang(kodeBaru), b2 = fdb.batch();
-      b2.set(r.doc('cfg/main'), { base: nomAwal || (periode === 'minggu' ? 5000 : 10000), naik: [], periode: periode, tipeAnggota: kelompok ? 'kelompok' : 'individu' });
-      b2.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama + (nomAwal ? ' (nominal ' + rp(nomAwal) + ')' : '') });
+      // Host pembuat menautkan dirinya ke anggota BARU yang dibuat di batch yang sama (keputusan C); dokumen roles sudah ada.
+      var r = ruang(kodeBaru), b2 = fdb.batch(), ts = Date.now(), mref = r.collection('members').doc(), mid = mref.id;
+      var namaHost = (u.displayName || (u.email || '').split('@')[0] || 'Host').trim().slice(0, 100) || 'Host';
+      var mulai = today().slice(0, 7), dm = { nama: namaHost, nim: '', mulai: mulai, aktif: true, ts: ts };
+      if (kelompok) dm.jumlah = [{ dari: mulai, n: 1 }];
+      b2.set(mref, dm);
+      b2.set(r.doc('akun/' + u.uid), { uid: u.uid, status: 'terverifikasi', nim: '', namaAkun: namaHost, email: u.email, ts: ts, mid: mid, oleh: u.uid });
+      b2.set(r.doc('tautMid/' + mid), { uid: u.uid, ts: ts, oleh: u.uid });
       return b2.commit();
+    }).then(function () {
+      var r = ruang(kodeBaru), b3 = fdb.batch();
+      b3.set(r.doc('cfg/main'), { base: nomAwal || (periode === 'minggu' ? 5000 : 10000), naik: [], periode: periode, tipeAnggota: kelompok ? 'kelompok' : 'individu' });
+      b3.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama + (nomAwal ? ' (nominal ' + rp(nomAwal) + ')' : ''), uid: u.uid });
+      return b3.commit();
     }).then(function () { pilihRoom(kodeBaru, nama); })
       .catch(function () {
         tombol.disabled = false;
@@ -924,7 +939,8 @@
 
   /* ----- Kotak sapaan (header) ----- */
   function labelPeran() { return isDev ? 'Dev' : isHost ? 'Host' : canEdit ? 'Bendahara' : 'Tamu'; }
-  function akuId() { return KODE ? (lsGet('kk-aku-' + KODE) || '') : ''; }
+  /** Identitas anggota = hasil penautan yang disetujui pengurus (dokumen akun/{uid} di server), BUKAN pilihan di LocalStorage. */
+  function akuId() { return AKUN && AKUN.status === 'terverifikasi' ? (AKUN.mid || '') : ''; }
   function nickAku() { return KODE ? (lsGet('kk-nick-' + KODE) || '') : ''; }
   function depan(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
   /** Nama yang ditampilkan untuk anggota tertaut: nickname jika ada, jika tidak nama asli. */
@@ -1111,7 +1127,7 @@
       mk.addEventListener('click', function (e) { e.stopPropagation(); bukaPilihMaskot(); });
       mk.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bukaPilihMaskot(); } });
     })();
-    $('#hedit').onclick = function () { if (akuAnggota()) bukaMenuGanti(); else bukaPilihAnggota(); };   /* pensil: nickname bila sudah tertaut, kalau belum pilih nama dulu */
+    $('#hedit').onclick = function () { if (akuAnggota()) bukaMenuGanti(); };   /* pensil: nickname, hanya bila akun sudah tertaut ke anggota */
     ['#rpill', '#role', '#hedit'].forEach(function (q) {
       var el = $(q), lepas = function () { el.classList.remove('tekan'); };
       el.addEventListener('pointerdown', function (e) { e.stopPropagation(); el.classList.add('tekan'); });   /* tidak tembus ke kotak; efek tekan tombol sendiri */
@@ -1218,6 +1234,7 @@
     var v = $('#view');
 
     if (tab === 'set') { fSet(); return; }
+    if (gerbang()) return;   // login wajib dan akun harus tertaut ke anggota sebelum data room dimuat
     if (!siap()) { v.innerHTML = '<p class="sm">Memuat…</p>'; return; }
     if (mode() === 'iuran') { showI(); return; }
 
@@ -1350,9 +1367,9 @@
   function kartuSaya() {
     var a = akuAnggota();
     var h = '<div class="card kks"><div class="kkh"><span class="lab">Status kas saya</span>' +
-      (a ? '' : '<button class="btn ghost sm2" type="button" data-a="kkpilih">Pilih</button>') + '</div>';
+      '</div>';
     if (!a) {
-      return h + '<span class="big mono">Belum dipilih</span><p class="sm">Ketuk Pilih untuk memilih namamu dan melihat status kasmu.</p>' +
+      return h + '<span class="big mono">Belum tertaut</span><p class="sm">Akunmu belum tertaut ke data anggota di room ini.</p>' +
         '<div class="grid"><div><span class="lab">Total terbayar</span><div class="mono">-</div></div><div><span class="lab">Lunas s.d.</span><div class="mono">-</div></div></div></div>';
     }
     var st = statusSaya(a);
@@ -1403,11 +1420,11 @@
     });
   }
   function bukaMenuGanti() {
-    var a = akuAnggota(); if (!a) { bukaPilihAnggota(); return; }
+    var a = akuAnggota(); if (!a) return;
     lbBuka('Ganti', false, function (l) {
       l.innerHTML = '';
       [['Nickname', 'Nama panggilan di kartu dan sapaan: ' + namaTampil(a), bukaNickname],
-       ['Anggota tertaut', 'Saat ini: ' + a.nama, bukaPilihAnggota]].forEach(function (o) {
+       ['Anggota tertaut', 'Saat ini: ' + a.nama + ' (hanya pengurus yang bisa mengubah tautan)', function () {}]].forEach(function (o) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'sho';
         var sp = document.createElement('span'), t = document.createElement('span'), sm = document.createElement('small');
         t.textContent = o[0]; sm.textContent = o[1]; sp.appendChild(t); sp.appendChild(sm); b.appendChild(sp);
@@ -1659,7 +1676,7 @@
         '<div class="row"><button class="btn" type="button" data-a="bys">Salin nomor</button><button class="btn ghost" type="button" data-a="byx">Sembunyikan</button></div>' +
         '<p class="sm">Setelah transfer: simpan screenshot bukti dan konfirmasi langsung ke bendahara.</p>';
       if (!kl) {   /* anggota, bendahara, Host, dan Dev yang juga anggota: semua bisa mengirim klaim bayar */
-        if (!akuAnggota()) h += '<p class="sm">Mau kirim klaim bayar? Pilih namamu dulu di tab Anggota (tombol "Ini aku").</p>';
+        if (!akuAnggota()) h += '<p class="sm">Klaim bayar hanya bisa dikirim setelah akunmu tertaut ke data anggota (disetujui pengurus).</p>';
         else {
           var kj = kForm.j !== '' ? kForm.j : String(tagihanPer(akuAnggota(), cur()));
           h += '<h3 style="margin:10px 0 0">Saya sudah bayar</h3>' +
@@ -1737,7 +1754,7 @@
           : '') +
         '</div>';
     }).join('');
-    var aku = '<div class="row"><button class="btn ghost sm2" type="button" data-a="aku" data-id="' + m.id + '">' + (akuId() === m.id ? 'Bukan aku' : 'Ini aku') + '</button></div>';
+    var aku = '';   // tombol "Ini aku" dihapus: identitas anggota kini ditentukan penautan akun yang disetujui pengurus
     var h = '<div class="det">' + tabel + info + aku + riwayat;
     if (canEdit) {
       h += blokEdit(m, bayar.length > 0 || IP.some(function (z) { return z.mid === m.id; }),
@@ -1778,6 +1795,9 @@
     // aksi yang boleh dipakai siapa saja
     if (a === 'sback') { kembaliSet(); return; }
     if (a === 'in') { bukaLogin(); return; }
+    if (a === 'lg') { loginGoogle(b, function (m) { var g = $('#gmsg'); if (g) g.textContent = m; }); return; }
+    if (a === 'ajuan') { kirimAjuan(b); return; }
+    if (a === 'ajb') { batalAjuan(); return; }
     var th = b.dataset.t, uk = b.dataset.u;
     if (b.dataset.kat !== undefined) { uiKat = (uiKat === b.dataset.kat) ? '' : b.dataset.kat; fSet(); return; }
     if (b.dataset.ui) { lsSet('kk-ui', b.dataset.ui); fSet(); return; }
@@ -1838,8 +1858,6 @@
     if (a === 'ibk') { ibMenu = false; iSel = ''; fill(); window.scrollTo(0, 0); return; }
     if (a === 'ibu') { unduhRekapIB(id); return; }
     if (a === 'ibua') { unduhRekapSemuaIB(); return; }
-    if (a === 'aku') { var ak = b.dataset.id; if (akuId() === ak) pilihAku(''); else pilihAku(ak); return; }
-    if (a === 'kkpilih') { bukaPilihAnggota(); return; }
     if (a === 'kkganti') { bukaMenuGanti(); return; }
     if (a === 'xc') { unduhRekap(); return; }
     if (a === 'xp') { cetakRekap(); return; }
@@ -3280,7 +3298,7 @@
         ? '<p>' + esc(u1.email || 'Sudah masuk') + '</p>' +
           '<p class="sm">Peran di room ini: <b>' + namaPeran() + '</b></p>' +
           '<button class="btn ghost" type="button" data-a="out">' + (armed === 'out' ? 'Yakin keluar?' : 'Keluar') + '</button>'
-        : '<p class="sm">Masuk atau daftar akun untuk membuat room atau menjadi pengurus. Anggota biasa tidak perlu akun.</p>' +
+        : '<p class="sm">Masuk dengan akun Google untuk membuat room, bergabung ke room, atau menjadi pengurus.</p>' +
           '<button class="btn" type="button" data-a="in">Masuk atau daftar</button>') + '</div>' +
         (u1 ? '<div class="card"><h2>Kode akun</h2>' +
           '<p class="sm">Berikan kode ini ke Host supaya kamu bisa diangkat menjadi bendahara.</p>' +
@@ -3709,6 +3727,84 @@
   function bukaLogin() { $('#lgn').hidden = false; $('#lgGoogle').focus(); }
   function tutupLogin() { $('#lgn').hidden = true; $('#lgErr').textContent = ''; }
 
+  /* =========================================================
+   * Gerbang akses: login Google wajib, lalu akun harus tertaut ke SATU anggota yang disetujui pengurus.
+   * Data room (anggota, kas, klaim) baru dimuat setelah status 'ok'. Aturan sebenarnya ada di firestore.rules;
+   * layar ini hanya mengarahkan pengguna, bukan sumber otorisasi.
+   * ========================================================= */
+  function pengurusKini() { var u = auth && auth.currentUser; return !!u && (ROLES[u.uid] === 'host' || ROLES[u.uid] === 'bendahara'); }
+  /** Status akses di room aktif: ok | muat | tamu | ajukan | menunggu | ditolak | ulang */
+  function statusAkses() {
+    var u = auth && auth.currentUser;
+    if (!KODE || !db) return 'ok';              // tanpa room aktif, layar Pengaturan > Room yang berlaku
+    if (!authSiap) return 'muat';
+    if (!u) return 'tamu';
+    if (u.uid === DEV_UID) return 'ok';
+    if (!akunMuat || !rolesMuat) return 'muat';
+    if (pengurusKini()) return 'ok';
+    if (!AKUN) return 'ajukan';
+    return { 'terverifikasi': 'ok', 'menunggu': 'menunggu', 'ditolak': 'ditolak', 'perlu-ulang': 'ulang' }[AKUN.status] || 'ajukan';
+  }
+  /** true = layar gerbang sudah digambar (data room jangan ditampilkan); false = lolos, data room dimuat sekali. */
+  function gerbang() {
+    var s = statusAkses(), v = $('#view');
+    if (s === 'ok') { if (mulaiData && !dataMulai) mulaiData(); return false; }
+    document.body.classList.remove('sambut');
+    var u = auth && auth.currentUser, nm = esc(RNAMA || KODE);
+    if (s === 'muat') { v.innerHTML = '<p class="sm">Memuat…</p>'; return true; }
+    if (s === 'tamu') {
+      v.innerHTML = '<div class="wrap"><div class="card"><h2>' + nm + '</h2>' +
+        '<p class="sm">Masuk dengan akun Google untuk melihat kas room ini.</p>' +
+        '<button class="btn gbtn" type="button" data-a="lg">' + LOGO_G + '<span>Masuk dengan Google</span></button>' +
+        '<p id="gmsg" class="err"></p></div></div>';
+      return true;
+    }
+    if (s === 'menunggu') {
+      v.innerHTML = '<div class="wrap"><div class="card"><h2>Menunggu persetujuan</h2>' +
+        '<p class="sm">Ajuanmu ke room ' + nm + ' sudah terkirim. Pengurus akan memeriksa datamu lalu menautkan akunmu ke daftar anggota. Halaman ini berubah sendiri setelah disetujui.</p>' +
+        '<p class="sm">Kode yang kamu isi: <b class="mono">' + esc(AKUN.nim) + '</b></p>' +
+        '<button class="btn ghost" type="button" data-a="ajb">Batalkan ajuan</button>' +
+        '<p id="gmsg" class="err"></p></div></div>';
+      return true;
+    }
+    // ajukan | ditolak | ulang
+    var info = s === 'ditolak' ? '<div class="alert red">Ajuanmu ditolak. Periksa NIM dan namamu, lalu ajukan ulang.</div>'
+      : s === 'ulang' ? '<div class="alert red">Tautan akunmu ke anggota dicabut pengurus. Ajukan ulang bila perlu.</div>' : '';
+    var nim0 = AKUN ? (AKUN.nim || '') : '', nama0 = AKUN ? (AKUN.namaAkun || '') : ((u && u.displayName) || '');
+    v.innerHTML = '<div class="wrap">' + info + '<div class="card"><h2>' + nm + '</h2>' +
+      '<p class="sm">Kamu masuk sebagai <b>' + esc((u && u.email) || '') + '</b>. Untuk melihat kas, tautkan akunmu ke datamu di daftar anggota. Isi NIM (atau kode anggota) persis seperti yang didaftarkan pengurus.</p>' +
+      '<input id="ajn" placeholder="Nama lengkap" maxlength="100" autocomplete="name" value="' + esc(nama0) + '">' +
+      '<input id="aji" placeholder="NIM / kode anggota" maxlength="30" autocomplete="off" value="' + esc(nim0) + '">' +
+      '<button class="btn" type="button" data-a="ajuan">Ajukan penautan</button><p id="gmsg" class="err"></p></div></div>';
+    return true;
+  }
+  /** Ajukan (atau ajukan ulang) penautan: status 'menunggu'. UID dan email diambil dari sesi login, bukan dari isian. */
+  function kirimAjuan(btn) {
+    var u = auth && auth.currentUser, g = $('#gmsg');
+    if (!u || !db || !g) return;
+    var nama = ($('#ajn').value || '').trim().replace(/\s+/g, ' ').slice(0, 100), nim = ($('#aji').value || '').trim();
+    g.className = 'err';
+    if (!nama) { g.textContent = 'Isi nama lengkapmu.'; return; }
+    if (!nim) { g.textContent = 'Isi NIM atau kode anggota.'; return; }
+    if (nim.length > 30) { g.textContent = 'NIM atau kode maksimal 30 karakter.'; return; }
+    if (!u.email) { g.textContent = 'Akun Google ini tidak punya alamat email.'; return; }
+    g.className = 'sm'; g.textContent = 'Mengirim…'; btn.disabled = true;
+    db.doc('akun/' + u.uid).set({ uid: u.uid, status: 'menunggu', nim: nim, namaAkun: nama, email: u.email, ts: Date.now() })
+      .catch(function () {
+        var g2 = $('#gmsg'); if (g2) { g2.className = 'err'; g2.textContent = 'Gagal mengirim. Cek internet, lalu coba lagi.'; }
+        btn.disabled = false;
+      });
+  }
+  /** Batalkan ajuan yang masih menunggu (aturan hanya mengizinkan hapus akun yang belum tertaut). */
+  function batalAjuan() {
+    var u = auth && auth.currentUser;
+    if (!u || !db || !AKUN || AKUN.status !== 'menunggu') return;
+    if (!window.confirm('Batalkan ajuan penautan?')) return;
+    db.doc('akun/' + u.uid).delete().catch(function () {
+      var g = $('#gmsg'); if (g) { g.className = 'err'; g.textContent = 'Gagal membatalkan. Coba lagi.'; }
+    });
+  }
+
   /* Satu-satunya metode login: akun Google (popup). */
   /** Buka popup Google. btn = tombol pemicu (dinonaktifkan sementara), galat(pesan) = tempat menampilkan galat ('' = tidak ada galat). */
   function loginGoogle(btn, galat) {
@@ -3797,19 +3893,32 @@
 
     auth.onAuthStateChanged(function (u) {
       authSiap = true;
+      // ganti akun atau keluar setelah data dimuat: muat ulang halaman agar tidak ada data/langganan akun sebelumnya yang tersisa
+      var uidBaru = u ? u.uid : '';
+      if (uidSebelum !== null && uidBaru !== uidSebelum && (dataMulai || roomMulai)) { muatUlang(); return; }
+      uidSebelum = uidBaru;
       if (unsubRoles) { unsubRoles(); unsubRoles = null; }
-      ROLES = {};
+      if (unsubAkun) { unsubAkun(); unsubAkun = null; }
+      ROLES = {}; AKUN = null; akunMuat = false; rolesMuat = false;
       if (u && db) {
+        if (mulaiRoomDoc) mulaiRoomDoc();
         unsubRoles = db.doc('akses/roles').onSnapshot(function (s) {
-          ROLES = s.exists ? s.data() : {};
+          ROLES = s.exists ? s.data() : {}; rolesMuat = true;
           terapkanPeran();
-        }, function () { ROLES = {}; terapkanPeran(); });
+        }, function () { ROLES = {}; rolesMuat = true; terapkanPeran(); });   // bukan anggota/pengurus: tidak boleh membaca peran
+        unsubAkun = db.doc('akun/' + u.uid).onSnapshot(function (s) {
+          AKUN = s.exists ? s.data() : null; akunMuat = true;
+          terapkanPeran();
+        }, function () { AKUN = null; akunMuat = true; terapkanPeran(); });
       }
       terapkanPeran();
     });
 
     if (!KODE) { tab = 'set'; sub = 'room'; show(); return; }
 
+    // Dokumen room hanya bisa dibaca pengguna yang sudah login, jadi langganannya dimulai setelah login (mulaiRoomDoc).
+    mulaiRoomDoc = function () {
+    if (roomMulai) return; roomMulai = true;
     fdb.collection('groups').doc(KODE).onSnapshot(function (s) {
       if (s.exists) {
         RNAMA = s.data().nama || KODE;
@@ -3822,7 +3931,11 @@
         openSet('room');
       }
     }, function () {});
+    };
 
+    // Data room (anggota, kas, klaim, dst.) hanya dimuat sekali, setelah gerbang() menyatakan akun berhak (mulaiData).
+    mulaiData = function () {
+    if (dataMulai) return; dataMulai = true;
     loadTimer = setTimeout(function () {
       note('Data belum terjangkau, mungkin belum yang terbaru.');
     }, 10000);
@@ -3891,6 +4004,7 @@
       BAYAR = s.exists ? s.data() : null;
       if (!cfgPertama) { if (tab === 'set' && sub === 'bayar') fSet(); else fill(); }
     }, function () {});
+    };
   }
 
   init();
