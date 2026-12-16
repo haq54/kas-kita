@@ -1038,8 +1038,8 @@ test('Kode Anggota berformat bebas: huruf, angka, campuran, dan pendek diterima;
 test('isi kode kosong seperti aplikasi: update nim lewat batch oleh Host dan Bendahara, field lain tetap; anggota biasa ditolak', async () => {
   await seed(async (db) => { for (const id of ['m3', 'm4']) await db.doc(P('members/' + id)).update({ nim: '' }); });
   for (const [u, id, kode] of [['uHost', 'm3', 'Q7K2M'], ['uBen', 'm4', 'R8T3N']]) {
-    const b = ctx(u).batch();
-    b.update(ctx(u).doc(P('members/' + id)), { nim: kode });
+    const db = ctx(u), b = db.batch();
+    b.update(db.doc(P('members/' + id)), { nim: kode });
     await assertSucceeds(b.commit());
     const d = await bacaDokumen(P('members/' + id));
     assert.equal(d.nim, kode);
