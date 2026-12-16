@@ -1020,3 +1020,72 @@ test('Host biasa tidak bisa menghapus room atau melihat daftar semua room', asyn
   await assertFails(ctx('uHost').doc(`groups/${K}`).delete());
   await assertFails(ctx('uHost').collection('groups').get());
 });
+
+// ---- Kode Anggota (pengganti istilah NIM): format bebas, bisa diisi acak oleh sistem lalu dipakai untuk penautan ----
+async function bacaDokumen(path) {
+  let d;
+  await env.withSecurityRulesDisabled(async (c) => { const s = await c.firestore().doc(path).get(); d = s.exists ? s.data() : null; });
+  return d;
+}
+test('Kode Anggota berformat bebas: huruf, angka, campuran, dan pendek diterima; lebih dari 30 karakter ditolak', async () => {
+  const h = ctx('uHost');
+  for (const [id, kode] of [['m1', 'AB'], ['m2', 'KT7M4'], ['m3', '12'], ['m4', 'x'.repeat(30)]]) {
+    await assertSucceeds(h.doc(P('members/' + id)).update({ nim: kode }));
+  }
+  await assertFails(h.doc(P('members/m3')).update({ nim: 'x'.repeat(31) }));
+  await assertFails(h.doc(P('members/m3')).update({ nim: 123 }));   // harus string
+});
+test('isi kode kosong seperti aplikasi: update nim lewat batch oleh Host dan Bendahara, field lain tetap; anggota biasa ditolak', async () => {
+  await seed(async (db) => { for (const id of ['m3', 'm4']) await db.doc(P('members/' + id)).update({ nim: '' }); });
+  for (const [u, id, kode] of [['uHost', 'm3', 'Q7K2M'], ['uBen', 'm4', 'R8T3N']]) {
+    const b = ctx(u).batch();
+    b.update(ctx(u).doc(P('members/' + id)), { nim: kode });
+    await assertSucceeds(b.commit());
+    const d = await bacaDokumen(P('members/' + id));
+    assert.equal(d.nim, kode);
+    assert.equal(d.aktif, true);
+    assert.equal(d.mulai, '2026-01');
+  }
+  await assertFails(ctx('uA').doc(P('members/m3')).update({ nim: 'ZZZZZ' }));
+  await assertFails(ctx('uP').doc(P('members/m3')).update({ nim: 'ZZZZZ' }));
+});
+test('isi kode kosong untuk 400 anggota dalam satu batch lolos (batas panggilan akses dokumen Rules)', async () => {
+  await seed(async (db) => {
+    for (let a = 0; a < 400; a += 200) {
+      const b = db.batch();
+      for (let i = a; i < a + 200; i++) b.set(db.doc(P('members/bulk' + i)), Object.assign(member('Bulk ' + i), { nim: '' }));
+      await b.commit();
+    }
+  });
+  const h = ctx('uHost'), b = h.batch();
+  for (let i = 0; i < 400; i++) b.update(h.doc(P('members/bulk' + i)), { nim: String(10000 + i) });
+  await assertSucceeds(b.commit());
+  assert.equal((await bacaDokumen(P('members/bulk399'))).nim, '10399');
+});
+test('penautan dengan Kode Anggota huruf-angka: cocok persis disetujui; beda huruf besar/kecil dan ajuan kosong ditolak', async () => {
+  await seed(async (db) => {
+    await db.doc(P('members/m3')).update({ nim: 'KT7M4' });
+    await db.doc(P('akun/uP')).set(akunMenunggu('uP', 'KT7M4'));
+  });
+  const h = ctx('uHost');
+  const setuju = (nim) => { const b = h.batch(); b.set(h.doc(P('akun/uP')), Object.assign(akunV('uP', 'm3', 'uHost'), { nim })); b.set(h.doc(P('tautMid/m3')), { uid: 'uP', ts: 1, oleh: 'uHost' }); return b.commit(); };
+  await assertFails(setuju('kt7m4'));
+  await assertSucceeds(setuju('KT7M4'));
+  await assertFails(ctx('uQ').doc(P('akun/uQ')).set(akunMenunggu('uQ', '')));   // ajuan tanpa kode tetap ditolak
+});
+test('anggota ber-kode kosong baru bisa ditautkan setelah Host mengisi kodenya (alur kode acak)', async () => {
+  await seed(async (db) => {
+    await db.doc(P('members/mK')).set(Object.assign(member('Kel 1'), { nim: '' }));
+    await db.doc(P('akun/uP')).set(akunMenunggu('uP', 'Q7K2M'));
+  });
+  const h = ctx('uHost');
+  const setuju = () => { const b = h.batch(); b.set(h.doc(P('akun/uP')), Object.assign(akunV('uP', 'mK', 'uHost'), { nim: 'Q7K2M' })); b.set(h.doc(P('tautMid/mK')), { uid: 'uP', ts: 1, oleh: 'uHost' }); return b.commit(); };
+  await assertFails(setuju());                                              // kode anggota masih kosong
+  await assertSucceeds(h.doc(P('members/mK')).update({ nim: 'Q7K2M' }));   // Host mengisi kode acak
+  await assertSucceeds(setuju());
+});
+test('mengubah kode anggota yang sudah tertaut diizinkan dan tidak memutus tautan', async () => {
+  await assertSucceeds(ctx('uHost').doc(P('members/m1')).update({ nim: 'BARU1' }));
+  assert.equal((await bacaDokumen(P('tautMid/m1'))).uid, 'uA');
+  await assertSucceeds(ctx('uA').doc(P('members/m1')).get());
+});
