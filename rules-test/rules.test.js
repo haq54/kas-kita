@@ -1089,3 +1089,16 @@ test('mengubah kode anggota yang sudah tertaut diizinkan dan tidak memutus tauta
   assert.equal((await bacaDokumen(P('tautMid/m1'))).uid, 'uA');
   await assertSucceeds(ctx('uA').doc(P('members/m1')).get());
 });
+test('anggota kelompok berkode: nim dan jumlah orang sekaligus diterima; kode kelompok yang kosong diisi lalu bisa ditautkan', async () => {
+  const h = ctx('uHost');
+  await assertSucceeds(h.doc(P('members/mKel')).set({ nama: 'Kelas A', nim: 'K7M2', mulai: '2026-01', aktif: true, ts: 1, jumlah: [{ dari: '2026-01', n: 30 }] }));
+  await seed(async (db) => {
+    await db.doc(P('members/mKel2')).set({ nama: 'Kelas B', nim: '', mulai: '2026-01', aktif: true, ts: 1, jumlah: [{ dari: '2026-01', n: 25 }] });
+    await db.doc(P('akun/uP')).set(akunMenunggu('uP', 'R8T3N'));
+  });
+  const setuju = () => { const b = h.batch(); b.set(h.doc(P('akun/uP')), Object.assign(akunV('uP', 'mKel2', 'uHost'), { nim: 'R8T3N' })); b.set(h.doc(P('tautMid/mKel2')), { uid: 'uP', ts: 1, oleh: 'uHost' }); return b.commit(); };
+  await assertFails(setuju());
+  await assertSucceeds(h.doc(P('members/mKel2')).update({ nim: 'R8T3N' }));
+  await assertSucceeds(setuju());
+  assert.equal((await bacaDokumen(P('members/mKel2'))).jumlah[0].n, 25);
+});

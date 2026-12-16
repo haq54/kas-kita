@@ -2236,8 +2236,12 @@
       .map(function (l) {
         l = l.replace(/^\d{1,3}[.)]\s+/, '');                 // buang nomor urut
         if (KELOMPOK()) {                                     // format: Nama kelompok, jumlah orang
-          var g = l.match(/^(.*?)\s*[\t,;|]\s*(\d+)\s*$/);
-          return { nama: (g ? g[1] : l).replace(/\s+/g, ' ').trim(), nim: '', orang: g ? bacaJumlah(g[2]) : 0 };
+          var g = l.match(/^(.*?)\s*[\t,;|]\s*(\d+)\s*$/), nk = (g ? g[1] : l), kk = '';
+          if (kodeTampil()) {                                 // kode opsional di antara nama dan jumlah: "Kelas A, K7M2, 30"
+            var pc = nk.match(/^(.*?)\s*[\t,;|]\s*([^\t,;|]+?)\s*$/);
+            if (pc && pc[2].length <= 30) { nk = pc[1]; kk = pc[2].trim(); }
+          }
+          return { nama: nk.replace(/\s+/g, ' ').trim(), nim: kk, orang: g ? bacaJumlah(g[2]) : 0 };
         }
         var nim = '', sisa = l, huruf = kodeTampil() && kodeJenis() === 'huruf', cocok = huruf ? null : l.match(/\d{5,}/);
         if (huruf) {
@@ -2254,6 +2258,11 @@
           // kode pendek di akhir baris: setelah tab/koma, setelah spasi (2111, A-12), atau menempel di nama (Haha3333)
           var akhir = l.match(/[\t,;|]\s*([^\t,;|]*\d[^\t,;|]*)$/) || l.match(/\s([^\s,;|]*\d[^\s,;|]*)$/) || l.match(/[a-z.](\d{3,})$/i);
           if (akhir && akhir[1].trim().length <= 30) { nim = akhir[1].trim(); sisa = l.slice(0, l.length - akhir[1].length); }
+          else if (kodeJenis() === 'huruf-angka') {
+            // kode huruf-angka yang kebetulan tanpa digit (AB, KMPQR): hanya diambil bila dipisah koma, tab, titik koma, atau garis tegak
+            var hk2 = l.match(/[\t,;|]\s*([A-Za-z]+)\s*$/);
+            if (hk2) { nim = hk2[1]; sisa = l.slice(0, l.length - hk2[0].length); }
+          }
         }
         var nama = sisa
           .replace(/[\t,;|]+/g, ' ')
@@ -2266,7 +2275,7 @@
 
   function pratinjauImpor() {
     var seen = {}, urutNama = {};
-    var pk = kodeTampil() && !KELOMPOK();
+    var pk = kodeTampil();
     PV = parseImpor($('#ib').value).map(function (r) {
       var s = 'ok', w = '';
       if (!pk) r.nim = '';                      // kolom kode disembunyikan: hanya nama yang diimpor
@@ -3512,10 +3521,12 @@
             '<button class="btn" type="button" data-a="aok">Tambah</button><p id="amsg" class="err"></p>' +
           '</div>' +
           '<div class="card"><h2>Impor massal</h2>' +
-            '<p class="sm">' + (kodeTampil()
-                            ? 'Tempel satu anggota per baris (nama dan ' + esc(labelKode()) + ', dipisah spasi, tab, atau koma).'
+            '<p class="sm">' + (KELOMPOK()
+              ? (kodeTampil() ? 'Tempel satu kelompok per baris: nama, ' + esc(labelKode()) + ', lalu jumlah orang, dipisah koma atau tab. ' + esc(labelKode()) + ' boleh dikosongkan lalu diisi dengan Acak kode.'
+                : 'Tempel satu kelompok per baris: nama, lalu jumlah orang, dipisah koma atau tab.')
+              : kodeTampil() ? 'Tempel satu anggota per baris (nama dan ' + esc(labelKode()) + ', dipisah spasi, tab, atau koma).'
               : 'Tempel satu nama anggota per baris.') + ' Nomor urut di depan diabaikan.</p>' +
-            '<textarea id="ib" placeholder="' + (KELOMPOK() ? 'Kelas A, 30&#10;Kelas B, 25' : kodeTampil() ? 'Ahmad Haqi, 2021001&#10;Budi Santoso, 2021002' : 'Ahmad Haqi&#10;Budi Santoso') + '"></textarea>' +
+            '<textarea id="ib" placeholder="' + (KELOMPOK() ? (kodeTampil() ? 'Kelas A, K7M2, 30&#10;Kelas B, R8T3, 25' : 'Kelas A, 30&#10;Kelas B, 25') : kodeTampil() ? 'Ahmad Haqi, 2021001&#10;Budi Santoso, 2021002' : 'Ahmad Haqi&#10;Budi Santoso') + '"></textarea>' +
             '<div class="row"><label class="sm">Mulai ditagih ' + (MINGGU() ? '(tanggal, dihitung dari Senin)' : 'bulan') + '<input id="im" type="' + (MINGGU() ? 'date' : 'month') + '" value="' + (MINGGU() ? today() : cur()) + '"></label></div>' +
             '<div id="ipv"></div>' +
             '<div class="row"><button class="btn ghost" type="button" data-a="ipr">Pratinjau</button>' +
