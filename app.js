@@ -3290,7 +3290,7 @@
   function fSet() {
     document.body.classList.remove('sambut');
     renderNav();
-    if (!KODE) sub = 'room';
+    if (!KODE && !(isDev && ['', 'semua', 'akun', 'tampilan', 'tentang'].indexOf(sub || '') >= 0)) sub = 'room';   // Dev tanpa room aktif tetap bisa ke menu (Semua room)
     if (!KODE && sub === 'room' && !daftarRoom().length && !(auth && auth.currentUser)) {
       if (!authSiap) { $('#view').innerHTML = '<p class="sm">Memuat…</p>'; return; }   /* tunggu status login pasti, supaya tidak berkedip */
       layarSambut(); return;
@@ -3333,7 +3333,7 @@
         (u1 ? '<div class="card"><h2>Kode akun</h2>' +
           '<p class="sm">Berikan kode ini ke Host supaya kamu bisa diangkat menjadi bendahara.</p>' +
           '<p class="mono" style="word-break:break-all">' + esc(u1.uid) + '</p>' +
-          '<button class="btn ghost" type="button" data-a="cuid">Salin kode akun</button></div>' : '');
+          '<button class="btn ghost" type="button" data-a="cuid">Salin kode akun</button></div>' : '') + kartuTautSaya();
     } else if (sub === 'room') {
       var lain = daftarRoom().filter(function (r) { return r.kode !== KODE; });
       var u2 = auth && auth.currentUser;
@@ -3492,7 +3492,7 @@
           '<p class="sm">Catatan kas disimpan di server dan bisa dilihat siapa saja yang tahu kode room: nama anggota, ' + (kodeTampil() || M.some(function (m) { return m.nim; }) ? esc(labelKode()) + ', ' : '') + 'dan status bayar. Hanya Host dan bendahara yang bisa mengubahnya. Jaga kode room, dan jangan membagikannya di tempat umum.</p></div>';
     }
     $('#view').innerHTML = '<div class="wrap"><div class="shead"><h2>' + (sub ? SET_JUDUL[sub] : 'Pengaturan') +
-      '</h2>' + (KODE ? '<button class="lnk" type="button" data-a="sback">&larr; Kembali</button>' : '') + '</div>' + h + '</div>';
+      '</h2>' + ((KODE || isDev) ? '<button class="lnk" type="button" data-a="sback">&larr; Kembali</button>' : '') + '</div>' + h + '</div>';
     if (sub === 'tampilan') pasangMaskotSet();
     if (sub === 'room') cekDataLama();
     if ((sub === 'room' || sub === 'tambah') && $('#rb')) maskRupiah($('#rb'));
@@ -3969,6 +3969,25 @@
   }
 
   /** Batalkan ajuan yang masih menunggu (aturan hanya mengizinkan hapus akun yang belum tertaut). */
+  /** Kartu di Pengaturan > Akun untuk pengurus (Bendahara/Host) yang akunnya belum tertaut ke anggota.
+   *  Gerbang meloloskan pengurus tanpa layar ajuan, tetapi Rules mewajibkan pengurus tertaut untuk mencatat kas
+   *  dan memutus klaim, jadi ajuannya diajukan dari sini. Memakai id #ajn, #aji, #gmsg dan aksi 'ajuan'/'ajb' yang sama dengan gerbang. */
+  function kartuTautSaya() {
+    var u = auth && auth.currentUser;
+    if (!u || !KODE || isDev || !pengurusKini() || (AKUN && AKUN.status === 'terverifikasi')) return '';
+    var st = AKUN ? AKUN.status : '';
+    if (st === 'menunggu') {
+      return '<div class="card"><h2>Penautan akun</h2><p class="sm">Ajuanmu menunggu persetujuan pengurus lain. Sebelum disetujui, kamu belum bisa mencatat kas atau memutus klaim.</p>' +
+        '<button class="btn ghost" type="button" data-a="ajb">Batalkan ajuan</button><p id="gmsg" class="sm"></p></div>';
+    }
+    return '<div class="card"><h2>Tautkan akunmu ke anggota</h2>' +
+      '<p class="sm">' + (st === 'ditolak' ? 'Ajuanmu ditolak. Periksa nama dan NIM, lalu ajukan lagi. ' : (st === 'perlu-ulang' ? 'Tautanmu dicabut. Ajukan lagi. ' : '')) +
+      'Akunmu belum tertaut ke data anggota di room ini, jadi kamu belum bisa mencatat kas atau memutus klaim. NIM harus sama dengan NIM di daftar anggota.</p>' +
+      '<label class="sm" for="ajn">Namamu</label><input id="ajn" autocomplete="name" placeholder="Nama lengkap">' +
+      '<label class="sm" for="aji">NIM</label><input id="aji" inputmode="text" autocomplete="off" placeholder="NIM">' +
+      '<button class="btn" type="button" data-a="ajuan">Ajukan penautan</button><p id="gmsg" class="sm"></p></div>';
+  }
+
   function batalAjuan() {
     var u = auth && auth.currentUser;
     if (!u || !db || !AKUN || AKUN.status !== 'menunggu') return;
