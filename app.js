@@ -270,6 +270,44 @@
     return !!nim && M.some(function (m) { return m.nim === nim && m.id !== kecuali; });
   }
 
+  /* ----- Kode acak buatan sistem. Mengikuti jenis dan jumlah digit di Label identitas anggota.
+   * Panjang 5 hanyalah NILAI BAWAAN saat jumlah digit dikosongkan; bukan batas minimum (kode yang lebih pendek
+   * tetap valid bila sesuai pengaturan). Huruf besar saja, tanpa karakter yang mudah tertukar (I, L, O, 0, 1). */
+  var PANJANG_KODE_BAWAAN = 5;
+  function panjangKodeAcak() { return kodeDigit() || PANJANG_KODE_BAWAAN; }
+  function hurufKodeAcak() {
+    var j = kodeJenis();
+    return j === 'angka' ? '0123456789' : j === 'huruf' ? 'ABCDEFGHJKMNPQRSTUVWXYZ' : 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  }
+  function acakIndeks(n) {   // seragam (tanpa bias modulo) lewat crypto
+    var a = new Uint32Array(1), batas = Math.floor(4294967296 / n) * n;
+    do { crypto.getRandomValues(a); } while (a[0] >= batas);
+    return a[0] % n;
+  }
+  /** Buat `butuh` kode unik yang belum ada di `dipakai` (objek kode -> 1). Hasil: { kode: [...] } atau { err: 'teks' }. */
+  function buatKodeBanyak(dipakai, butuh) {
+    var huruf = hurufKodeAcak(), p = panjangKodeAcak(), ruang = Math.pow(huruf.length, p), n = Object.keys(dipakai).length;
+    if (ruang - n < butuh) {
+      return { err: 'Kode ' + p + (kodeJenis() === 'angka' ? ' digit' : ' karakter') + ' hanya menyediakan sekitar ' + Math.max(0, Math.floor(ruang - n)) +
+        ' kemungkinan lagi, kurang untuk ' + butuh + ' anggota. Tambah jumlah digit di Label identitas anggota.' };
+    }
+    var hasil = [], pakai = Object.assign({}, dipakai), coba = 0;
+    while (hasil.length < butuh) {
+      var k = '';
+      for (var i = 0; i < p; i++) k += huruf.charAt(acakIndeks(huruf.length));
+      if (pakai[k]) { if (++coba > 5000 + butuh * 50) return { err: 'Gagal membuat kode unik. Tambah jumlah digit di Label identitas anggota.' }; continue; }
+      pakai[k] = 1; hasil.push(k);
+    }
+    return { kode: hasil };
+  }
+  function kodeTerpakai(tambahan) {
+    var o = {};
+    M.forEach(function (m) { if (m.nim) o[m.nim] = 1; });
+    (tambahan || []).forEach(function (k) { if (k) o[k] = 1; });
+    return o;
+  }
+  var ACAK_IMPOR = {};   // kunci baris pratinjau (nama + urutan) -> kode acak, supaya bertahan saat pratinjau digambar ulang
+
   /* =========================================================
    * Room (banyak kelompok dalam satu aplikasi)
    * ========================================================= */
@@ -1917,6 +1955,10 @@
     if (a === 'ksim') { simpanLabelKode(); return; }
     if (a === 'ipr') { pratinjauImpor(); return; }
     if (a === 'iok') { jalankanImpor(); return; }
+    if (a === 'iacak') { acakKodeImpor(); return; }
+    if (a === 'aacak') { acakKodeTambah(); return; }
+    if (a === 'kkosong' && canEdit) { isiKodeKosong(); return; }
+    if (a === 'ksalin') { salinDaftarKode(b); return; }
     if (a === 'iun') { batalkanImpor(); return; }
     if (a === 'cok') { ubahIuran(); return; }
     if (a === 'bsim' && isHost) { simpanBayar(); return; }
@@ -2142,6 +2184,50 @@
       : 'Semua anggota sudah lunas.';
   }
 
+  /** Tombol "Acak kode" di pratinjau impor: hanya baris yang kodenya kosong; kode yang diketik tidak diubah. */
+  function acakKodeImpor() {
+    var im = $('#imsg'), kosong = PV.filter(function (r) { return r.nama && !r.nim && r.s !== 'bad'; });
+    if (!kosong.length) return;
+    var hasil = buatKodeBanyak(kodeTerpakai(PV.map(function (r) { return r.nim; })), kosong.length);
+    if (hasil.err) { im.className = 'err'; im.textContent = hasil.err; return; }
+    kosong.forEach(function (r, i) { ACAK_IMPOR[r.kunci] = hasil.kode[i]; });
+    pratinjauImpor();
+    im = $('#imsg'); im.className = 'sm'; im.textContent = kosong.length + ' kode dibuat. Periksa dulu, lalu ketuk Impor.';
+  }
+  /** Tombol "Acak" di form Tambah anggota: mengisi kolom kode. */
+  function acakKodeTambah() {
+    var el = $('#ai'), msg = $('#amsg');
+    if (!el) return;
+    var hasil = buatKodeBanyak(kodeTerpakai(), 1);
+    if (hasil.err) { msg.className = 'err'; msg.textContent = hasil.err; return; }
+    el.value = hasil.kode[0]; msg.textContent = '';
+  }
+  /** "Isi kode kosong": semua anggota yang kodenya masih kosong mendapat kode acak, dalam SATU batch (maks 400). */
+  function isiKodeKosong() {
+    var km = $('#kmsg2'), kosong = M.filter(function (m) { return !m.nim; });
+    if (!kosong.length) { km.className = 'ok'; km.textContent = 'Semua anggota sudah punya ' + labelKode() + '.'; return; }
+    if (kosong.length > 400) { km.className = 'err'; km.textContent = 'Maksimal 400 anggota sekali isi. Isi sebagian dulu.'; return; }
+    var hasil = buatKodeBanyak(kodeTerpakai(), kosong.length);
+    if (hasil.err) { km.className = 'err'; km.textContent = hasil.err; return; }
+    if (armed !== 'kk') { km.className = 'sm'; km.textContent = 'Ketuk sekali lagi untuk mengisi ' + kosong.length + ' ' + labelKode() + ' yang kosong.'; }
+    if (!arm('kk')) return;
+    km.className = 'sm'; km.textContent = 'Menyimpan…';
+    simpan(function (b) { kosong.forEach(function (m, i) { b.update(db.doc('members/' + m.id), { nim: hasil.kode[i] }); }); },
+      'Isi kode anggota', kosong.length + ' anggota diberi kode acak').then(function (ok) {
+      var e = $('#kmsg2'); if (!e) return;
+      e.className = ok ? 'ok' : 'err';
+      e.textContent = ok ? kosong.length + ' ' + labelKode() + ' terisi. Ketuk "Salin daftar kode" untuk membagikannya.' : 'Gagal menyimpan, tidak ada kode yang berubah.';
+    });
+  }
+  /** "Salin daftar kode": satu baris per anggota ("Nama: kode"), urut nama. */
+  function salinDaftarKode(tombol) {
+    var km = $('#kmsg2'), ada = M.filter(function (m) { return m.nim; }).sort(byNama);
+    if (!ada.length) { km.className = 'err'; km.textContent = 'Belum ada anggota yang punya ' + labelKode() + '.'; return; }
+    salin('Daftar ' + labelKode() + (RNAMA ? ' ' + RNAMA : '') + '\n' + ada.map(function (m) { return m.nama + ': ' + m.nim; }).join('\n'), tombol);
+    km.className = 'ok'; km.textContent = ada.length + ' baris disalin.';
+    setTimeout(function () { if (tombol) tombol.textContent = 'Salin daftar kode'; }, 2500);
+  }
+
   /* ----- Impor massal ----- */
     function parseImpor(teks) {
     return teks.split(/\r?\n/)
@@ -2150,8 +2236,12 @@
       .map(function (l) {
         l = l.replace(/^\d{1,3}[.)]\s+/, '');                 // buang nomor urut
         if (KELOMPOK()) {                                     // format: Nama kelompok, jumlah orang
-          var g = l.match(/^(.*?)\s*[\t,;|]\s*(\d+)\s*$/);
-          return { nama: (g ? g[1] : l).replace(/\s+/g, ' ').trim(), nim: '', orang: g ? bacaJumlah(g[2]) : 0 };
+          var g = l.match(/^(.*?)\s*[\t,;|]\s*(\d+)\s*$/), nk = (g ? g[1] : l), kk = '';
+          if (kodeTampil()) {                                 // kode opsional di antara nama dan jumlah: "Kelas A, K7M2, 30"
+            var pc = nk.match(/^(.*?)\s*[\t,;|]\s*([^\t,;|]+?)\s*$/);
+            if (pc && pc[2].length <= 30) { nk = pc[1]; kk = pc[2].trim(); }
+          }
+          return { nama: nk.replace(/\s+/g, ' ').trim(), nim: kk, orang: g ? bacaJumlah(g[2]) : 0 };
         }
         var nim = '', sisa = l, huruf = kodeTampil() && kodeJenis() === 'huruf', cocok = huruf ? null : l.match(/\d{5,}/);
         if (huruf) {
@@ -2168,6 +2258,11 @@
           // kode pendek di akhir baris: setelah tab/koma, setelah spasi (2111, A-12), atau menempel di nama (Haha3333)
           var akhir = l.match(/[\t,;|]\s*([^\t,;|]*\d[^\t,;|]*)$/) || l.match(/\s([^\s,;|]*\d[^\s,;|]*)$/) || l.match(/[a-z.](\d{3,})$/i);
           if (akhir && akhir[1].trim().length <= 30) { nim = akhir[1].trim(); sisa = l.slice(0, l.length - akhir[1].length); }
+          else if (kodeJenis() === 'huruf-angka') {
+            // kode huruf-angka yang kebetulan tanpa digit (AB, KMPQR): hanya diambil bila dipisah koma, tab, titik koma, atau garis tegak
+            var hk2 = l.match(/[\t,;|]\s*([A-Za-z]+)\s*$/);
+            if (hk2) { nim = hk2[1]; sisa = l.slice(0, l.length - hk2[0].length); }
+          }
         }
         var nama = sisa
           .replace(/[\t,;|]+/g, ' ')
@@ -2179,14 +2274,17 @@
     }
 
   function pratinjauImpor() {
-    var seen = {};
-    var pk = kodeTampil() && !KELOMPOK();
+    var seen = {}, urutNama = {};
+    var pk = kodeTampil();
     PV = parseImpor($('#ib').value).map(function (r) {
       var s = 'ok', w = '';
       if (!pk) r.nim = '';                      // kolom kode disembunyikan: hanya nama yang diimpor
+      var kn = r.nama.toLowerCase(); urutNama[kn] = (urutNama[kn] || 0) + 1; r.kunci = kn + '|' + urutNama[kn];
+      if (pk && !r.nim && ACAK_IMPOR[r.kunci]) { r.nim = ACAK_IMPOR[r.kunci]; r.acak = true; }   // tetap melewati pemeriksaan format dan kembar di bawah
       if (r.nim && (nimDipakai(r.nim) || seen[r.nim])) { s = 'bad'; w = labelKode() + ' kembar'; }
       else if ((pk && !r.nim) || !r.nama) { s = 'warn'; w = !r.nama ? 'Nama kosong' : labelKode() + ' kosong'; }
       else if (pk && cekKode(r.nim)) { s = 'warn'; w = cekKode(r.nim); }
+      else if (r.acak && !M.some(function (m) { return m.nama.toLowerCase() === r.nama.toLowerCase(); })) { s = 'ok'; w = 'Kode acak'; }
       else if (M.some(function (m) { return m.nama.toLowerCase() === r.nama.toLowerCase(); })) { s = 'warn'; w = 'Mungkin dobel'; }
       if (KELOMPOK() && !r.orang) { s = 'bad'; w = 'Jumlah orang harus diisi, minimal 1'; }
       if (r.nim) seen[r.nim] = 1;
@@ -2201,6 +2299,9 @@
     $('#ipv').innerHTML =
       '<p class="sm"><b>' + hitungStatus('ok') + ' siap, ' + hitungStatus('warn') + ' perlu dicek, ' +
       hitungStatus('bad') + ' bermasalah.</b> Baris bermasalah dilewati.</p>' +
+      (pk && PV.some(function (r) { return r.nama && !r.nim; })
+        ? '<div class="row"><button class="btn ghost sm2" type="button" data-a="iacak">Acak kode</button>' +
+          '<span class="sm">' + panjangKodeAcak() + (kodeJenis() === 'angka' ? ' digit angka' : kodeJenis() === 'huruf' ? ' huruf' : ' huruf dan angka') + ', sesuai pengaturan di bawah.</span></div>' : '') +
       PV.map(function (r) {
         return '<div class="pv"><span class="chip ' + kelas[r.s] + '">' + label[r.s] + '</span>' +
                '<span>' + esc(r.nama || '(tanpa nama)') + (r.orang ? ' · ' + r.orang + ' orang' : '') + '</span><span class="mono">' + esc(r.nim) + '</span>' +
@@ -2228,7 +2329,8 @@
       var el = $('#imsg');
       if (!el) return;
       if (!berhasil) { el.textContent = 'Impor gagal, tidak ada anggota yang tersimpan. Daftar di atas masih ada.'; $('#iok').hidden = false; return; }
-      el.textContent = ok.length + ' anggota diimpor. Daftar urut nama.';
+      el.textContent = ok.length + ' anggota diimpor. Daftar urut nama.' + (ok.some(function (r) { return r.acak; }) ? ' Salin daftar kodenya di kartu "Kode anggota" di bawah, lalu bagikan ke anggota.' : '');
+      ACAK_IMPOR = {};
       $('#ib').value = '';
       $('#ipv').innerHTML = '';
       PV = [];
@@ -3273,6 +3375,13 @@
       loginGoogle($('#sbPengurus'), function (m) { if (m) { bukaLogin(); $('#lgErr').textContent = m; } });
     };
   }
+  function kartuKodeAnggota() {
+    if (!kodeTampil()) return '';
+    return '<div class="card"><h2>Kode anggota</h2>' +
+      '<p class="sm">Anggota memakai ' + esc(labelKode()) + ' untuk menautkan akunnya. Isi otomatis yang masih kosong, lalu salin daftarnya untuk dibagikan ke anggota.</p>' +
+      '<div class="row"><button class="btn" type="button" data-a="kkosong">Isi kode kosong</button>' +
+      '<button class="btn ghost" type="button" data-a="ksalin">Salin daftar kode</button></div><p id="kmsg2" class="sm"></p></div>';
+  }
   function kartuLabelKode() {
     var isi = (CFG.kodeLabel || '').trim();
     return '<div class="card"><h2>Label identitas anggota</h2>' +
@@ -3405,24 +3514,26 @@
     } else if (sub === 'anggota') {
       h = '<div class="card"><h2>Tambah anggota</h2>' +
             '<div class="row"><input id="an" placeholder="Nama">' +
-            (kodeTampil() ? '<input id="ai" placeholder="' + esc(labelKode()) + '" maxlength="30"' + (kodeAngka() ? ' inputmode="numeric"' : '') + '>' : '') +
+            (kodeTampil() ? '<input id="ai" placeholder="' + esc(labelKode()) + '" maxlength="30"' + (kodeAngka() ? ' inputmode="numeric"' : '') + '><button class="btn ghost sm2" type="button" data-a="aacak" aria-label="Buat ' + esc(labelKode()) + ' acak">Acak</button>' : '') +
             (KELOMPOK() ? '<input id="aj" inputmode="numeric" placeholder="Jumlah orang" aria-label="Jumlah orang" maxlength="5">' : '') +
             '<input id="am" type="' + (MINGGU() ? 'date' : 'month') + '" value="' + (MINGGU() ? today() : cur()) + '"></div>' +
             (MINGGU() ? '<p class="sm">Pilih tanggal mana saja; ditagih mulai Senin minggu itu.</p>' : '') +
             '<button class="btn" type="button" data-a="aok">Tambah</button><p id="amsg" class="err"></p>' +
           '</div>' +
           '<div class="card"><h2>Impor massal</h2>' +
-            '<p class="sm">' + (kodeTampil()
-                            ? 'Tempel satu anggota per baris (nama dan ' + esc(labelKode()) + ', dipisah spasi, tab, atau koma).'
+            '<p class="sm">' + (KELOMPOK()
+              ? (kodeTampil() ? 'Tempel satu kelompok per baris: nama, ' + esc(labelKode()) + ', lalu jumlah orang, dipisah koma atau tab. ' + esc(labelKode()) + ' boleh dikosongkan lalu diisi dengan Acak kode.'
+                : 'Tempel satu kelompok per baris: nama, lalu jumlah orang, dipisah koma atau tab.')
+              : kodeTampil() ? 'Tempel satu anggota per baris (nama dan ' + esc(labelKode()) + ', dipisah spasi, tab, atau koma).'
               : 'Tempel satu nama anggota per baris.') + ' Nomor urut di depan diabaikan.</p>' +
-            '<textarea id="ib" placeholder="' + (KELOMPOK() ? 'Kelas A, 30&#10;Kelas B, 25' : kodeTampil() ? 'Ahmad Haqi, 2021001&#10;Budi Santoso, 2021002' : 'Ahmad Haqi&#10;Budi Santoso') + '"></textarea>' +
+            '<textarea id="ib" placeholder="' + (KELOMPOK() ? (kodeTampil() ? 'Kelas A, K7M2, 30&#10;Kelas B, R8T3, 25' : 'Kelas A, 30&#10;Kelas B, 25') : kodeTampil() ? 'Ahmad Haqi, 2021001&#10;Budi Santoso, 2021002' : 'Ahmad Haqi&#10;Budi Santoso') + '"></textarea>' +
             '<div class="row"><label class="sm">Mulai ditagih ' + (MINGGU() ? '(tanggal, dihitung dari Senin)' : 'bulan') + '<input id="im" type="' + (MINGGU() ? 'date' : 'month') + '" value="' + (MINGGU() ? today() : cur()) + '"></label></div>' +
             '<div id="ipv"></div>' +
             '<div class="row"><button class="btn ghost" type="button" data-a="ipr">Pratinjau</button>' +
             '<button class="btn" type="button" data-a="iok" id="iok" hidden>Impor</button>' +
             '<button class="btn ghost del" type="button" data-a="iun">Batalkan impor terakhir</button></div>' +
             '<p id="imsg" class="sm"></p>' +
-          '</div>' + (canEdit ? kartuLabelKode() : '');
+          '</div>' + (canEdit ? kartuKodeAnggota() + kartuLabelKode() : '');
     } else if (sub === 'iuran') {
       h = '<div class="card"><h2>Nominal saat ini</h2><div id="nkList"></div></div>' +
           '<div class="card"><h2>Ubah nominal kas</h2>' +
