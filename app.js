@@ -1518,6 +1518,19 @@
 
   /** Kartu "Metode bayar": nomor baru tampil setelah tiga lapis pengingat. */
   /* ----- KLAIM BAYAR: anggota mengirim "Saya sudah bayar" + bukti; pengurus menyetujui atau menolak ----- */
+  /** Host yang menjadi satu-satunya pengurus (boleh memutuskan klaim dan mencatat pembayarannya sendiri, keputusan D). */
+  function soloHostKini() {
+    var u = auth && auth.currentUser;
+    return !!u && ROLES[u.uid] === 'host' && Object.keys(ROLES).filter(function (k) { return k !== 'label'; }).length === 1;
+  }
+  /** Cermin aturan bolehCatat di firestore.rules (keputusan D), supaya pengurus mendapat penjelasan, bukan "Gagal menyimpan".
+   *  Kosong = boleh. Aturan sebenarnya tetap di server; ini hanya pesan. */
+  function alasanTolakCatat(mid) {
+    if (isDev) return '';
+    if (!(AKUN && AKUN.status === 'terverifikasi')) return 'Akunmu belum tertaut ke data anggota di room ini, jadi aturan keamanan menolak pencatatan kas.';
+    if (mid && mid === akuId() && !soloHostKini()) return 'Kas atas namamu sendiri tidak bisa dicatat, diubah, atau dihapus olehmu. Minta pengurus lain.';
+    return '';
+  }
   function klaimSaya() { var id = akuId(); return id ? K.filter(function (x) { return x.id === id; })[0] : null; }
   function refKlaim(id) { return fdb.collection('groups').doc(KODE).collection('klaim').doc(id); }
 
@@ -1559,8 +1572,9 @@
     if (!j) { msg.textContent = 'Isi jumlah yang kamu bayar.'; return; }
     if (!kForm.foto) { msg.textContent = 'Lampirkan foto bukti transfer dulu.'; return; }
     msg.className = 'sm'; msg.textContent = 'Mengirim\u2026';
-    var b = fdb.batch(), r = refKlaim(m.id), ts = Date.now();
-    b.set(r, { mid: m.id, jumlah: j, tgl: t, ts: ts, status: 'pending' });
+    // aid = ID arsip keputusan (format a-{mid}-{acak}); sekaligus ID catatan riwayat. Rules mewajibkannya dan uid dari sesi login.
+    var b = fdb.batch(), r = refKlaim(m.id), ts = Date.now(), aid = 'a-' + m.id + '-' + db.collection('log').doc().id;
+    b.set(r, { mid: m.id, uid: auth.currentUser.uid, jumlah: j, tgl: t, ts: ts, status: 'pending', aid: aid });
     b.set(r.collection('bukti').doc('foto'), { data: kForm.foto, ts: ts });
     tulis(b.commit()).then(function (ok) {
       if (ok) { kForm = { j: '', t: '', foto: '', info: '' }; bayarLangkah = 0; fill(); return; }
@@ -1580,11 +1594,12 @@
   function putuskanKlaim(id, status, aksi, ket, tambah) {
     var x = K.filter(function (k) { return k.id === id; })[0];
     if (!x) return;
+    if (!x.aid || !x.uid) { note('Klaim ini dibuat sebelum pembaruan (tanpa kode arsip). Minta Dev menghapusnya, lalu anggota kirim ulang.', 'red'); return; }
     ambilBukti(id, function (foto) {
-      var lid = db.collection('log').doc().id, ra = refArsip(lid), t = Date.now();
+      var lid = x.aid, ra = refArsip(lid), t = Date.now();   // ID arsip = aid klaim (diwajibkan Rules); ID riwayat sama supaya tombol bukti tetap cocok
       simpan(function (b) {
         if (tambah) tambah(b, x);
-        b.set(ra, { mid: x.mid, jumlah: x.jumlah, tgl: x.tgl, ts: x.ts, status: status, putus: t, foto: !!foto });
+        b.set(ra, { mid: x.mid, jumlah: x.jumlah, tgl: x.tgl, ts: x.ts, status: status, putus: t, foto: !!foto, uid: x.uid, oleh: auth.currentUser.uid });
         if (foto) b.set(ra.collection('bukti').doc('foto'), { data: foto, ts: t });
         b.delete(refKlaim(id).collection('bukti').doc('foto'));
         b.delete(refKlaim(id));
@@ -1636,6 +1651,7 @@
   /** Kartu untuk pengurus: klaim yang menunggu konfirmasi. Saldo dan status anggota baru berubah setelah disetujui. */
   function kartuKlaim() {
     if (!canEdit || !K.length) return '';
+    var me = auth.currentUser ? auth.currentUser.uid : '', solo = soloHostKini();
     var rows = K.slice().sort(function (a, b) { return a.ts - b.ts; }).map(function (x) {
       var m = M.filter(function (a) { return a.id === x.id; })[0];
       var terbuka = klBuka === x.id && kBukti[x.id];
@@ -1643,8 +1659,9 @@
         '<span class="acts"><button class="btn ghost sm2" type="button" data-a="klb" data-id="' + esc(x.id) + '">' + (klBuka === x.id ? 'Tutup' : 'Bukti') + '</button></span></div>' +
         (terbuka   /* Setujui dan Tolak baru muncul setelah bukti terbuka, di bawah gambarnya */
           ? '<img alt="Bukti transfer" src="' + kBukti[x.id] + '" style="max-width:100%;border-radius:8px;margin:6px 0">' +
+            ((x.uid === me && !solo && !isDev) ? '<p class="sm">Ini klaimmu sendiri. Pengurus lain yang harus menyetujui atau menolaknya.</p>' :
             '<div class="row"><button class="btn" type="button" data-a="kset" data-id="' + esc(x.id) + '">Setujui</button>' +
-            '<button class="btn ghost del" type="button" data-a="ktol" data-id="' + esc(x.id) + '">' + (armed === 'kt' + x.id ? 'Yakin?' : 'Tolak') + '</button></div>'
+            '<button class="btn ghost del" type="button" data-a="ktol" data-id="' + esc(x.id) + '">' + (armed === 'kt' + x.id ? 'Yakin?' : 'Tolak') + '</button></div>')
           : '');
     }).join('');
     return '<div class="card"><h2>Menunggu konfirmasi (' + K.length + ')</h2>' + rows +
@@ -1930,9 +1947,10 @@
     }
 
     if (a === 'dp') {
-      if (!arm('dp' + id)) return;
       var p = P.find(function (x) { return x.id === id; });
       if (!p) return;
+      var tolakDp = alasanTolakCatat(p.mid); if (tolakDp) { note(tolakDp, 'red'); return; }
+      if (!arm('dp' + id)) return;
       var pm = M.find(function (x) { return x.id === p.mid; }) || {};
       simpan(function (bt) { bt.delete(db.doc('pay/' + id)); }, 'Hapus kas', (pm.nama || '?') + ' ' + rp(p.jumlah) + ' tgl ' + p.tgl);
     }
@@ -2309,6 +2327,7 @@
       return;
     }
 
+    if (isPay) { var tolakUb = alasanTolakCatat(rec.mid); if (tolakUb) { var hm = $('#hmsg'); if (hm) hm.textContent = tolakUb; return; } }
     var ubah = [];
     if (t !== rec.tgl) ubah.push('tgl ' + rec.tgl + ' menjadi ' + t);
     if (j !== rec.jumlah) ubah.push(rp(rec.jumlah) + ' menjadi ' + rp(j));
@@ -2333,6 +2352,7 @@
     var msg = $('#pmsg');
 
     if (!m || !j || !t) { msg.className = 'err'; msg.textContent = 'Lengkapi anggota, tanggal, dan jumlah.'; return; }
+    var tolak = alasanTolakCatat(id); if (tolak) { msg.className = 'err'; msg.textContent = tolak; return; }
 
     var kunci = 'i|' + id + '|' + t + '|' + j;
     if (dup !== kunci && P.some(function (p) { return p.mid === id && p.tgl === t && p.jumlah === j; })) {
@@ -2858,6 +2878,7 @@
     var iid = $('#qi').value, mid = $('#qm').value, j = num($('#qj').value), t = $('#qt').value, msg = $('#qmsg');
     var i = IUR.filter(function (x) { return x.id === iid; })[0], m = M.filter(function (x) { return x.id === mid; })[0];
     if (!i || !m || !j || !t) { msg.className = 'err'; msg.textContent = 'Lengkapi iuran, anggota, tanggal, dan jumlah.'; return; }
+    var tolakIb = alasanTolakCatat(mid); if (tolakIb) { msg.className = 'err'; msg.textContent = tolakIb; return; }
     var k = 'q|' + iid + '|' + mid + '|' + t + '|' + j;
     if (dup !== k && IP.some(function (p) { return p.iid === iid && p.mid === mid && p.tgl === t && p.jumlah === j; })) {
       dup = k; msg.className = 'err';
@@ -2949,9 +2970,10 @@
   function hapusBayarIB(id) {
     var pp = IP.filter(function (x) { return x.id === id; })[0], ii = pp && IUR.filter(function (x) { return x.id === pp.iid; })[0];
     if (ii && ii.tutup) { note('Iuran ' + esc(ii.nama) + ' ditutup. Buka kembali dulu untuk mengubah.', 'red'); return; }
-    if (!arm('ibp' + id)) return;
     var p = IP.filter(function (x) { return x.id === id; })[0];
     if (!p) return;
+    var tolakHb = alasanTolakCatat(p.mid); if (tolakHb) { note(tolakHb, 'red'); return; }
+    if (!arm('ibp' + id)) return;
     var m = M.filter(function (x) { return x.id === p.mid; })[0] || {}, i = IUR.filter(function (x) { return x.id === p.iid; })[0] || {};
     simpan(function (b) { b.delete(db.doc('ipay/' + id)); }, 'Hapus bayar iuran', (m.nama || '?') + ' · ' + (i.nama || '?') + ' ' + rp(p.jumlah) + ' tgl ' + p.tgl);
   }
@@ -3268,7 +3290,7 @@
   function fSet() {
     document.body.classList.remove('sambut');
     renderNav();
-    if (!KODE) sub = 'room';
+    if (!KODE && !(isDev && ['', 'semua', 'akun', 'tampilan', 'tentang'].indexOf(sub || '') >= 0)) sub = 'room';   // Dev tanpa room aktif tetap bisa ke menu (Semua room)
     if (!KODE && sub === 'room' && !daftarRoom().length && !(auth && auth.currentUser)) {
       if (!authSiap) { $('#view').innerHTML = '<p class="sm">Memuat…</p>'; return; }   /* tunggu status login pasti, supaya tidak berkedip */
       layarSambut(); return;
@@ -3311,7 +3333,7 @@
         (u1 ? '<div class="card"><h2>Kode akun</h2>' +
           '<p class="sm">Berikan kode ini ke Host supaya kamu bisa diangkat menjadi bendahara.</p>' +
           '<p class="mono" style="word-break:break-all">' + esc(u1.uid) + '</p>' +
-          '<button class="btn ghost" type="button" data-a="cuid">Salin kode akun</button></div>' : '');
+          '<button class="btn ghost" type="button" data-a="cuid">Salin kode akun</button></div>' : '') + kartuTautSaya();
     } else if (sub === 'room') {
       var lain = daftarRoom().filter(function (r) { return r.kode !== KODE; });
       var u2 = auth && auth.currentUser;
@@ -3470,7 +3492,7 @@
           '<p class="sm">Catatan kas disimpan di server dan bisa dilihat siapa saja yang tahu kode room: nama anggota, ' + (kodeTampil() || M.some(function (m) { return m.nim; }) ? esc(labelKode()) + ', ' : '') + 'dan status bayar. Hanya Host dan bendahara yang bisa mengubahnya. Jaga kode room, dan jangan membagikannya di tempat umum.</p></div>';
     }
     $('#view').innerHTML = '<div class="wrap"><div class="shead"><h2>' + (sub ? SET_JUDUL[sub] : 'Pengaturan') +
-      '</h2>' + (KODE ? '<button class="lnk" type="button" data-a="sback">&larr; Kembali</button>' : '') + '</div>' + h + '</div>';
+      '</h2>' + ((KODE || isDev) ? '<button class="lnk" type="button" data-a="sback">&larr; Kembali</button>' : '') + '</div>' + h + '</div>';
     if (sub === 'tampilan') pasangMaskotSet();
     if (sub === 'room') cekDataLama();
     if ((sub === 'room' || sub === 'tambah') && $('#rb')) maskRupiah($('#rb'));
@@ -3481,6 +3503,8 @@
   /** Khusus Dev: daftar semua room (aturan Firestore menolak siapa pun selain Dev). */
   var DVLIST = null, dhKode = '', dvBuka = '', dvInfo = {}, dvPulih = null;
   var DOTS = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+  var KOL_ID = ['akun', 'tautMid'];   // identitas: akun (UID -> anggota) dan tautMid (anggota -> UID)
+  var KOL_BUKTI = ['klaim', 'klaimArsip'];   // punya subkoleksi bukti/foto; tidak ikut cadangan (foto besar, klaim bersifat sementara), tetap ikut dihapus
   var KOL = ['members', 'pay', 'exp', 'log', 'cfg', 'iur', 'ipay', 'iexp'];   // 'akses/roles' dibaca/dihapus sebagai dokumen (aturan tidak mengizinkan list)
 
   /** Waktu catatan: dua baris tanpa koma, misalnya 24 Nov / 07.50. */
@@ -3530,10 +3554,13 @@
   /** Baca seluruh isi satu room. */
   function muatInfo(kode) {
     var root = fdb.collection('groups').doc(kode);
-    return Promise.all([root.get(), root.collection('akses').doc('roles').get()].concat(KOL.map(function (c) { return root.collection(c).get(); }))).then(function (h) {
+    var KB = KOL.concat(KOL_ID);   // koleksi biasa + koleksi identitas (akun, tautMid)
+    return Promise.all([root.get(), root.collection('akses').doc('roles').get(), root.collection('akses').doc('pembuat').get()]
+      .concat(KB.map(function (c) { return root.collection(c).get(); }))).then(function (h) {
       var o = { meta: h[0].exists ? h[0].data() : {} };
       o.akses = h[1].exists ? [{ id: 'roles', d: h[1].data() }] : [];
-      KOL.forEach(function (c, i) { o[c] = h[i + 2].docs.map(function (d) { return { id: d.id, d: d.data() }; }); });
+      o.pembuat = h[2].exists ? (h[2].data() || {}).uid || '' : '';   // UID pembuat ada di akses/pembuat, bukan di dokumen room
+      KB.forEach(function (c, i) { o[c] = h[i + 3].docs.map(function (d) { return { id: d.id, d: d.data() }; }); });
       return o;
     });
   }
@@ -3616,12 +3643,13 @@
     muatInfo(kode).then(function (o) {
       var one = function (c) { return (o[c.n] || []).filter(function (x) { return c.id ? x.id === c.id : true; }); };
       var isi = {
-        versi: 3, kode: kode, nama: o.meta.nama || kode, pembuat: o.meta.pembuat || '', dibuat: o.meta.dibuat || 0, waktu: new Date().toISOString(),
+        versi: 4, kode: kode, nama: o.meta.nama || kode, pembuat: o.pembuat || '', dibuat: o.meta.dibuat || 0, waktu: new Date().toISOString(),
         akses: (one({ n: 'akses', id: 'roles' })[0] || {}).d || null,
         cfg: (one({ n: 'cfg', id: 'main' })[0] || {}).d || null,
         bayar: (one({ n: 'cfg', id: 'bayar' })[0] || {}).d || null,
         fitur: (one({ n: 'cfg', id: 'fitur' })[0] || {}).d || null,
-        members: o.members, pay: o.pay, exp: o.exp, log: o.log, iur: o.iur, ipay: o.ipay, iexp: o.iexp
+        members: o.members, pay: o.pay, exp: o.exp, log: o.log, iur: o.iur, ipay: o.ipay, iexp: o.iexp,
+        akun: o.akun, tautMid: o.tautMid
       };
       unduh('kas-' + kode.toLowerCase() + '-cadangan-' + today() + '.json', JSON.stringify(isi, null, 1), 'application/json');
       audit(kode, o.meta.nama, 'Unduh cadangan', o.members.length + ' anggota, ' + o.pay.length + ' catatan kas');
@@ -3639,7 +3667,7 @@
     fr.onload = function () {
       try {
         var d = JSON.parse(fr.result);
-        if (d.versi !== 3 || !kodeSah(d.kode) || typeof d.nama !== 'string' || !Array.isArray(d.members)) throw new Error('x');
+        if ((d.versi !== 3 && d.versi !== 4) || !kodeSah(d.kode) || typeof d.nama !== 'string' || !Array.isArray(d.members)) throw new Error('x');
         dvPulih = d;
         var ada = (DVLIST || []).some(function (r) { return r.kode === d.kode; });
         pv.innerHTML = '<div class="det"><p class="sm"><b>' + esc(d.nama) + '</b> (' + esc(d.kode) + ')<br>' + d.members.length + ' anggota, ' + (d.pay || []).length + ' catatan kas, ' + (d.exp || []).length + ' catatan lain, ' + (d.log || []).length + ' riwayat.</p>' +
@@ -3656,7 +3684,8 @@
     pm.className = 'sm'; pm.textContent = 'Memulihkan…';
     root.collection('log').get().then(function (ls) {
       var ada = {}; ls.docs.forEach(function (x) { ada[x.id] = 1; });
-      var ops = [[root, { nama: d.nama, pembuat: d.pembuat, dibuat: d.dibuat }]];
+      var ops = [[root, { nama: d.nama, dibuat: d.dibuat }]];   // dokumen room hanya nama dan dibuat (aturan)
+      if (d.pembuat) ops.push([root.collection('akses').doc('pembuat'), { uid: d.pembuat }]);
       if (d.akses) ops.push([root.collection('akses').doc('roles'), d.akses]);
       if (d.cfg) ops.push([root.collection('cfg').doc('main'), d.cfg]);
       if (d.bayar) ops.push([root.collection('cfg').doc('bayar'), d.bayar]);
@@ -3670,7 +3699,28 @@
           p = p.then(function () { var bt = fdb.batch(); potong.forEach(function (o) { bt.set(o[0], o[1]); }); return bt.commit(); });
         })(ops.slice(i, i + 400));
       }
-      return p.then(function () { return ops.length; });
+      // Identitas dipulihkan SETELAH anggota ada. Aturan tautMid memakai existsAfter(akun): pasangan akun+tautMid harus satu batch.
+      // 'oleh' diganti UID Dev karena aturan mewajibkan oleh == pemanggil. Hanya akun terverifikasi yang punya tautMid.
+      var tm = {}; (d.tautMid || []).forEach(function (x) { tm[x.id] = x.d; });
+      var pasang = [], tanpa = [];
+      (d.akun || []).forEach(function (a) {
+        var t = a.d && a.d.status === 'terverifikasi' && a.d.mid && tm[a.d.mid] && tm[a.d.mid].uid === a.id ? tm[a.d.mid] : null;
+        if (t) pasang.push([[root.collection('akun').doc(a.id), a.d], [root.collection('tautMid').doc(a.d.mid), { uid: t.uid, ts: t.ts, oleh: auth.currentUser.uid }]]);
+        else tanpa.push([root.collection('akun').doc(a.id), a.d]);
+      });
+      for (var j = 0; j < pasang.length; j += 100) {
+        (function (potong) {
+          p = p.then(function () { var bt = fdb.batch(); potong.forEach(function (pr) { pr.forEach(function (o) { bt.set(o[0], o[1]); }); }); return bt.commit(); });
+        })(pasang.slice(j, j + 100));
+      }
+      p = p.then(function () {
+        var q = Promise.resolve();
+        for (var k = 0; k < tanpa.length; k += 400) {
+          (function (potong) { q = q.then(function () { var b2 = fdb.batch(); potong.forEach(function (o) { b2.set(o[0], o[1]); }); return b2.commit(); }); })(tanpa.slice(k, k + 400));
+        }
+        return q;
+      });
+      return p.then(function () { return ops.length + pasang.length * 2 + tanpa.length; });
     }).then(function (n) {
       simpanRoom(kode, d.nama);
       if (!(DVLIST || []).some(function (r) { return r.kode === kode; })) { DVLIST = (DVLIST || []).concat([{ kode: kode, nama: d.nama }]); }
@@ -3703,7 +3753,25 @@
         return q;
       });
     });
-    p.then(function () { return root.collection('akses').doc('roles').delete(); }).then(function () { return root.delete(); }).then(function () {
+    // Identitas dan klaim. Foto bukti ada di subkoleksi bukti/foto: hapus dulu sebelum dokumen induknya.
+    KOL_ID.concat(KOL_BUKTI).forEach(function (c) {
+      p = p.then(function () { return root.collection(c).get(); }).then(function (s) {
+        var ids = s.docs.map(function (d) { return d.id; }), bukti = KOL_BUKTI.indexOf(c) >= 0, q = Promise.resolve();
+        if (bukti) ids.forEach(function (id) { q = q.then(function () { return root.collection(c).doc(id).collection('bukti').doc('foto').delete(); }); });
+        for (var i = 0; i < ids.length; i += 400) {
+          (function (potong) {
+            q = q.then(function () {
+              var bt = fdb.batch();
+              potong.forEach(function (id) { bt.delete(root.collection(c).doc(id)); });
+              return bt.commit().then(function () { n += potong.length; });
+            });
+          })(ids.slice(i, i + 400));
+        }
+        return q;
+      });
+    });
+    p.then(function () { return root.collection('akses').doc('pembuat').delete(); })
+      .then(function () { return root.collection('akses').doc('roles').delete(); }).then(function () { return root.delete(); }).then(function () {
       lupakanRoom(kode);
       dhKode = ''; dvBuka = ''; delete dvInfo[kode];
       if (lsGet('kk-room-aktif') === kode) { lsSet('kk-room-aktif', ''); muatUlang(); return; }
@@ -3901,6 +3969,25 @@
   }
 
   /** Batalkan ajuan yang masih menunggu (aturan hanya mengizinkan hapus akun yang belum tertaut). */
+  /** Kartu di Pengaturan > Akun untuk pengurus (Bendahara/Host) yang akunnya belum tertaut ke anggota.
+   *  Gerbang meloloskan pengurus tanpa layar ajuan, tetapi Rules mewajibkan pengurus tertaut untuk mencatat kas
+   *  dan memutus klaim, jadi ajuannya diajukan dari sini. Memakai id #ajn, #aji, #gmsg dan aksi 'ajuan'/'ajb' yang sama dengan gerbang. */
+  function kartuTautSaya() {
+    var u = auth && auth.currentUser;
+    if (!u || !KODE || isDev || !pengurusKini() || (AKUN && AKUN.status === 'terverifikasi')) return '';
+    var st = AKUN ? AKUN.status : '';
+    if (st === 'menunggu') {
+      return '<div class="card"><h2>Penautan akun</h2><p class="sm">Ajuanmu menunggu persetujuan pengurus lain. Sebelum disetujui, kamu belum bisa mencatat kas atau memutus klaim.</p>' +
+        '<button class="btn ghost" type="button" data-a="ajb">Batalkan ajuan</button><p id="gmsg" class="sm"></p></div>';
+    }
+    return '<div class="card"><h2>Tautkan akunmu ke anggota</h2>' +
+      '<p class="sm">' + (st === 'ditolak' ? 'Ajuanmu ditolak. Periksa nama dan NIM, lalu ajukan lagi. ' : (st === 'perlu-ulang' ? 'Tautanmu dicabut. Ajukan lagi. ' : '')) +
+      'Akunmu belum tertaut ke data anggota di room ini, jadi kamu belum bisa mencatat kas atau memutus klaim. NIM harus sama dengan NIM di daftar anggota.</p>' +
+      '<label class="sm" for="ajn">Namamu</label><input id="ajn" autocomplete="name" placeholder="Nama lengkap">' +
+      '<label class="sm" for="aji">NIM</label><input id="aji" inputmode="text" autocomplete="off" placeholder="NIM">' +
+      '<button class="btn" type="button" data-a="ajuan">Ajukan penautan</button><p id="gmsg" class="sm"></p></div>';
+  }
+
   function batalAjuan() {
     var u = auth && auth.currentUser;
     if (!u || !db || !AKUN || AKUN.status !== 'menunggu') return;
@@ -4079,13 +4166,15 @@
       }, function () { IBMUAT[c] = true; if (mode() === 'iuran') fill(); });   // aturan lama belum mengenal koleksi ini: tampil kosong
     });
     var klaimPertama = true;
-    db.collection('klaim').onSnapshot(function (sn) {
+    // Rules: hanya pengurus/Dev yang boleh membaca semua klaim; anggota hanya klaim miliknya (query wajib difilter uid)
+    var qKlaim = (pengurusKini() || isDev) ? db.collection('klaim') : db.collection('klaim').where('uid', '==', auth.currentUser.uid);
+    qKlaim.onSnapshot(function (sn) {
       K = sn.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (x) { return x.status === 'pending'; });
       if (klaimPertama) { klaimPertama = false; if (tab === 'home') fill(); return; }
       if (!sn.docChanges().length) return;
       if (tab === 'home') fill();
     }, function () { K = []; });   // aturan lama belum mengenal koleksi ini: tampil kosong
-    fdb.collection('groups').doc(KODE).collection('klaimArsip').orderBy('putus', 'desc').limit(100).onSnapshot(function (sn) {
+    if (pengurusKini() || isDev) fdb.collection('groups').doc(KODE).collection('klaimArsip').orderBy('putus', 'desc').limit(100).onSnapshot(function (sn) {
       AR = {}; sn.docs.forEach(function (d) { AR[d.id] = d.data(); });
       if (tab === 'laporan' && sn.docChanges().length) fill();
     }, function () { AR = {}; });   // bukan pengurus atau aturan belum dipasang: tanpa tombol bukti
