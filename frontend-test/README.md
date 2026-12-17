@@ -3,6 +3,12 @@
 Chromium (Playwright) membuka aplikasi sungguhan; Firebase dari CDN diganti `stub.js` (Firebase tiruan di memori).
 Sembilan berkas di `tests/`, sekitar 155 pemeriksaan, sekitar 20 detik di mesin biasa.
 
+## Lingkungan
+
+- Node 22 (dipakai CI dan pengembangan; Node 20 juga lulus saat dicoba).
+- Playwright dikunci di 1.63.0. Belum ada `package-lock.json` (tidak bisa dibuat di sandbox tanpa jaringan paket); pohon dependensinya hanya dua paket. Tindak lanjut: buat berkas kunci lalu ganti `npm install` dengan `npm ci` di workflow.
+- `rules-test.yml` masih memakai Node 20 dan tidak diubah di sini. Peringatan GitHub "Node.js 20 is deprecated" untuk `actions/checkout@v4` dan `actions/setup-node@v4` berlaku di kedua workflow dan perlu ditangani terpisah.
+
 ## Menjalankan
 
 ```bash
