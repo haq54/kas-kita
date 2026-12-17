@@ -1,0 +1,8 @@
+{
+  "name": "kaskita-frontend-test",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Uji frontend Kaskita: Chromium (Playwright) + Firebase tiruan. Bukan pengganti uji Rules maupun uji manual di Firebase asli.",
+  "scripts": { "test": "node run.js" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

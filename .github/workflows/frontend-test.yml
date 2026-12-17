@@ -1,0 +1,29 @@
+name: Uji Frontend
+
+# Hanya pada PR (dan manual), supaya push biasa tidak memakan waktu.
+on:
+  pull_request:
+    paths: ['app.js', 'index.html', 'sw.js', 'themes.css', 'frontend-test/**', '.github/workflows/frontend-test.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Pasang dependensi pengujian
+        working-directory: frontend-test
+        run: npm install
+      - name: Pasang Chromium untuk Playwright
+        working-directory: frontend-test
+        run: npx playwright install --with-deps chromium
+      - name: Jalankan uji frontend
+        working-directory: frontend-test
+        run: npm test
