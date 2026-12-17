@@ -1782,7 +1782,7 @@
     var html = L.map(function (m) {
       var row =
         '<div class="m" data-s="' + m.id + '">' +
-          '<div><b>' + esc(m.nama) + '</b>' + subKode(m) + (KELOMPOK() && !isPengelola(m) ? '<small>' + esc(ringkasOrang(m)) + '</small>' : '') + '</div>' +
+          '<div><b>' + esc(m.nama) + '</b>' + subKode(m) + (KELOMPOK() && !isPengelola(m) ? '<small>' + (kodeTampil() ? ' &middot; ' : '') + esc(ringkasOrang(m)) + '</small>' : '') + '</div>' +
           '<div style="text-align:right">' + chipStatus(m) +
             (m.kurang > 0 && isAktif(m) ? '<div class="sm mono">kurang ' + rp(m.kurang) + '</div>' : '') +
           '</div>' +
@@ -2248,6 +2248,7 @@
         l = l.replace(/^\d{1,3}[.)]\s+/, '');                 // buang nomor urut
         if (KELOMPOK()) {                                     // format: Nama kelompok, jumlah orang
           var g = l.match(/^(.*?)\s*[\t,;|]\s*(\d+)\s*$/), nk = (g ? g[1] : l), kk = '';
+          nk = nk.replace(/[\s,;|]+$/, '');                    // kolom kode dikosongkan ("Kelas A, , 34") meninggalkan koma di akhir nama
           if (kodeTampil()) {                                 // kode opsional di antara nama dan jumlah: "Kelas A, K7M2, 30"
             var pc = nk.match(/^(.*?)\s*[\t,;|]\s*([^\t,;|]+?)\s*$/);
             if (pc && pc[2].length <= 30) { nk = pc[1]; kk = pc[2].trim(); }
