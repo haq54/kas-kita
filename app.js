@@ -2,7 +2,45 @@
   'use strict';
 
   /* =========================================================
-   * Konfigurasi Firebase
+   * DAFTAR ISI app.js
+   *
+   * STRUKTUR BERKAS: berkas ini berisi DUA fungsi yang langsung dijalankan (IIFE).
+   *   IIFE 1 (baris 1 sampai penutup "})();" tepat sebelum BAGIAN 18) = seluruh aplikasi, BAGIAN 1-17. Semua state bersama adalah variabel tertutup
+   *     di BAGIAN 2; bagian lain memanggil satu sama lain secara bebas (banyak saling-panggil), jadi bagian-bagian ini adalah PETA TANGGUNG JAWAB,
+   *     bukan modul yang berdiri sendiri.
+   *   IIFE 2 = BAGIAN 18 (Pemilih <select>), terpisah: tidak berbagi state dengan IIFE 1 dan hanya menyentuh DOM.
+   *
+   * KONVENSI: cari "BAGIAN n" untuk bagian dan "BAGIAN n.m" untuk sub-bagian. Dokumen ini hanya komentar; mengubahnya tidak mengubah perilaku.
+   *
+   * LISTENER YANG DIPASANG SAAT BERKAS DIMUAT (urutan penting, masing-masing hanya sekali):
+   *   document input (4.1), resize/orientationchange (6.1), #rpill dan #role (6.2), visibilitychange (6.2), #nav dan #modebar (6.3),
+   *   #view keydown dan klik (8.3), document keydown (12), popstate (14.1), #lgGoogle (akhir BAGIAN 16), lalu init() dan service worker (17).
+   *
+   * DAFTAR BAGIAN:
+   *   BAGIAN 1  KONFIGURASI FIREBASE  [konstanta Firebase]
+   *   BAGIAN 2  STATE BERSAMA  [variabel state bersama]
+   *   BAGIAN 3  UTIL  [pembantu umum dan aturan Kode Anggota]
+   *   BAGIAN 4  ROOM (banyak kelompok dalam satu aplikasi)  [room, peran, ekspor/cetak]
+   *   BAGIAN 5  PERHITUNGAN IURAN  [hitung() dan jumlah orang kelompok]
+   *   BAGIAN 6  TAB DAN RENDER UTAMA  [kapsul tab, sapaan, show()/fill()]
+   *   BAGIAN 7  TAB BERANDA  [Beranda dan klaim bayar]
+   *   BAGIAN 8  TAB ANGGOTA, DETAIL ANGGOTA, DAN PENANGAN KLIK UTAMA  [tab Anggota, detail, penangan klik utama]
+   *   BAGIAN 9  ANGGOTA: TAMBAH, IMPOR, IURAN, PENGINGAT  [tambah/impor anggota, kode acak, pengingat]
+   *   BAGIAN 10 TAB CATAT  [catat kas]
+   *   BAGIAN 11 TAB LAPORAN  [laporan]
+   *   BAGIAN 12 FITUR ROOM DAN IURAN BERSAMA  [Iuran bersama dan form ubah anggota]
+   *   BAGIAN 13 PENGATURAN: DAFTAR KE SUB-HALAMAN  [gaya UI dan mode hemat]
+   *   BAGIAN 14 RIWAYAT TOMBOL BACK, LAYAR PENGATURAN (fSet), DAN PANEL DEV  [riwayat back, layar Pengaturan, panel Dev]
+   *   BAGIAN 15 LOGIN BENDAHARA  [login bendahara lama]
+   *   BAGIAN 16 GERBANG AKSES  [gerbang akses dan persetujuan penautan]
+   *   BAGIAN 17 MULAI  [pemuatan data, init, service worker]
+   *   BAGIAN 18 PEMILIH <select>  [penyempurna <select> (IIFE terpisah)]
+   * ========================================================= */
+
+  /* =========================================================
+   * BAGIAN 1 · KONFIGURASI FIREBASE
+   * Tanggung jawab: konstanta konfigurasi proyek Firebase (kunci web publik; keamanan data ada di firestore.rules, bukan di kunci ini).
+   * Isi: FIREBASE_CONFIG, TOTAL_SUMBER (jumlah sumber data yang ditunggu sebelum tampilan pertama).
    * ========================================================= */
   var FIREBASE_CONFIG = {
     apiKey: 'AIzaSyDzBP0ULv5qs-TB5ygQcT8YJDYyD39kjiE',
@@ -15,7 +53,11 @@
   var TOTAL_SUMBER = 6; // members, pay, exp, log, cfg/main, cfg/fitur
 
   /* =========================================================
-   * State
+   * BAGIAN 2 · STATE BERSAMA
+   * Tanggung jawab: SEMUA state aplikasi hidup di sini sebagai variabel tertutup IIFE ini (bukan global window).
+   * Kelompok: koneksi (db, auth, fdb), identitas dan peran (isDev, isHost, ROLES, AKUN, TAUTS), data room (M, P, X, LOG, CFG, K, AR, IUR/IP/IX),
+   *   hasil turunan (D), dan state tampilan (tab, sub, sel, q, ed, PV, ...).
+   * Catatan: hampir semua bagian lain membaca bagian ini, dan banyak yang menulisnya. Mengubah nama atau arti variabel di sini berdampak luas.
    * ========================================================= */
   var db = null, auth = null;
   var canEdit = false;
@@ -61,8 +103,13 @@
   var dariCache = {}, staleTimer = null;
 
   /* =========================================================
-   * Util
+   * BAGIAN 3 · UTIL
+   * Tanggung jawab: pembantu lintas fitur: penyaring DOM ($), escape HTML (esc), format rupiah (rp), tanggal/bulan, pesan singkat (note),
+   *   konfirmasi dua ketukan (arm), penyimpanan ke Firestore (simpan) dan pencatatan riwayat (tulis), serta aturan Kode Anggota.
+   * Sub-bagian: 3.1 pembantu dasar, 3.2 Kode Anggota, 3.3 kode acak.
+   * Catatan: simpan() adalah pintu tulis Firestore dari layar; jangan menulis langsung dari bagian lain tanpa alasan.
    * ========================================================= */
+  /* ----- BAGIAN 3.1 · Pembantu dasar: bulan, rupiah, pesan singkat, konfirmasi dua ketukan, simpan ke Firestore ----- */
   var $ = function (s) { return document.querySelector(s); };
 
   var rp = function (n) {
@@ -226,6 +273,7 @@
     return tulis(b.commit());
   }
 
+  /* ----- BAGIAN 3.2 · Kode Anggota: label, jenis, digit, validasi, pencarian, cek kembar ----- */
   /* Kode identitas anggota: field di database tetap `nim`, hanya labelnya yang diatur per room (cfg/main). */
   function labelKode() { return (CFG.kodeLabel || '').trim() || 'Kode Anggota'; }
   function kodeTampil() { return CFG.kodeTampil !== false; }
@@ -274,7 +322,7 @@
     return !!nim && M.some(function (m) { return m.nim === nim && m.id !== kecuali; });
   }
 
-  /* ----- Kode acak buatan sistem. Mengikuti jenis dan jumlah digit di Label identitas anggota.
+  /* ----- BAGIAN 3.3 · Kode acak buatan sistem. Mengikuti jenis dan jumlah digit di Label identitas anggota.
    * Panjang 5 hanyalah NILAI BAWAAN saat jumlah digit dikosongkan; bukan batas minimum (kode yang lebih pendek
    * tetap valid bila sesuai pengaturan). Huruf besar saja, tanpa karakter yang mudah tertukar (I, L, O, 0, 1). */
   var PANJANG_KODE_BAWAAN = 5;
@@ -313,8 +361,12 @@
   var ACAK_IMPOR = {};   // kunci baris pratinjau (nama + urutan) -> kode acak, supaya bertahan saat pratinjau digambar ulang
 
   /* =========================================================
-   * Room (banyak kelompok dalam satu aplikasi)
+   * BAGIAN 4 · ROOM (banyak kelompok dalam satu aplikasi)
+   * Tanggung jawab: kode room, daftar room di perangkat ini, masuk/buat room, peran (Host/pengurus), serta ekspor/cetak/cadangan data room.
+   * Sub-bagian: 4.1 kode room dan daftar, 4.2 peran dan masuk/buat room, 4.3 data lama dan ekspor/cetak, 4.4 pengurus dan Host.
+   * Catatan: pembuatan room menulis dokumen anggota Host dan akses/pembuat dalam satu batch (diwajibkan firestore.rules).
    * ========================================================= */
+  /* ----- BAGIAN 4.1 · Kode room, daftar room di perangkat ini, dan penyalinan ----- */
   function normKode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
   function kodeSah(s) { return /^[A-Z0-9]{6,8}$/.test(s); }
 
@@ -452,6 +504,7 @@
     if (tombol) tombol.textContent = 'Tersalin';
   }
 
+  /* ----- BAGIAN 4.2 · Peran dan masuk/buat room ----- */
   function namaPeran() { return isDev ? (devKuasa ? 'Dev' : 'Dev · lihat') : isHost ? 'Host' : canEdit ? 'Bendahara' : 'Hanya lihat'; }
 
   function terapkanPeran() {
@@ -531,6 +584,7 @@
       });
   }
 
+  /* ----- BAGIAN 4.3 · Data lama, unduh cadangan, ringkasan, cetak dan ekspor kas ----- */
   /** Cek apakah masih ada data Kas Kelas versi lama (di luar room) yang belum dipindahkan. */
   function cekDataLama() {
     if (!isHost || !KODE || lsGet('kk-salin-' + KODE)) return;
@@ -640,6 +694,7 @@
     note('Rekap kas ' + D.filter(anggotaSungguhan).length + ' anggota diunduh (bisa dibuka di Excel).');
   }
 
+  /* ----- BAGIAN 4.4 · Pengurus dan Host ----- */
   function tulisPeran(nr, aksi, ket) {
     return simpan(function (b) { b.set(db.doc('akses/roles'), nr); }, aksi, ket);
   }
@@ -685,9 +740,13 @@
   }
 
   /* =========================================================
-   * Perhitungan iuran
+   * BAGIAN 5 · PERHITUNGAN IURAN
+   * Tanggung jawab: tarif per periode (nominal), jumlah orang untuk room kelompok, dan hitung() yang menurunkan tagihan/terbayar/kurang tiap anggota.
+   * Sub-bagian: 5.1 nominal, 5.2 room kelompok, 5.3 hitungan akhir (hitung, derive).
+   * Catatan: hasil turunan masuk ke D (BAGIAN 2). Anggota nonaktif tetap dihitung sampai "selesai"; catatan Host (Pengelola) memakai selesai = '0000-00'.
    * ========================================================= */
 
+  /* ----- BAGIAN 5.1 · Nominal iuran per periode ----- */
   /** Nominal iuran yang berlaku pada bulan b ('YYYY-MM'). */
   function nominal(b) {
     var n = CFG.base || 10000;
@@ -697,7 +756,7 @@
     return n;
   }
 
-  /* ----- Room kelompok: satu anggota = satu kelompok berisi beberapa orang ----- */
+  /* ----- BAGIAN 5.2 · Room kelompok: satu anggota = satu kelompok berisi beberapa orang ----- */
   var KELOMPOK = function () { return CFG.tipeAnggota === 'kelompok'; };
   /** Jumlah orang yang berlaku pada periode b. m.jumlah = [{ dari, n }]. Selalu minimal 1. */
   function jumlahPada(m, b) {
@@ -721,6 +780,7 @@
   }
   function bacaJumlah(v) { v = String(v || '').trim(); var n = /^\d{1,5}$/.test(v) ? parseInt(v, 10) : 0; return n >= 1 ? n : 0; }
 
+  /* ----- BAGIAN 5.3 · Hitungan akhir per anggota (hitung) dan turunan ke D (derive) ----- */
   /**
    * Hitung satu anggota. Setiap pembayaran (urut tanggal) mengisi periode paling lama dulu (FIFO):
    * tunggakan -> periode berjalan -> periode depan (baris fut). Sisa yang kurang dari satu periode
@@ -787,9 +847,12 @@
   }
 
   /* =========================================================
-   * Tab & render utama
+   * BAGIAN 6 · TAB DAN RENDER UTAMA
+   * Tanggung jawab: kapsul penanda tab, kotak sapaan (header) beserta maskot dan popup room, navigasi tab, dan show()/fill() yang menggambar layar.
+   * Sub-bagian: 6.1 kapsul penanda tab, 6.2 kotak sapaan, 6.3 navigasi dan penggambaran tab.
+   * Catatan: listener load-time di bagian ini (resize, orientationchange, #nav, #modebar, #role) dipasang saat berkas dimuat.
    * ========================================================= */
-  /* ----- Kapsul penanda tab universal (.lens): semua tema, semua grup tab -----
+  /* ----- BAGIAN 6.1 · Kapsul penanda tab universal (.lens): semua tema, semua grup tab -----
      Satu mekanisme untuk klik, geser jari, dan ubah ukuran layar. Elemen kapsul dipertahankan antar
      render (nav/modebar menulis ulang isinya), jadi gerakannya pakai CSS transition (--pill-transition)
      dari posisi terakhir. Gaya kapsul disalin dari tab aktif milik tema (border, bayangan, tekstur). */
@@ -981,7 +1044,7 @@
     if (document.fonts.ready) document.fonts.ready.then(pillSegarkan);
   }
 
-  /* ----- Kotak sapaan (header) ----- */
+  /* ----- BAGIAN 6.2 · Kotak sapaan (header) ----- */
   function labelPeran() { return isDev ? 'Dev' : isHost ? 'Host' : canEdit ? 'Bendahara' : 'Tamu'; }
   /** Identitas anggota = hasil penautan yang disetujui pengurus (dokumen akun/{uid} di server), BUKAN pilihan di LocalStorage. */
   function akuId() { return AKUN && AKUN.status === 'terverifikasi' ? (AKUN.mid || '') : ''; }
@@ -1252,6 +1315,7 @@
   };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) renderHero(); });
 
+  /* ----- BAGIAN 6.3 · Navigasi dan penggambaran tab (renderNav, show, fill) ----- */
   function renderNav() {
     var t = [['home', 'Beranda'], ['anggota', 'Anggota'], ['catat', 'Catat'], ['laporan', 'Laporan']];
     if (!canEdit) t.splice(2, 1);
@@ -1398,9 +1462,12 @@
   });
 
   /* =========================================================
-   * Tab: Beranda
+   * BAGIAN 7 · TAB BERANDA
+   * Tanggung jawab: Beranda (fHome), status kas saya, dan alur klaim bayar (anggota mengirim klaim, pengurus menyetujui/menolak).
+   * Sub-bagian: 7.1 status kas saya dan Beranda, 7.2 klaim bayar.
+   * Catatan: aturan keamanan klaim ada di firestore.rules; alasanTolakCatat() hanya cermin untuk pesan di layar.
    * ========================================================= */
-  /* ----- STATUS KAS SAYA (Mode Tamu / hanya lihat) ----- */
+  /* ----- BAGIAN 7.1 · STATUS KAS SAYA (Mode Tamu / hanya lihat) ----- */
   function statusSaya(a) {
     var sat = SATUAN(), kini = cur(), ls = '', b0 = '';
     a.rows.forEach(function (r) { if (r.c > 0 && r.c >= r.n) ls = r.b; });
@@ -1562,7 +1629,7 @@
   }
 
   /** Kartu "Metode bayar": nomor baru tampil setelah tiga lapis pengingat. */
-  /* ----- KLAIM BAYAR: anggota mengirim "Saya sudah bayar" + bukti; pengurus menyetujui atau menolak ----- */
+  /* ----- BAGIAN 7.2 · KLAIM BAYAR: anggota mengirim "Saya sudah bayar" + bukti; pengurus menyetujui atau menolak ----- */
   /** Host yang menjadi satu-satunya pengurus (boleh memutuskan klaim dan mencatat pembayarannya sendiri, keputusan D). */
   function soloHostKini() {
     var u = auth && auth.currentUser;
@@ -1757,8 +1824,12 @@
   }
 
   /* =========================================================
-   * Tab: Anggota
+   * BAGIAN 8 · TAB ANGGOTA, DETAIL ANGGOTA, DAN PENANGAN KLIK UTAMA
+   * Tanggung jawab: daftar anggota (fAnggota), kartu detail anggota (detail), dan PENANGAN KLIK TERDELEGASI untuk seluruh area #view.
+   * Sub-bagian: 8.1 daftar anggota, 8.2 detail anggota, 8.3 penangan klik terdelegasi (satu listener, sekitar 190 baris, banyak cabang berdasarkan data-a).
+   * Catatan: aksi hampir semua fitur lewat penangan 8.3; menambah tombol baru biasanya berarti menambah cabang di sana.
    * ========================================================= */
+  /* ----- BAGIAN 8.1 · Daftar anggota ----- */
   function chipStatus(m) {
     if (isPengelola(m)) return '<span class="chip off">Host (Pengelola)</span>';
     if (m.aktif === false) return '<span class="chip off">Nonaktif</span>';
@@ -1794,6 +1865,7 @@
       '<p class="sm ks">' + (M.length ? 'Tidak ada yang cocok.' : 'Belum ada anggota.' + (canEdit ? ' Ketuk Tambah atau impor anggota di bawah.' : '')) + '</p>';
   }
 
+  /* ----- BAGIAN 8.2 · Detail anggota ----- */
   function detail(m) {
     var bayar = P.filter(function (p) { return p.mid === m.id; }).sort(terbaru);
 
@@ -1830,6 +1902,7 @@
     return h + '</div>';
   }
 
+  /* ----- BAGIAN 8.3 · Penangan terdelegasi area #view: keydown dan klik (pusat aksi data-a) ----- */
   $('#view').addEventListener('keydown', function (e) {
     var al = e.target.closest && e.target.closest('.alert[data-ibal]');
     if (al && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); al.click(); }
@@ -2034,8 +2107,11 @@
   });
 
   /* =========================================================
-   * Anggota: tambah, impor, iuran, pengingat
+   * BAGIAN 9 · ANGGOTA: TAMBAH, IMPOR, IURAN, PENGINGAT
+   * Tanggung jawab: tambah anggota, label dan jenis Kode Anggota, pembayaran/iuran per anggota, saldo awal, pengingat, kode acak, impor massal.
+   * Sub-bagian: 9.1 tambah anggota dan label kode, 9.2 pembayaran dan iuran, 9.3 pengingat, 9.4 kode acak dan salin daftar kode, 9.5 impor massal.
    * ========================================================= */
+  /* ----- BAGIAN 9.1 · Tambah anggota dan label Kode Anggota ----- */
   function tambahAnggota() {
     var nama = $('#an').value.trim().replace(/\s+/g, ' ');
     var nim = $('#ai') ? $('#ai').value.trim() : '';
@@ -2087,6 +2163,7 @@
     });
   }
 
+  /* ----- BAGIAN 9.2 · Pembayaran, iuran per anggota, saldo awal, nominal dasar ----- */
   function samar(n) { n = String(n || ''); return '…' + n.slice(-3); }   // nomor tidak boleh bocor ke Riwayat
   function simpanBayar() {
     var d = ($('#bd').value || '').trim(), n = ($('#bn').value || '').replace(/\D/g, ''), an = ($('#ba').value || '').trim(), msg = $('#bmsg');
@@ -2185,6 +2262,7 @@
       'Hapus kenaikan kas', 'mulai ' + bln(dari));
   }
 
+  /* ----- BAGIAN 9.3 · Pengingat ----- */
   function teksPengingat() {
     var belum = D.filter(function (m) { return isAktif(m) && m.kurang > 0; }).sort(urut);
     return belum.length
@@ -2195,6 +2273,7 @@
       : 'Semua anggota sudah lunas.';
   }
 
+  /* ----- BAGIAN 9.4 · Kode acak (impor, tambah, isi kosong) dan salin daftar kode ----- */
   /** Tombol "Acak kode" di pratinjau impor: hanya baris yang kodenya kosong; kode yang diketik tidak diubah. */
   function acakKodeImpor() {
     var im = $('#imsg'), kosong = PV.filter(function (r) { return r.nama && !r.nim && r.s !== 'bad'; });
@@ -2239,7 +2318,7 @@
     setTimeout(function () { if (tombol) tombol.textContent = 'Salin daftar kode'; }, 2500);
   }
 
-  /* ----- Impor massal ----- */
+  /* ----- BAGIAN 9.5 · Impor massal ----- */
     function parseImpor(teks) {
     return teks.split(/\r?\n/)
       .map(function (l) { return l.trim(); })
@@ -2366,7 +2445,8 @@
   }
 
   /* =========================================================
-   * Tab: Catat
+   * BAGIAN 10 · TAB CATAT
+   * Tanggung jawab: form catat pemasukan/pengeluaran, riwayat catatan, dan ubah/hapus catatan.
    * ========================================================= */
   function fCatat() {
     // simpan ketikan yang sedang berlangsung supaya tidak hilang saat data diperbarui
@@ -2542,7 +2622,8 @@
   }
 
   /* =========================================================
-   * Tab: Laporan
+   * BAGIAN 11 · TAB LAPORAN
+   * Tanggung jawab: laporan kas (fLaporan): arus kas, riwayat, filter, ekspor/cetak lewat fungsi di BAGIAN 4.
    * ========================================================= */
   function fLaporan() {
     var skrg = cur();
@@ -2599,11 +2680,15 @@
   }
 
   /* =========================================================
-   * Fitur room & Iuran bersama
+   * BAGIAN 12 · FITUR ROOM DAN IURAN BERSAMA
+   * Tanggung jawab: sakelar fitur room, mode Kas/Iuran, dan seluruh tampilan serta aksi Iuran bersama (beranda, rincian, anggota, catat, laporan).
+   * Juga memuat form ubah anggota dan jumlah orang kelompok (blokEdit, formJumlah, simpanJumlah) yang tampil di detail anggota (BAGIAN 8).
+   * Sub-bagian: 12.1 sakelar fitur dan kerangka, 12.2 form ubah anggota, 12.3 daftar iuran, 12.4 tenggat, 12.5 Beranda, 12.6 Anggota, 12.7 Catat, 12.8 Laporan.
    * ========================================================= */
   var NAMA_IB = 'Iuran bersama';
   var PENSIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>';
 
+  /* ----- BAGIAN 12.1 · Sakelar fitur, mode Kas/Iuran, dan kerangka tampilan Iuran bersama ----- */
   /** Fitur yang aktif di room ini (cfg/fitur). Tanpa data: hanya Kas, seperti room lama. */
   function fitur() {
     var f = FITUR || {}, k = f.kas !== false, i = f.iuran === true;
@@ -2633,6 +2718,7 @@
     return isNaN(d) ? s : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
+  /* ----- BAGIAN 12.2 · Form ubah anggota dan jumlah orang kelompok (tampil di detail anggota, BAGIAN 8) ----- */
   /** Blok ubah anggota: tersembunyi di balik tombol pensil di pojok kanan bawah rincian. */
   function blokEdit(m, ada, extra) {
     var buka = edBuka === m.id, mn = memEd && memEd.id === m.id ? memEd : { nama: m.nama, nim: m.nim }, h = '';
@@ -2685,6 +2771,7 @@
       'Ubah jumlah anggota', m.nama + ' ' + n + ' orang mulai ' + bln(d));
   }
 
+  /* ----- BAGIAN 12.3 · Daftar iuran, urutan, dan tampilan Iuran bersama ----- */
   /** Hitungan satu iuran: peserta = anggota aktif (plus yang sudah membayar), terkumpul, lunas. */
   function ringI(i) {
     var pay = IP.filter(function (x) { return x.iid === i.id; }), byM = {}, ids = {};
@@ -2762,7 +2849,7 @@
     ({ home: fHomeI, anggota: fAnggotaI, catat: fCatatI, laporan: fLaporanI })[tab]();
   }
 
-  /* ---- Peringatan tenggat (soft deadline: iuran TIDAK ditutup otomatis; bendahara tetap bisa mencatat sampai menekan Tutup iuran) ---- */
+  /* ---- BAGIAN 12.4 · Peringatan tenggat (soft deadline: iuran TIDAK ditutup otomatis; bendahara tetap bisa mencatat sampai menekan Tutup iuran) ---- */
   function hariTenggat(i) {
     return Math.round((new Date(i.tenggat + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5);
   }
@@ -2783,7 +2870,7 @@
       ' &middot; ' + (x.d > 0 ? 'tenggat ' + x.d + ' hari lagi' : (x.d === 0 ? 'tenggat hari ini' : 'lewat tenggat ' + (-x.d) + ' hari')) + '.</div>';
   }
 
-  /* ---- Beranda ---- */
+  /* ---- BAGIAN 12.5 · Beranda ---- */
   function kartuIB(i) {
     var r = ringI(i), pct = r.target ? Math.min(100, Math.round(r.terkumpul / r.target * 100)) : 0;
     var u = mendesakI(i);   /* mendesak: berjalan, ada peserta belum lunas, tenggat H-7 sampai lewat */
@@ -2881,7 +2968,7 @@
       '<div class="card"><h2>Pengeluaran</h2>' + (keluarList || '<p class="sm">Belum ada pengeluaran.' + (canEdit && !i.tutup ? ' Catat di tab Catat.' : '') + '</p>') + '</div>';
   }
 
-  /* ---- Anggota ---- */
+  /* ---- BAGIAN 12.6 · Anggota ---- */
   function statusAnggotaI(m) {
     var buka = IUR.filter(function (i) { return !i.tutup; }), lunas = 0;
     buka.forEach(function (i) {
@@ -2922,7 +3009,7 @@
     return h + '</div>';
   }
 
-  /* ---- Catat ---- */
+  /* ---- BAGIAN 12.7 · Catat ---- */
   function fCatatI() {
     var si = $('#qi'), sm = $('#qm'), vi = si.value || qPre, vm = sm.value;
     qPre = '';
@@ -3126,7 +3213,7 @@
     });
   }
 
-  /* ---- Laporan ---- */
+  /* ---- BAGIAN 12.8 · Laporan ---- */
   function fLaporanI() {
     var baris = iurUrut().map(function (i) {
       var r = ringI(i);
@@ -3152,7 +3239,10 @@
   }
 
   /* =========================================================
-   * Pengaturan: daftar -> sub-halaman
+   * BAGIAN 13 · PENGATURAN: DAFTAR KE SUB-HALAMAN
+   * Tanggung jawab: gaya UI, tema, ukuran huruf, mode hemat performa (preferensi perangkat ini di localStorage), dan transisi antar sub-halaman.
+   * Sub-bagian: 13.1 gaya UI, 13.2 mode hemat.
+   * Catatan: layar Pengaturan itu sendiri (fSet) ada di BAGIAN 14.
    * ========================================================= */
   var SET_JUDUL = { tautan: 'Penautan akun', akun: 'Akun', room: 'Room', pengurus: 'Pengurus', anggota: 'Kelola anggota', iuran: 'Nominal kas', data: 'Cadangan data', tampilan: 'Tampilan', tentang: 'Tentang', semua: 'Semua room', bayar: 'Metode bayar', fitur: 'Fitur room', kelola: 'Kelola room', tambah: 'Tambah room' };
   /* halaman yang dibuka dari folder "Kelola room" (tombol Kembali menuju folder itu) */
@@ -3181,7 +3271,7 @@
     pengurus: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg>'
   };
 
-  /* ----- Gaya UI: 3 kategori, 16 gaya. Disimpan di perangkat ini (kk-ui), dipasang lewat data-ui pada <html>. ----- */
+  /* ----- BAGIAN 13.1 · Gaya UI: 3 kategori, 16 gaya. Disimpan di perangkat ini (kk-ui), dipasang lewat data-ui pada <html>. ----- */
   var UI_KAT = [
     { id: 'fungsional', t: 'Fungsional & Bersih', d: 'Nyaman untuk baca angka & hemat baterai', items: [
       ['flat-minimalis', 'Flat Minimalis', 'Kartu bersih, garis tipis', 'linear-gradient(90deg,#F2F4F1 55%,#fff 55% 80%,#1F4E79 80%)'],
@@ -3234,7 +3324,7 @@
     if (m) m.setAttribute('content', kunci ? UI_BAR[ui] : (tm === 'auto' ? '#F2F4F1' : TEMA_BAR[tm]));
     return tm;
   }
-  /* ----- Mode hemat performa: pilihan perangkat ini (kk-hemat: auto | on | off). Auto = perkiraan dari RAM & inti CPU (window.kkHematAuto di index.html). Dipasang lewat data-hemat pada <html>. ----- */
+  /* ----- BAGIAN 13.2 · Mode hemat performa: pilihan perangkat ini (kk-hemat: auto | on | off). Auto = perkiraan dari RAM & inti CPU (window.kkHematAuto di index.html). Dipasang lewat data-hemat pada <html>. ----- */
   var HEMAT = ['auto', 'on', 'off'];
   function hematAuto() { return typeof window.kkHematAuto === 'function' ? window.kkHematAuto() : false; }
   function applyHemat() {
@@ -3274,9 +3364,14 @@
   }
 
   /* =========================================================
+   * BAGIAN 14 · RIWAYAT TOMBOL BACK, LAYAR PENGATURAN (fSet), DAN PANEL DEV
    * Tombol back bawaan HP: setiap "masuk lebih dalam" menambah satu entri riwayat,
    * back = mundur satu langkah di dalam aplikasi. Dari Beranda polos, back keluar aplikasi seperti biasa.
+   * Sub-bagian: 14.1 riwayat tombol back, 14.2 layar Pengaturan (openSet, menuSet, fSet, sekitar 215 baris), 14.3 panel Dev (riwayat audit, daftar room,
+   *   cadangan, pulihkan, hapus room).
+   * Catatan: 14.3 hanya untuk pemilik aplikasi (DEV_UID); izin sebenarnya ada di firestore.rules.
    * ========================================================= */
+  /* ----- BAGIAN 14.1 · Riwayat tombol back ----- */
   var navH = 0, navLewat = false, navTimer = 0;
   function navTerbuka(id) { var e = document.getElementById(id); return !!e && !e.hidden; }
   /** Kedalaman layar saat ini = jumlah langkah dari Beranda polos. */
@@ -3335,6 +3430,7 @@
     new MutationObserver(navSync).observe(document.body, { childList: true, attributes: true, attributeFilter: ['hidden'], subtree: true });
   })();
 
+  /* ----- BAGIAN 14.2 · Layar Pengaturan ----- */
   function openSet(s) {
     if (tab !== 'set') prevTab = tab;
     pgGeser('f', function () { tab = 'set'; sub = s || ''; ed = null; PV = []; pengingat = ''; show(); });
@@ -3630,6 +3726,7 @@
   var KOL_BUKTI = ['klaim', 'klaimArsip'];   // punya subkoleksi bukti/foto; tidak ikut cadangan (foto besar, klaim bersifat sementara), tetap ikut dihapus
   var KOL = ['members', 'pay', 'exp', 'log', 'cfg', 'iur', 'ipay', 'iexp'];   // 'akses/roles' dibaca/dihapus sebagai dokumen (aturan tidak mengizinkan list)
 
+  /* ----- BAGIAN 14.3 · Panel Dev: riwayat, audit, daftar room, cadangan, pulihkan, hapus room ----- */
   /** Waktu catatan: dua baris tanpa koma, misalnya 24 Nov / 07.50. */
   function waktuLog(ts) {
     var d = new Date(ts);
@@ -3923,16 +4020,19 @@
   }
 
   /* =========================================================
-   * Login bendahara
+   * BAGIAN 15 · LOGIN BENDAHARA
+   * Tanggung jawab: lembar login lama (bukaLogin, tutupLogin). Hanya dua fungsi.
    * ========================================================= */
   function bukaLogin() { $('#lgn').hidden = false; $('#lgGoogle').focus(); }
   function tutupLogin() { $('#lgn').hidden = true; $('#lgErr').textContent = ''; }
 
   /* =========================================================
-   * Gerbang akses: login Google wajib, lalu akun harus tertaut ke SATU anggota yang disetujui pengurus.
+   * BAGIAN 16 · GERBANG AKSES
    * Data room (anggota, kas, klaim) baru dimuat setelah status 'ok'. Aturan sebenarnya ada di firestore.rules;
    * layar ini hanya mengarahkan pengguna, bukan sumber otorisasi.
+   * Sub-bagian: 16.1 status akses dan gerbang, 16.2 persetujuan penautan akun oleh pengurus, 16.3 pengurus belum tertaut dan login Google.
    * ========================================================= */
+  /* ----- BAGIAN 16.1 · Status akses dan gerbang (statusAkses, gerbang, kirimAjuan) ----- */
   function pengurusKini() { var u = auth && auth.currentUser; return !!u && (ROLES[u.uid] === 'host' || ROLES[u.uid] === 'bendahara'); }
   /** Status akses di room aktif: ok | muat | tamu | ajukan | menunggu | ditolak | ulang */
   function statusAkses() {
@@ -3996,7 +4096,7 @@
         btn.disabled = false;
       });
   }
-  /* ----- Pengurus: persetujuan penautan akun ke anggota. Aturan sebenarnya ada di firestore.rules (NIM wajib sama,
+  /* ----- BAGIAN 16.2 · Pengurus: persetujuan penautan akun ke anggota. Aturan sebenarnya ada di firestore.rules (NIM wajib sama,
    *       tautMid dibuat bersama akun, pengurus tidak boleh menyetujui ajuannya sendiri). ----- */
   function langgananAkun() {
     unsubAkuns = db.collection('akun').onSnapshot(function (s) {
@@ -4091,6 +4191,7 @@
     tulis(db.doc('akun/' + uid).delete()).then(function (ok) { if (!ok) pesanTautan('Gagal menghapus.'); });
   }
 
+  /* ----- BAGIAN 16.3 · Pengurus belum tertaut dan login Google ----- */
   /** Batalkan ajuan yang masih menunggu (aturan hanya mengizinkan hapus akun yang belum tertaut). */
   /** Kartu di Pengaturan > Akun untuk pengurus (Bendahara/Host) yang akunnya belum tertaut ke anggota.
    *  Gerbang meloloskan pengurus tanpa layar ajuan, tetapi Rules mewajibkan pengurus tertaut untuk mencatat kas
@@ -4140,8 +4241,12 @@
   $('#lgGoogle').onclick = function () { loginGoogle($('#lgGoogle'), function (m) { $('#lgErr').textContent = m; }); };
 
   /* =========================================================
-   * Mulai
+   * BAGIAN 17 · MULAI
+   * Tanggung jawab: pemuatan data awal (langganan onSnapshot, penanda muat, deteksi data basi), init() yang membuat firebase.firestore()/auth()
+   *   dan merangkai alur autentikasi, lalu pendaftaran service worker. init() dipanggil sekali di akhir bagian ini.
+   * Sub-bagian: 17.1 pemuatan data dan langganan, 17.2 init dan service worker.
    * ========================================================= */
+  /* ----- BAGIAN 17.1 · Pemuatan data dan langganan Firestore ----- */
   function tandaiMuat() {
     if (++loaded === TOTAL_SUMBER) {
       clearTimeout(loadTimer);
@@ -4173,6 +4278,7 @@
     });
   }
 
+  /* ----- BAGIAN 17.2 · init() dan pendaftaran service worker ----- */
   function init() {
     applyTema();
     lensGeser('#nav', 'nav'); lensGeser('#modebar', 'seg');
@@ -4341,7 +4447,9 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) tanyaSW(); });
   }
 })();
-/* ===== Pemilih (pengganti daftar pilihan bawaan HP): lembar bawah bertema ===== */
+/* ===== BAGIAN 18 · PEMILIH <select> (IIFE 2, terpisah dari IIFE 1) =====
+   Pengganti daftar pilihan bawaan HP: lembar bawah bertema. Tidak berbagi state dengan IIFE 1; hanya menyentuh DOM.
+   Membungkus setter HTMLSelectElement.value/selectedIndex (prototype) agar label tombol ikut sinkron saat nilai diubah lewat kode. */
 (function () {
   var sheet = null, aktifSel = null, tombolAsal = null;
   function teks(o) { return o ? (o.getAttribute('data-lbl') || o.text) : ''; }
