@@ -53,7 +53,7 @@ function efektif(ast) {
 
 /** var yang terangkat (hoisted) di dalam pernyataan bersarang, tanpa menembus batas fungsi. */
 function varBersarang(n, out) {
-  if (adaFungsi(n)) return;
+  if (adaFungsi(n) || n.type === 'StaticBlock') return;
   if (n.type === 'VariableDeclaration' && n.kind === 'var') n.declarations.forEach((d) => namaPola(d.id, []).forEach((x) => out.push({ nama: x, jenis: 'var' })));
   anak(n).forEach((c) => varBersarang(c, out));
 }
@@ -135,7 +135,13 @@ function jalan(n, scope, onRef, masuk, induk) {
       return;
     case 'MemberExpression': jalan(n.object, scope, onRef, masuk, n); if (n.computed) jalan(n.property, scope, onRef, masuk, n); return;
     case 'Property': if (n.computed) jalan(n.key, scope, onRef, masuk, n); jalan(n.value, scope, onRef, masuk, n); return;
-    case 'MethodDefinition': case 'PropertyDefinition': if (n.computed) jalan(n.key, scope, onRef, masuk, n); jalan(n.value, scope, onRef, masuk, n); return;
+    case 'MethodDefinition': if (n.computed) jalan(n.key, scope, onRef, masuk, n); jalan(n.value, scope, onRef, masuk, n); return;   // isi metode = fungsi: dilewati bila mode saat-muat
+    case 'PropertyDefinition':
+      // kunci terhitung dievaluasi saat kelas dideklarasikan; nilai field STATIS juga; nilai field instance baru berjalan saat `new` (dilewati di mode saat-muat)
+      if (n.computed) jalan(n.key, scope, onRef, masuk, n);
+      if (n.value && (!masuk || n.static)) jalan(n.value, scope, onRef, masuk, n);
+      return;
+    case 'StaticBlock': { const sc = Scope(scope, deklarasi(n.body).map((d) => d.nama).concat(namaBlok(n.body))); n.body.forEach((st) => jalan(st, sc, onRef, masuk, n)); return; }   // berjalan saat kelas dideklarasikan, lingkupnya sendiri
     case 'LabeledStatement': jalan(n.body, scope, onRef, masuk, n); return;
     case 'BreakStatement': case 'ContinueStatement': return;
     case 'UnaryExpression':
@@ -196,7 +202,8 @@ function masukSaatMuat(fn, induk) {
  * acuan dari SEMUA initializer tetap dianalisis untuk urutan muat (lihat analisis()). */
 function dijalankanSaatMuat(s) {
   switch (s.type) {
-    case 'FunctionDeclaration': case 'ClassDeclaration': case 'EmptyStatement': return false;
+    case 'FunctionDeclaration': case 'EmptyStatement': return false;
+    case 'ClassDeclaration': return adaPanggilan(s);
     case 'VariableDeclaration': return s.declarations.some((d) => d.init && adaPanggilan(d.init));
     default: return true;
   }
@@ -204,6 +211,8 @@ function dijalankanSaatMuat(s) {
 function adaPanggilan(n) {
   if (adaFungsi(n)) return false;
   if (n.type === 'CallExpression' || n.type === 'NewExpression' || n.type === 'AwaitExpression') return true;
+  if (n.type === 'StaticBlock') return n.body.length > 0;   // blok statis selalu berjalan saat kelas dideklarasikan
+  if (n.type === 'PropertyDefinition' && !n.static) return n.computed && adaPanggilan(n.key);   // initializer instance baru berjalan saat new
   return anak(n).some(adaPanggilan);
 }
 
@@ -225,11 +234,11 @@ function analisis(src) {
   const saatMuat = new Set(), pernyataan = [];
   // Acuan yang BENAR-BENAR dievaluasi saat berkas dimuat: pernyataan berefek DAN seluruh initializer var/let/const
   // (var x = NamaGlobal; var y = a.b; var z = c ? d : e; var { p } = q; isi larik/objek literal), kecuali isi fungsi yang hanya didefinisikan.
-  // Heritage kelas (extends X) juga dievaluasi saat deklarasi; isi metode tidak.
+  // Kelas: yang dievaluasi saat dideklarasikan = heritage (extends), kunci terhitung ([nama]), initializer field STATIS, dan blok static {};
+  // isi metode/konstruktor dan initializer field instance hanya berjalan saat dipanggil/new, jadi tidak dihitung.
   ef.stmts.forEach((s) => {
     if (dijalankanSaatMuat(s)) pernyataan.push(s.type + ': ' + src.slice(s.start, s.end).replace(/\s+/g, ' ').slice(0, 48));
     if (s.type === 'FunctionDeclaration' || s.type === 'EmptyStatement') return;
-    if (s.type === 'ClassDeclaration') { jalan(s.superClass, TOP, hit(saatMuat), masukSaatMuat, s); return; }
     jalan(s, TOP, hit(saatMuat), masukSaatMuat, null);
   });
   const tak = new Map();

@@ -81,4 +81,24 @@ cek('T10 satu pemakaian tak terlindungi cukup menandai nama tidak aman, di antar
 cek('T11 pola berkas dual Node/browser (module.exports) tetap aman; nama dengan typeof sendirian (hanya operand) aman', aman("if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.X = api;", 'module') === true && aman("var t = typeof K;", 'K') === true);
 cek('T12 pemakaian tak aman muncul di analisis gabungan (dipakai tes W2)', G("if (typeof K !== 'undefined') {} K.init();").takTerselesaikan.get('K').aman === false && G("if (typeof K !== 'undefined') { K.init(); }").takTerselesaikan.get('K').aman === true);
 cek('T13 nama yang dideklarasikan di berkas lain bukan tak terselesaikan walau typeof-nya dipakai', !G("if (typeof K !== 'undefined') { K.init(); } K.y;", 'var K = {};').takTerselesaikan.has('K'));
+
+/* ---- Perbaikan 3: bagian kelas yang dievaluasi saat deklarasi ---- */
+const L = (k1, k2) => langgar(k1, k2 === undefined ? 'var Gb = 1;' : k2);
+cek('K1 kunci terhitung metode: class A { [Gb]() {} } dan static [Gb]() {} = pelanggaran', L('class A { [Gb]() {} }') === 'Gb' && L('class A { static [Gb]() {} }') === 'Gb' && L('class A { get [Gb]() { return 1; } }') === 'Gb');
+cek('K2 kunci terhitung field: class A { [Gb] = 1; } dan static [Gb] = 1 = pelanggaran (kunci dievaluasi saat deklarasi, juga untuk instance)', L('class A { [Gb] = 1; }') === 'Gb' && L('class A { static [Gb] = 1; }') === 'Gb');
+cek('K3 initializer field statis: static x = Gb; static y = Gb.z; static w = c ? Gb : 1;', L('class A { static x = Gb; }') === 'Gb' && L('class A { static y = Gb.z; }') === 'Gb' && L('var c = 1; class A { static w = c ? Gb : 1; }') === 'Gb');
+cek('K4 blok statis: class A { static { Gb.init(); } } = pelanggaran', L('class A { static { Gb.init(); } }') === 'Gb');
+cek('K5 blok statis memakai fungsi berefek transitif (static { f(); } dengan f memakai nama akhir)', L('function f(){ return Gb; } class A { static { f(); } }') === 'Gb');
+cek('K6 isi metode, konstruktor, getter/setter, dan metode statis TIDAK dihitung', L('class A { m() { return Gb; } constructor() { Gb; } get g() { return Gb; } set s(v) { Gb = v; } static sm() { return Gb; } async am() { return Gb; } *gen() { yield Gb; } }') === '');
+cek('K7 initializer field instance TIDAK dihitung (x = Gb; #p = Gb; arrow dan fungsi sebagai nilai)', L('class A { x = Gb; #p = Gb; f = () => Gb; g = function(){ return Gb; }; }') === '');
+cek('K8 nilai field statis berupa fungsi/arrow hanya didefinisikan: tidak dihitung', L('class A { static f = () => Gb; static g = function(){ return Gb; }; }') === '');
+cek('K9 var lokal di dalam blok statis menutupi nama global akhir: tidak ada alarm palsu', L('class A { static { var Gb = 1; Gb.toString(); } }') === '' && L('class A { static { let Gb = 1; Gb; } }') === '');
+cek('K10 kunci terhitung dari nama lokal/berkas lebih awal: tidak ada alarm palsu', langgar('var Gb = 1;', 'var k = "m"; class A { [k]() {} static x = k; static { k; } }') === '' && L('var k = "m"; class A { [k]() {} static x = k; static { k; } }') === '');
+cek('K11 kelas menyebut dirinya di initializer statis (static x = A) bukan pelanggaran', L('class A { static x = A; }') === '');
+cek('K12 ekspresi kelas dalam initializer var: static field berjalan, field instance tidak', L('var A = class { static x = Gb; };') === 'Gb' && L('var A = class { x = Gb; };') === '' && L('var A = class { static { Gb; } };') === 'Gb' && L('var A = class { [Gb]() {} };') === 'Gb');
+cek('K13 kelas di dalam fungsi: baru berjalan bila fungsinya dipanggil saat muat', L('function f(){ class A { static x = Gb; } } ') === '' && L('function f(){ class A { static x = Gb; } } f();') === 'Gb' && L('function f(){ return class { static { Gb; } }; } var C = f();') === 'Gb');
+cek('K14 heritage tetap diperiksa (extends Gb, extends mixin(Gb)); extends lokal sah', L('class A extends Gb {}') === 'Gb' && L('function mixin(x){ return x; } class A extends mixin(Gb) {}') === 'Gb' && L('class B {} class A extends B {}') === '');
+cek('K15 blok statis tidak membocorkan var-nya sebagai deklarasi tingkat atas dan tidak menimbulkan acuan tak terselesaikan', (() => { const r = A.analisis('class A { static { var q = 1; q++; } }'); return !r.nama.has('q') && !r.takTerselesaikan.has('q'); })());
+cek('K16 daftar snapshot: kelas dengan blok statis atau pemanggilan statis dicantumkan; kelas yang hanya berisi metode/field instance tidak', A.analisis('class A { static { init(); } }').pernyataan.length === 1 && A.analisis('class A { static x = f(); }').pernyataan.length === 1 && A.analisis('class A { [k()]() {} }').pernyataan.length === 1 && A.analisis('class B { m() { f(); } x = f(); y = new Z(); }').pernyataan.length === 0);
+cek('K17 kelas bersarang di dalam metode kelas tidak dihitung berjalan saat muat', L('class A { m() { class B { static x = Gb; } } }') === '');
 selesai();
