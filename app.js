@@ -1,8 +1,8 @@
 (function () {
   'use strict';
-  /* Rumus iuran ada di iuran.js (Tahap C), dimuat sebelum app.js. Bila belum ada (index.html lama berpasangan dengan app.js baru saat pembaruan), muat ulang sekali. */
-  var IU = window.KaskitaIuran;
-  if (!IU) { try { if (!sessionStorage.getItem('__iu')) { sessionStorage.setItem('__iu', '1'); location.reload(); } } catch (e) {} return; }
+  /* Rumus iuran ada di iuran.js (Tahap C) dan aturan kode + pengurai impor di kode.js (Tahap D), keduanya dimuat sebelum app.js. Bila belum ada (index.html lama berpasangan dengan app.js baru saat pembaruan), muat ulang sekali. */
+  var IU = window.KaskitaIuran, KD = window.KaskitaKode;
+  if (!IU || !KD) { try { if (!sessionStorage.getItem('__iu')) { sessionStorage.setItem('__iu', '1'); location.reload(); } } catch (e) {} return; }
   try { sessionStorage.removeItem('__iu'); } catch (e) {}
 
   /* =========================================================
@@ -12,7 +12,8 @@
    *   IIFE ini (baris 1 sampai penutup "})();" di akhir berkas) = seluruh aplikasi, BAGIAN 1-17. Semua state bersama adalah variabel tertutup
    *     di BAGIAN 2; bagian lain memanggil satu sama lain secara bebas (banyak saling-panggil), jadi bagian-bagian ini adalah PETA TANGGUNG JAWAB,
    *     bukan modul yang berdiri sendiri.
-   *   Berkas lain: iuran.js (rumus iuran murni: nominal, jumlahPada, hitung, nextKey, rentangBulan, pembantu tanggal; dimuat SEBELUM app.js, Tahap C);
+   *   Berkas lain: kode.js (aturan Kode Anggota, kode acak, bacaJumlah, parseImpor; murni, dimuat sebelum app.js, Tahap D);
+   *     iuran.js (rumus iuran murni: nominal, jumlahPada, hitung, nextKey, rentangBulan, pembantu tanggal; dimuat SEBELUM app.js, Tahap C);
    *     pemilih.js (BAGIAN 18, Pemilih <select>), dimuat setelah app.js; tidak berbagi state dan hanya menyentuh DOM.
    *
    * KONVENSI: cari "BAGIAN n" untuk bagian dan "BAGIAN n.m" untuk sub-bagian. Dokumen ini hanya komentar; mengubahnya tidak mengubah perilaku.
@@ -262,22 +263,15 @@
 
   /* ----- BAGIAN 3.2 · Kode Anggota: label, jenis, digit, validasi, pencarian, cek kembar ----- */
   /* Kode identitas anggota: field di database tetap `nim`, hanya labelnya yang diatur per room (cfg/main). */
-  function labelKode() { return (CFG.kodeLabel || '').trim() || 'Kode Anggota'; }
-  function kodeTampil() { return CFG.kodeTampil !== false; }
-  function kodeJenis() { return ['angka', 'huruf-angka', 'huruf'].indexOf(CFG.kodeJenis) > -1 ? CFG.kodeJenis : 'angka'; }
-  function kodeDigit() { return CFG.kodeDigit > 0 ? CFG.kodeDigit : 0; }
+  /* Aturannya ada di kode.js (murni, cfg lewat parameter); di sini pembungkus tipis yang membaca CFG. */
+  function labelKode() { return KD.labelKode(CFG); }
+  function kodeTampil() { return KD.kodeTampil(CFG); }
+  function kodeJenis() { return KD.kodeJenis(CFG); }
+  function kodeDigit() { return KD.kodeDigit(CFG); }
   // papan ketik angka: ikut jenis kode bila sudah diatur; bila belum, tebak dari label (NIM, NIS, No. Absen)
   function kodeAngka() { return CFG.kodeJenis ? CFG.kodeJenis === 'angka' : /^(nim|nis|no\.? ?absen)$/i.test(labelKode()); }
   /** Pemeriksaan kode terhadap aturan room. Mengembalikan teks masalah, atau '' bila sesuai (kode kosong tidak diperiksa di sini). */
-  function cekKode(kode) {
-    if (!kode) return '';
-    var j = kodeJenis(), d = kodeDigit(), p = [];
-    if (d && kode.length !== d) p.push('harus ' + d + (j === 'angka' ? ' digit' : ' karakter'));
-    if (j === 'angka' && !/^[0-9]+$/.test(kode)) p.push('hanya boleh angka');
-    else if (j === 'huruf' && !/^[A-Za-z]+$/.test(kode)) p.push('hanya boleh huruf');
-    else if (j === 'huruf-angka' && !/^[A-Za-z0-9]+$/.test(kode)) p.push('hanya boleh huruf dan angka');
-    return p.length ? labelKode() + ' ' + p.join(' dan ') : '';
-  }
+  function cekKode(kode) { return KD.cekKode(CFG, kode); }
   var kodeDiperingatkan = '';   // kode yang sudah diperingatkan: ketukan kedua dengan isi yang sama tetap disimpan
   /** true bila kode boleh disimpan; bila tidak sesuai aturan, tampilkan peringatan dan minta ketuk sekali lagi. */
   function lolosKode(kode, id, msg) {
@@ -312,33 +306,9 @@
   /* ----- BAGIAN 3.3 · Kode acak buatan sistem. Mengikuti jenis dan jumlah digit di Label identitas anggota.
    * Panjang 5 hanyalah NILAI BAWAAN saat jumlah digit dikosongkan; bukan batas minimum (kode yang lebih pendek
    * tetap valid bila sesuai pengaturan). Huruf besar saja, tanpa karakter yang mudah tertukar (I, L, O, 0, 1). */
-  var PANJANG_KODE_BAWAAN = 5;
-  function panjangKodeAcak() { return kodeDigit() || PANJANG_KODE_BAWAAN; }
-  function hurufKodeAcak() {
-    var j = kodeJenis();
-    return j === 'angka' ? '0123456789' : j === 'huruf' ? 'ABCDEFGHJKMNPQRSTUVWXYZ' : 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  }
-  function acakIndeks(n) {   // seragam (tanpa bias modulo) lewat crypto
-    var a = new Uint32Array(1), batas = Math.floor(4294967296 / n) * n;
-    do { crypto.getRandomValues(a); } while (a[0] >= batas);
-    return a[0] % n;
-  }
-  /** Buat `butuh` kode unik yang belum ada di `dipakai` (objek kode -> 1). Hasil: { kode: [...] } atau { err: 'teks' }. */
-  function buatKodeBanyak(dipakai, butuh) {
-    var huruf = hurufKodeAcak(), p = panjangKodeAcak(), ruang = Math.pow(huruf.length, p), n = Object.keys(dipakai).length;
-    if (ruang - n < butuh) {
-      return { err: 'Kode ' + p + (kodeJenis() === 'angka' ? ' digit' : ' karakter') + ' hanya menyediakan sekitar ' + Math.max(0, Math.floor(ruang - n)) +
-        ' kemungkinan lagi, kurang untuk ' + butuh + ' anggota. Tambah jumlah digit di Label identitas anggota.' };
-    }
-    var hasil = [], pakai = Object.assign({}, dipakai), coba = 0;
-    while (hasil.length < butuh) {
-      var k = '';
-      for (var i = 0; i < p; i++) k += huruf.charAt(acakIndeks(huruf.length));
-      if (pakai[k]) { if (++coba > 5000 + butuh * 50) return { err: 'Gagal membuat kode unik. Tambah jumlah digit di Label identitas anggota.' }; continue; }
-      pakai[k] = 1; hasil.push(k);
-    }
-    return { kode: hasil };
-  }
+  function panjangKodeAcak() { return KD.panjangKodeAcak(CFG); }
+  /** Buat `butuh` kode unik yang belum ada di `dipakai` (objek kode -> 1). Hasil: { kode: [...] } atau { err: 'teks' }. Logikanya di kode.js. */
+  function buatKodeBanyak(dipakai, butuh) { return KD.buatKodeBanyak(CFG, dipakai, butuh); }
   function kodeTerpakai(tambahan) {
     var o = {};
     M.forEach(function (m) { if (m.nim) o[m.nim] = 1; });
@@ -753,7 +723,7 @@
     if (ini) t.push(bln(kini) + ': ' + orangBayar(m, ini));
     return t.length ? t.join(' · ') : jumlahPada(m, m.mulai || kini) + ' orang';
   }
-  function bacaJumlah(v) { v = String(v || '').trim(); var n = /^\d{1,5}$/.test(v) ? parseInt(v, 10) : 0; return n >= 1 ? n : 0; }
+  var bacaJumlah = KD.bacaJumlah;   // kode.js
 
   /* ----- BAGIAN 5.3 · Hitungan akhir per anggota (hitung) dan turunan ke D (derive) ----- */
   /**
@@ -2240,50 +2210,7 @@
   }
 
   /* ----- BAGIAN 9.5 · Impor massal ----- */
-    function parseImpor(teks) {
-    return teks.split(/\r?\n/)
-      .map(function (l) { return l.trim(); })
-      .filter(Boolean)
-      .map(function (l) {
-        l = l.replace(/^\d{1,3}[.)]\s+/, '');                 // buang nomor urut
-        if (KELOMPOK()) {                                     // format: Nama kelompok, jumlah orang
-          var g = l.match(/^(.*?)\s*[\t,;|]\s*(\d+)\s*$/), nk = (g ? g[1] : l), kk = '';
-          nk = nk.replace(/[\s,;|]+$/, '');                    // kolom kode dikosongkan ("Kelas A, , 34") meninggalkan koma di akhir nama
-          if (kodeTampil()) {                                 // kode opsional di antara nama dan jumlah: "Kelas A, K7M2, 30"
-            var pc = nk.match(/^(.*?)\s*[\t,;|]\s*([^\t,;|]+?)\s*$/);
-            if (pc && pc[2].length <= 30) { nk = pc[1]; kk = pc[2].trim(); }
-          }
-          return { nama: nk.replace(/\s+/g, ' ').trim(), nim: kk, orang: g ? bacaJumlah(g[2]) : 0 };
-        }
-        var nim = '', sisa = l, huruf = kodeTampil() && kodeJenis() === 'huruf', cocok = huruf ? null : l.match(/\d{5,}/);
-        if (huruf) {
-          // jenis kode "huruf saja": kode hanya diambil bila dipisah koma, tab, titik koma, atau garis tegak di akhir baris
-          var hk = l.match(/[\t,;|]\s*([A-Za-z]+)\s*$/);
-          if (hk) { nim = hk[1]; sisa = l.slice(0, l.length - hk[0].length); }
-        }
-        else if (cocok) { nim = cocok[0]; sisa = l.replace(nim, ''); }
-        else if (kodeTampil() && kodeJenis() === 'angka' && l.match(/[A-Za-z.](\d+)$/)) {
-          // jenis kode "angka saja": angka yang menempel di nama (Putri3333) diambil sebagai kode, hurufnya tetap nama
-          nim = l.match(/(\d+)$/)[1]; sisa = l.slice(0, l.length - nim.length);
-        }
-        else if (kodeTampil()) {
-          // kode pendek di akhir baris: setelah tab/koma, setelah spasi (2111, A-12), atau menempel di nama (Haha3333)
-          var akhir = l.match(/[\t,;|]\s*([^\t,;|]*\d[^\t,;|]*)$/) || l.match(/\s([^\s,;|]*\d[^\s,;|]*)$/) || l.match(/[a-z.](\d{3,})$/i);
-          if (akhir && akhir[1].trim().length <= 30) { nim = akhir[1].trim(); sisa = l.slice(0, l.length - akhir[1].length); }
-          else if (kodeJenis() === 'huruf-angka') {
-            // kode huruf-angka yang kebetulan tanpa digit (AB, KMPQR): hanya diambil bila dipisah koma, tab, titik koma, atau garis tegak
-            var hk2 = l.match(/[\t,;|]\s*([A-Za-z]+)\s*$/);
-            if (hk2) { nim = hk2[1]; sisa = l.slice(0, l.length - hk2[0].length); }
-          }
-        }
-        var nama = sisa
-          .replace(/[\t,;|]+/g, ' ')
-          .replace(/\s[-–:](\s|$)/g, ' ')
-          .replace(/\s+/g, ' ').trim().toLowerCase()
-          .replace(/(^|[\s-])\S/g, function (s) { return s.toUpperCase(); });
-        return { nama: nama, nim: nim };
-      });
-    }
+  function parseImpor(teks) { return KD.parseImpor(CFG, teks); }   // pengurai di kode.js
 
   function pratinjauImpor() {
     var seen = {}, urutNama = {};

@@ -1,5 +1,5 @@
-/* Tahap C: app.js bergantung pada iuran.js. Uji dua jalur: normal, dan iuran.js tidak termuat (index.html lama + app.js baru saat pembaruan). */
-const { BASE, cek, selesai, tenang, buka } = require('../helpers');
+/* Tahap C/D: app.js bergantung pada iuran.js dan kode.js. Uji tiga jalur: normal, iuran.js hilang, kode.js hilang (index.html lama + app.js baru saat pembaruan). */
+const { BASE, cek, selesai, tenang, buka, konteks } = require('../helpers');
 (async () => {
   const { br, ctx } = await buka();
   // Jalur normal
@@ -12,19 +12,23 @@ const { BASE, cek, selesai, tenang, buka } = require('../helpers');
   cek('L2 jalur normal: tanpa galat JavaScript', errs.length === 0, errs.join(' || '));
   await p.close();
 
-  // iuran.js gagal dimuat: muat ulang tepat satu kali, tidak berputar tanpa henti, tidak ada galat
-  p = await ctx.newPage(); const errs2 = []; let appReq = 0, iuReq = 0;
-  p.on('pageerror', (e) => errs2.push(String(e)));
-  await p.route(/iuran\.js/, (r) => { iuReq++; r.fulfill({ status: 404, body: '' }); });
-  p.on('request', (r) => { if (/\/app\.js/.test(r.url())) appReq++; });
-  await p.goto(BASE + '');
-  // tunggu muat ulang kedua (dengan batas), lalu beri jendela singkat untuk membuktikan TIDAK ada putaran ketiga (satu-satunya jeda waktu di tes ini)
+  // satu berkas pendukung gagal dimuat: muat ulang tepat satu kali, tidak berputar tanpa henti, tidak ada galat
   const tunggu = (ms) => new Promise((r) => setTimeout(r, ms));
-  for (let i = 0; i < 200 && appReq < 2; i++) await tunggu(25);
-  await p.waitForLoadState('load');
-  await tunggu(500);
-  cek('L3 iuran.js hilang: app.js dimuat paling banyak 2 kali (satu muat ulang), tidak berputar', appReq >= 1 && appReq <= 2, 'app.js diminta ' + appReq + 'x, iuran.js ' + iuReq + 'x');
-  cek('L4 iuran.js hilang: tanpa galat JavaScript tak tertangani', errs2.length === 0, errs2.join(' || '));
+  for (const [nm, kode] of [['iuran.js', 'L3'], ['kode.js', 'L5']]) {
+    // konteks baru tiap kasus: service worker dari kasus sebelumnya akan menyajikan berkas dari cache dan melewati page.route
+    const c2 = await konteks(br); p = await c2.newPage(); const errs2 = []; let appReq = 0, hilang = 0;
+    p.on('pageerror', (e) => errs2.push(String(e)));
+    await p.route(new RegExp('/' + nm.replace('.', '\\.')), (r) => { hilang++; r.fulfill({ status: 404, body: '' }); });
+    p.on('request', (r) => { if (/\/app\.js/.test(r.url())) appReq++; });
+    await p.goto(BASE + '');
+    // tunggu muat ulang kedua (dengan batas), lalu jendela singkat untuk membuktikan TIDAK ada putaran ketiga (satu-satunya jeda waktu di tes ini)
+    for (let i = 0; i < 200 && appReq < 2; i++) await tunggu(25);
+    await p.waitForLoadState('load');
+    await tunggu(500);
+    cek(kode + ' ' + nm + ' hilang: app.js dimuat tepat 2 kali (satu muat ulang terjadi, tidak berputar)', appReq === 2 && hilang >= 1, 'app.js diminta ' + appReq + 'x, ' + nm + ' ' + hilang + 'x');
+    cek(kode.replace(/\d/, (d) => +d + 1) + ' ' + nm + ' hilang: tanpa galat JavaScript tak tertangani', errs2.length === 0, errs2.join(' || '));
+    await c2.close();
+  }
   await br.close();
   selesai();
 })();
