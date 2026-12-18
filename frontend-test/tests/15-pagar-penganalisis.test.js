@@ -44,8 +44,41 @@ a = A.analisis('var o = { k: 1, m: function(){ return z; } }; o.k; o.w = q; lab:
 const tak = [...a.takTerselesaikan.keys()].sort().join();
 cek('Z17 kunci properti, anggota (o.k), label, dan nama yang dideklarasikan bukan acuan; acuan sungguhan (z, q, t1, e1) tertangkap', tak === 'e1,q,t1,z', tak);
 a = A.analisis("if (typeof module !== 'undefined') { module.exports = 1; } else { root = 2; } implisit = 3;");
-cek('Z18 typeof-saja ditandai; penugasan ke variabel tak terdeklarasi (implisit) tertangkap sebagai tak terselesaikan', a.takTerselesaikan.get('module') === true && a.takTerselesaikan.get('implisit') === false && a.takTerselesaikan.get('root') === false);
+cek('Z18 pemakaian yang dilindungi typeof aman; penugasan ke variabel tak terdeklarasi (implisit) dan nama tanpa penjaga tertangkap', a.takTerselesaikan.get('module') === true && a.takTerselesaikan.get('implisit') === false && a.takTerselesaikan.get('root') === false);
 a = A.analisis("var x = 1; function f(){} function h(){} var y = f(); var k = [1].map(function(){ return 1; }); document.addEventListener('c', h); if (x) { y = 2; } try { f(); } catch (e) {}");
 cek('Z19 pernyataan saat-muat: deklarasi fungsi dan var tanpa panggilan dikecualikan; var berpanggilan, ekspresi, if, try dihitung',
   a.pernyataan.length === 5 && /^VariableDeclaration: var y/.test(a.pernyataan[0]) && /^VariableDeclaration: var k/.test(a.pernyataan[1]) && /^ExpressionStatement/.test(a.pernyataan[2]) && /^IfStatement/.test(a.pernyataan[3]) && /^TryStatement/.test(a.pernyataan[4]), JSON.stringify(a.pernyataan));
+
+/* ---- Perbaikan 1: initializer yang berjalan saat muat ---- */
+const langgar = (k1, k2) => G(k1, k2).pelanggaranUrutan.map((p) => p.nama).join();
+cek('I1 var x = NamaGlobal (referensi langsung) dari berkas yang lebih akhir = pelanggaran', langgar('var x = Gb;', 'var Gb = 1;') === 'Gb');
+cek('I2 akses properti pada initializer: var x = Gb.prop;', langgar('var x = Gb.prop;', 'var Gb = {};') === 'Gb');
+cek('I3 ekspresi kondisional di initializer: var x = c ? Gb : 1;', langgar('var c = 1; var x = c ? Gb : 1;', 'var Gb = 1;') === 'Gb' && langgar('var c = 1; var x = c ? 1 : Gb;', 'var Gb = 1;') === 'Gb');
+cek('I4 destructuring: var { a } = Gb; var [p] = Gb; dan nilai bawaan var { a = Gb } = o;', langgar('var { a } = Gb;', 'var Gb = {};') === 'Gb' && langgar('var [p] = Gb;', 'var Gb = [];') === 'Gb' && langgar('var o = {}; var { a = Gb } = o;', 'var Gb = 1;') === 'Gb');
+cek('I5 literal larik/objek/templat/operator di initializer', langgar('var a = [Gb];', 'var Gb = 1;') === 'Gb' && langgar('var a = { k: Gb };', 'var Gb = 1;') === 'Gb' && langgar('var a = `x${Gb}`;', 'var Gb = 1;') === 'Gb' && langgar('var a = Gb || 1;', 'var Gb = 1;') === 'Gb' && langgar('var a = -Gb;', 'var Gb = 1;') === 'Gb');
+cek('I6 let dan const sama dengan var', langgar('let a = Gb;', 'var Gb = 1;') === 'Gb' && langgar('const a = Gb;', 'var Gb = 1;') === 'Gb');
+cek('I7 isi fungsi yang HANYA didefinisikan tidak dianggap berjalan (function expression, arrow, metode objek)',
+  langgar('var f = function(){ return Gb; };', 'var Gb = 1;') === '' && langgar('var f = () => Gb;', 'var Gb = 1;') === '' && langgar('var o = { m: function(){ return Gb; }, n() { return Gb; } };', 'var Gb = 1;') === '');
+cek('I8 IIFE dan callback sinkron di dalam initializer dihitung berjalan', langgar('var x = (function(){ return Gb; })();', 'var Gb = 1;') === 'Gb' && langgar('var x = [1].map(function(){ return Gb; });', 'var Gb = 1;') === 'Gb');
+cek('I9 initializer yang memanggil fungsi yang memakai nama akhir (transitif)', langgar('function a(){ return Gb; } var x = a();', 'var Gb = 1;') === 'Gb');
+cek('I10 tanpa alarm palsu: initializer ke nama dari berkas lebih awal, lokal, parameter, dan literal', langgar('var Gb = 1;', 'var x = Gb; var y = 5; var z = { k: y }; var [p, q] = [1, 2]; function f(Gb2){ var w = Gb2; return w; } var u = f(1);') === '');
+cek('I11 heritage kelas (class A extends Gb) berjalan saat muat; isi metodenya tidak', langgar('class A extends Gb {}', 'var Gb = class {};') === 'Gb' && langgar('class A { m(){ return Gb; } }', 'var Gb = 1;') === '');
+cek('I12 var yang menutupi (shadow) nama global akhir di dalam IIFE tidak memicu alarm', langgar('(function(){ var Gb = 1; var x = Gb; })();', 'var Gb = 2;') === '');
+cek('I13 pernyataan var tanpa panggilan tetap tidak masuk daftar snapshot, tetapi initializernya dianalisis', A.analisis('var a = b; var c = d();').pernyataan.length === 1 && A.analisis('var a = b;').saatMuat.has('b'));
+
+/* ---- Perbaikan 2: pengecualian typeof hanya untuk acuan yang benar-benar dilindungi ---- */
+const aman = (src, nm) => A.analisis(src).takTerselesaikan.get(nm);
+cek('T1 contoh dari catatan: typeof lalu pemakaian tanpa penjaga TIDAK aman', aman("if (typeof KaskitaConfig !== 'undefined') {} KaskitaConfig.init();", 'KaskitaConfig') === false);
+cek('T2 pemakaian di dalam cabang if yang dilindungi aman', aman("if (typeof K !== 'undefined') { K.init(); }", 'K') === true);
+cek('T3 operand kanan && yang dilindungi aman; operand kiri tanpa penjaga tidak', aman("typeof K !== 'undefined' && K.x;", 'K') === true && aman("K.x && typeof K !== 'undefined';", 'K') === false);
+cek('T4 ekspresi kondisional: cabang pertama aman, cabang kedua tidak', aman("var r = typeof K !== 'undefined' ? K : null;", 'K') === true && aman("var r = typeof K !== 'undefined' ? 0 : K;", 'K') === false);
+cek('T5 bentuk negatif: cabang else dari typeof === "undefined" aman, cabang then tidak', aman("if (typeof K === 'undefined') { var a = 1; } else { K.f(); }", 'K') === true && aman("if (typeof K === 'undefined') { K.f(); }", 'K') === false);
+cek('T6 penjaga tidak bocor ke cabang else dari penjaga positif', aman("if (typeof K !== 'undefined') {} else { K.x; }", 'K') === false);
+cek('T7 penjaga untuk nama lain tidak melindungi: typeof A tidak melindungi B', aman("if (typeof A !== 'undefined') { B.x; }", 'B') === false);
+cek('T8 penjaga bergabung dengan || tidak dianggap melindungi (konservatif)', aman("if (typeof K !== 'undefined' || z) { K.x; }", 'K') === false);
+cek('T9 typeof === "function"/"object" (bukan "undefined") melindungi pada cabang jika', aman("if (typeof K === 'function') { K(); }", 'K') === true && aman("if (typeof K === 'object') { K.a; }", 'K') === true);
+cek('T10 satu pemakaian tak terlindungi cukup menandai nama tidak aman, di antara banyak yang aman', aman("if (typeof K !== 'undefined') { K.a; } if (typeof K !== 'undefined') { K.b; } K.c;", 'K') === false);
+cek('T11 pola berkas dual Node/browser (module.exports) tetap aman; nama dengan typeof sendirian (hanya operand) aman', aman("if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.X = api;", 'module') === true && aman("var t = typeof K;", 'K') === true);
+cek('T12 pemakaian tak aman muncul di analisis gabungan (dipakai tes W2)', G("if (typeof K !== 'undefined') {} K.init();").takTerselesaikan.get('K').aman === false && G("if (typeof K !== 'undefined') { K.init(); }").takTerselesaikan.get('K').aman === true);
+cek('T13 nama yang dideklarasikan di berkas lain bukan tak terselesaikan walau typeof-nya dipakai', !G("if (typeof K !== 'undefined') { K.init(); } K.y;", 'var K = {};').takTerselesaikan.has('K'));
 selesai();

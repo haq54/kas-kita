@@ -81,6 +81,32 @@ function duplikat(decl) {
   return out;
 }
 
+/* Penjaga typeof: acuan ke X dianggap aman HANYA bila tercakup secara leksikal oleh pemeriksaan typeof X yang benar-benar melindunginya:
+ *   if (typeof X !== 'undefined' && ...) { ...X... }     (cabang jika, dan operand kanan &&)
+ *   typeof X !== 'undefined' ? ...X... : ...             (cabang pertama)
+ *   if (typeof X === 'undefined') {...} else { ...X... } (cabang else)
+ * Pemeriksaan typeof di tempat lain TIDAK melindungi pemakaian X di luar cakupan itu. Gabungan dengan || tidak dianggap melindungi (konservatif). */
+const penjaga = [];
+const terjaga = (n) => penjaga.some((set) => set.has(n));
+function tipeofNama(n) { return n && n.type === 'UnaryExpression' && n.operator === 'typeof' && n.argument.type === 'Identifier' ? n.argument.name : null; }
+const literalTeks = (n) => n && n.type === 'Literal' && typeof n.value === 'string' ? n.value : null;
+/** Nama yang pasti ADA bila tes bernilai benar (positif) atau bila tes bernilai salah (negatif = else). */
+function garansi(t, positif) {
+  const out = new Set();
+  if (!t) return out;
+  if (t.type === 'LogicalExpression' && t.operator === '&&' && positif) { garansi(t.left, true).forEach((x) => out.add(x)); garansi(t.right, true).forEach((x) => out.add(x)); return out; }
+  if (t.type === 'BinaryExpression') {
+    const nm = tipeofNama(t.left) || tipeofNama(t.right), lit = literalTeks(t.left) !== null ? literalTeks(t.left) : literalTeks(t.right);
+    if (nm && lit !== null) {
+      const sama = t.operator === '===' || t.operator === '==', beda = t.operator === '!==' || t.operator === '!=';
+      if (positif && ((beda && lit === 'undefined') || (sama && lit !== 'undefined'))) out.add(nm);
+      if (!positif && sama && lit === 'undefined') out.add(nm);
+    }
+  }
+  return out;
+}
+const dalamPenjaga = (set, fn) => { if (!set.size) return fn(); penjaga.push(set); try { return fn(); } finally { penjaga.pop(); } };
+
 const Scope = (induk, names) => ({ induk, names: new Set(names) });
 function cari(s, nama) { for (; s; s = s.induk) if (s.names.has(nama)) return s; return null; }
 const namaBlok = (stmts) => deklarasi(stmts.filter((s) => s.type === 'ClassDeclaration' || s.type === 'FunctionDeclaration' || (s.type === 'VariableDeclaration' && s.kind !== 'var'))).map((d) => d.nama);
@@ -92,14 +118,28 @@ const namaBlok = (stmts) => deklarasi(stmts.filter((s) => s.type === 'ClassDecla
 function jalan(n, scope, onRef, masuk, induk) {
   if (!n) return;
   switch (n.type) {
-    case 'Identifier': onRef(n.name, cari(scope, n.name), n, false); return;
+    case 'Identifier': onRef(n.name, cari(scope, n.name), n, terjaga(n.name)); return;
+    case 'IfStatement':
+      jalan(n.test, scope, onRef, masuk, n);
+      dalamPenjaga(garansi(n.test, true), () => jalan(n.consequent, scope, onRef, masuk, n));
+      dalamPenjaga(garansi(n.test, false), () => jalan(n.alternate, scope, onRef, masuk, n));
+      return;
+    case 'ConditionalExpression':
+      jalan(n.test, scope, onRef, masuk, n);
+      dalamPenjaga(garansi(n.test, true), () => jalan(n.consequent, scope, onRef, masuk, n));
+      dalamPenjaga(garansi(n.test, false), () => jalan(n.alternate, scope, onRef, masuk, n));
+      return;
+    case 'LogicalExpression':
+      jalan(n.left, scope, onRef, masuk, n);
+      dalamPenjaga(n.operator === '&&' ? garansi(n.left, true) : new Set(), () => jalan(n.right, scope, onRef, masuk, n));
+      return;
     case 'MemberExpression': jalan(n.object, scope, onRef, masuk, n); if (n.computed) jalan(n.property, scope, onRef, masuk, n); return;
     case 'Property': if (n.computed) jalan(n.key, scope, onRef, masuk, n); jalan(n.value, scope, onRef, masuk, n); return;
     case 'MethodDefinition': case 'PropertyDefinition': if (n.computed) jalan(n.key, scope, onRef, masuk, n); jalan(n.value, scope, onRef, masuk, n); return;
     case 'LabeledStatement': jalan(n.body, scope, onRef, masuk, n); return;
     case 'BreakStatement': case 'ContinueStatement': return;
     case 'UnaryExpression':
-      if (n.operator === 'typeof' && n.argument.type === 'Identifier') { onRef(n.argument.name, cari(scope, n.argument.name), n.argument, true); return; }
+      if (n.operator === 'typeof' && n.argument.type === 'Identifier') { onRef(n.argument.name, cari(scope, n.argument.name), n.argument, true); return; }   // operand typeof itu sendiri aman
       jalan(n.argument, scope, onRef, masuk, n); return;
     case 'VariableDeclaration': n.declarations.forEach((d) => { pola(d.id, scope, onRef, masuk); jalan(d.init, scope, onRef, masuk, d); }); return;
     case 'FunctionDeclaration': case 'FunctionExpression': case 'ArrowFunctionExpression': {
@@ -152,6 +192,8 @@ function masukSaatMuat(fn, induk) {
   return induk.callee.type === 'MemberExpression' && !induk.callee.computed && SINKRON.has(induk.callee.property.name) && induk.arguments.indexOf(fn) > -1;
 }
 
+/* Daftar pernyataan BERPENGARUH untuk fixture urutan muat (var tanpa pemanggilan tidak dicantumkan agar fixture tidak memuat ratusan baris);
+ * acuan dari SEMUA initializer tetap dianalisis untuk urutan muat (lihat analisis()). */
 function dijalankanSaatMuat(s) {
   switch (s.type) {
     case 'FunctionDeclaration': case 'ClassDeclaration': case 'EmptyStatement': return false;
@@ -181,15 +223,19 @@ function analisis(src) {
     });
   });
   const saatMuat = new Set(), pernyataan = [];
-  ef.stmts.filter(dijalankanSaatMuat).forEach((s) => {
-    pernyataan.push(s.type + ': ' + src.slice(s.start, s.end).replace(/\s+/g, ' ').slice(0, 48));
+  // Acuan yang BENAR-BENAR dievaluasi saat berkas dimuat: pernyataan berefek DAN seluruh initializer var/let/const
+  // (var x = NamaGlobal; var y = a.b; var z = c ? d : e; var { p } = q; isi larik/objek literal), kecuali isi fungsi yang hanya didefinisikan.
+  // Heritage kelas (extends X) juga dievaluasi saat deklarasi; isi metode tidak.
+  ef.stmts.forEach((s) => {
+    if (dijalankanSaatMuat(s)) pernyataan.push(s.type + ': ' + src.slice(s.start, s.end).replace(/\s+/g, ' ').slice(0, 48));
+    if (s.type === 'FunctionDeclaration' || s.type === 'EmptyStatement') return;
+    if (s.type === 'ClassDeclaration') { jalan(s.superClass, TOP, hit(saatMuat), masukSaatMuat, s); return; }
     jalan(s, TOP, hit(saatMuat), masukSaatMuat, null);
   });
-  const tak = new Map(); // acuan tak terselesaikan di berkas ini: nama -> hanya typeof?
-  const dijaga = new Set(); // nama yang diperiksa dengan `typeof nama` di berkas ini: pola penjaga (mis. module di berkas dual Node/browser), tidak dianggap wajib ada
-  const semua = (n, found, node, tipeof) => { if (found !== null) return; if (tipeof) dijaga.add(n); if (!tak.has(n)) tak.set(n, false); };
+  const tak = new Map();
+  // Acuan tak terselesaikan: nama -> true bila SEMUA acuannya aman (operand typeof atau tercakup penjaga typeof yang melindunginya).
+  const semua = (n, found, node, aman) => { if (found !== null) return; if (!tak.has(n)) tak.set(n, true); if (!aman) tak.set(n, false); };
   ef.stmts.forEach((s) => jalan(s, TOP, semua, null, null));
-  dijaga.forEach((n) => tak.set(n, true));
   // penugasan tanpa deklarasi (variabel global tak sengaja) juga tak terselesaikan: ikut tertangkap lewat jalan() pada AssignmentExpression.left
   return { iife: ef.iife, deklarasi: decl, nama, duplikat: duplikat(decl), fungsi, saatMuat, pernyataan, takTerselesaikan: tak };
 }
@@ -221,7 +267,7 @@ function gabungan(berkas) {
     a.saatMuat.forEach((n) => telusur(n, i, [], a));
   });
   const takMap = new Map();
-  per.forEach((a) => a.takTerselesaikan.forEach((tipeof, n) => { if (!pemilik.has(n)) { const l = takMap.get(n); takMap.set(n, l === undefined ? { tipeof, berkas: [a.berkas] } : { tipeof: l.tipeof && tipeof, berkas: l.berkas.concat(a.berkas) }); } }));
+  per.forEach((a) => a.takTerselesaikan.forEach((tipeof, n) => { if (!pemilik.has(n)) { const l = takMap.get(n); takMap.set(n, l === undefined ? { aman: tipeof, berkas: [a.berkas] } : { aman: l.aman && tipeof, berkas: l.berkas.concat(a.berkas) }); } }));
   return { per, global: [...pemilik.keys()], pemilik, duplikatGlobal: dupGlobal, pelanggaranUrutan: pelanggaran, pernyataan: [].concat(...per.map((a) => a.pernyataan)), takTerselesaikan: takMap };
 }
 

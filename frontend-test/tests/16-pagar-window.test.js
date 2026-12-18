@@ -13,7 +13,7 @@ const BERKAS_DIPECAH = ['app.js'];
   const G = A.gabungan(skrip.map((s) => ({ nama: s.nama, src: M.baca(s.nama) })));
   const calon = new Set(G.global);
   G.per.filter((a) => BERKAS_DIPECAH.indexOf(a.berkas) > -1).forEach((a) => a.nama.forEach((n) => calon.add(n)));
-  const takPasti = [...G.takTerselesaikan].filter(([, v]) => !v.tipeof).map(([n]) => n);
+  const takPasti = [...G.takTerselesaikan].filter(([, v]) => !v.aman).map(([n]) => n);
   const { br, ctx } = await buka();
   const kosong = await ctx.newPage(); await kosong.goto('about:blank');
   const bentrok = await kosong.evaluate((n) => n.filter((x) => x in window), [...calon]);
