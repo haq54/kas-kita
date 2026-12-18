@@ -7,7 +7,8 @@ const { fs, BASE, cek, selesai, tenang, tungguTeks, buka, konteks } = require('.
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.__clip = t; return Promise.resolve(); } }, configurable: true }); });
   await p.goto(BASE + ''); await tenang(p);
   await p.fill('#rn', 'Angkatan 26'); await p.selectOption('#rta', 'kelompok');
-  await p.click('button[data-a="br"]'); await tenang(p);
+  // Membuat room memicu muat ulang oleh aplikasi sendiri (pilihRoom -> muatUlang). Tunggu muat ulang itu, jangan memanggil p.reload() yang berbalapan dengannya (ERR_ABORTED).
+  await Promise.all([p.waitForEvent('load'), p.click('button[data-a="br"]')]); await tenang(p);
   const st = () => p.evaluate(() => window.__store);
   let s = await st();
   const rk = Object.keys(s).filter((k) => /^groups\/[A-Z0-9]{8}$/.test(k))[0], R = rk + '/';
@@ -18,7 +19,6 @@ const { fs, BASE, cek, selesai, tenang, tungguTeks, buka, konteks } = require('.
   const akun = s[R + 'akun/uHost'], taut = s[R + 'tautMid/' + h.id];
   cek('A3 Host tetap tertaut ke catatannya (akun terverifikasi + tautMid)', akun && akun.status === 'terverifikasi' && akun.mid === h.id && taut && taut.uid === 'uHost');
 
-  await p.reload(); await tenang(p);
   const go = async (t) => { await p.evaluate((t) => document.querySelector('[data-go="' + t + '"]').click(), t); await tenang(p); };
   const ev = (sel) => p.evaluate((sel) => document.querySelector(sel).click(), sel);
   const body = () => p.locator('body').innerText();

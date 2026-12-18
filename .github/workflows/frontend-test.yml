@@ -3,7 +3,7 @@ name: Uji Frontend
 # Hanya pada PR (dan manual), supaya push biasa tidak memakan waktu.
 on:
   pull_request:
-    paths: ['app.js', 'index.html', 'sw.js', 'themes.css', 'frontend-test/**', '.github/workflows/frontend-test.yml']
+    paths: ['*.js', 'index.html', 'themes.css', 'frontend-test/**', '.github/workflows/frontend-test.yml']
   workflow_dispatch:
 
 permissions:
