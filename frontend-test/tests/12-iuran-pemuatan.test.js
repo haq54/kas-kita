@@ -25,7 +25,7 @@ const { BASE, cek, selesai, tenang, buka, konteks } = require('../helpers');
     for (let i = 0; i < 200 && appReq < 2; i++) await tunggu(25);
     await p.waitForLoadState('load');
     await tunggu(500);
-    cek(kode + ' ' + nm + ' hilang: app.js dimuat paling banyak 2 kali (satu muat ulang), tidak berputar', appReq >= 1 && appReq <= 2 && hilang >= 1, 'app.js diminta ' + appReq + 'x, ' + nm + ' ' + hilang + 'x');
+    cek(kode + ' ' + nm + ' hilang: app.js dimuat tepat 2 kali (satu muat ulang terjadi, tidak berputar)', appReq === 2 && hilang >= 1, 'app.js diminta ' + appReq + 'x, ' + nm + ' ' + hilang + 'x');
     cek(kode.replace(/\d/, (d) => +d + 1) + ' ' + nm + ' hilang: tanpa galat JavaScript tak tertangani', errs2.length === 0, errs2.join(' || '));
     await c2.close();
   }
