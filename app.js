@@ -1,5 +1,9 @@
 (function () {
   'use strict';
+  /* Rumus iuran ada di iuran.js (Tahap C), dimuat sebelum app.js. Bila belum ada (index.html lama berpasangan dengan app.js baru saat pembaruan), muat ulang sekali. */
+  var IU = window.KaskitaIuran;
+  if (!IU) { try { if (!sessionStorage.getItem('__iu')) { sessionStorage.setItem('__iu', '1'); location.reload(); } } catch (e) {} return; }
+  try { sessionStorage.removeItem('__iu'); } catch (e) {}
 
   /* =========================================================
    * DAFTAR ISI app.js
@@ -8,7 +12,8 @@
    *   IIFE ini (baris 1 sampai penutup "})();" di akhir berkas) = seluruh aplikasi, BAGIAN 1-17. Semua state bersama adalah variabel tertutup
    *     di BAGIAN 2; bagian lain memanggil satu sama lain secara bebas (banyak saling-panggil), jadi bagian-bagian ini adalah PETA TANGGUNG JAWAB,
    *     bukan modul yang berdiri sendiri.
-   *   Berkas lain: pemilih.js (BAGIAN 18, Pemilih <select>), dimuat setelah app.js; tidak berbagi state dan hanya menyentuh DOM.
+   *   Berkas lain: iuran.js (rumus iuran murni: nominal, jumlahPada, hitung, nextKey, rentangBulan, pembantu tanggal; dimuat SEBELUM app.js, Tahap C);
+   *     pemilih.js (BAGIAN 18, Pemilih <select>), dimuat setelah app.js; tidak berbagi state dan hanya menyentuh DOM.
    *
    * KONVENSI: cari "BAGIAN n" untuk bagian dan "BAGIAN n.m" untuk sub-bagian. Dokumen ini hanya komentar; mengubahnya tidak mengubah perilaku.
    *
@@ -21,7 +26,7 @@
    *   BAGIAN 2  STATE BERSAMA  [variabel state bersama]
    *   BAGIAN 3  UTIL  [pembantu umum dan aturan Kode Anggota]
    *   BAGIAN 4  ROOM (banyak kelompok dalam satu aplikasi)  [room, peran, ekspor/cetak]
-   *   BAGIAN 5  PERHITUNGAN IURAN  [hitung() dan jumlah orang kelompok]
+   *   BAGIAN 5  PERHITUNGAN IURAN  [pembungkus tipis ke iuran.js: hitung() dan jumlah orang kelompok]
    *   BAGIAN 6  TAB DAN RENDER UTAMA  [kapsul tab, sapaan, show()/fill()]
    *   BAGIAN 7  TAB BERANDA  [Beranda dan klaim bayar]
    *   BAGIAN 8  TAB ANGGOTA, DETAIL ANGGOTA, DAN PENANGAN KLIK UTAMA  [tab Anggota, detail, penangan klik utama]
@@ -128,7 +133,7 @@
     return '<i' + (p > 0 && ada * 100 <= target * 5 ? ' class="kecil"' : '') + ' style="width:' + +p.toFixed(3) + '%"></i>';
   };
 
-  var pad2 = function (n) { return String(n).padStart(2, '0'); };
+  var pad2 = IU.pad2;   // iuran.js
 
   var today = function () {
     var d = new Date();
@@ -137,9 +142,7 @@
 
   var MINGGU = function () { return CFG.periode === 'minggu'; };
   var SATUAN = function () { return MINGGU() ? 'minggu' : 'bulan'; };
-  var tglUTC = function (s) { var p = s.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); };
-  var strUTC = function (d) { return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()); };
-  var tambahHari = function (s, n) { var d = tglUTC(s); d.setUTCDate(d.getUTCDate() + n); return strUTC(d); };
+  var tglUTC = IU.tglUTC, strUTC = IU.strUTC, tambahHari = IU.tambahHari;   // iuran.js
   var senin = function (s) { var d = tglUTC(s); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return strUTC(d); };
   /** Tanggal/bulan apa pun -> kunci periode ruang ini (bulan: YYYY-MM, minggu: tanggal Senin). */
   var kunci = function (s) { s = String(s || ''); return MINGGU() ? (s.length >= 10 ? senin(s.slice(0, 10)) : s) : s.slice(0, 7); };
@@ -167,16 +170,9 @@
     return a.length < 3 ? '-' : parseInt(a[2], 10) + ' ' + BULAN[a[1] - 1] + ' ' + a[0];
   };
   /** Kunci periode sesudah b (minggu: +7 hari, bulan: bulan berikutnya tanpa lompatan akhir bulan). */
-  var nextKey = function (b) {
-    if (MINGGU()) return tambahHari(b, 7);
-    var p = b.split('-').map(Number), y = p[0], m = p[1] + 1;
-    if (m > 12) { m = 1; y++; }
-    return y + '-' + pad2(m);
-  };
+  var nextKey = function (b) { return IU.nextKey(CFG, b); };   // rumus di iuran.js
 
-  var sum = function (arr, fn) {
-    return arr.reduce(function (t, x) { return t + (fn(x) || 0); }, 0);
-  };
+  var sum = IU.sum;   // iuran.js
   var jml = function (x) { return x.jumlah; };
 
   var num = function (s) { return parseInt(String(s).replace(/\D/g, '') || '0', 10); };
@@ -197,16 +193,7 @@
   var anggotaSungguhan = function (m) { return !isPengelola(m); };
 
   /** Daftar bulan 'YYYY-MM' dari a sampai b (inklusif). */
-  function rentangBulan(a, b) {
-    if (a.length > 7) { var w = [], d = a; while (d <= b) { w.push(d); d = tambahHari(d, 7); } return w; }
-    var r = [], p = a.split('-').map(Number), e = b.split('-').map(Number);
-    var y = p[0], m = p[1];
-    while (y < e[0] || (y === e[0] && m <= e[1])) {
-      r.push(y + '-' + pad2(m));
-      if (++m > 12) { m = 1; y++; }
-    }
-    return r;
-  }
+  var rentangBulan = IU.rentangBulan;   // iuran.js
 
   /** Format input rupiah: 1500000 -> 1.500.000 */
   function maskRupiah(el) {
@@ -748,25 +735,13 @@
 
   /* ----- BAGIAN 5.1 · Nominal iuran per periode ----- */
   /** Nominal iuran yang berlaku pada bulan b ('YYYY-MM'). */
-  function nominal(b) {
-    var n = CFG.base || 10000;
-    (CFG.naik || []).slice()
-      .sort(function (a, c) { return a.dari < c.dari ? -1 : 1; })
-      .forEach(function (x) { if (x.dari <= b) n = x.nominal; });
-    return n;
-  }
+  function nominal(b) { return IU.nominal(CFG, b); }   // rumus di iuran.js
 
   /* ----- BAGIAN 5.2 · Room kelompok: satu anggota = satu kelompok berisi beberapa orang ----- */
   var KELOMPOK = function () { return CFG.tipeAnggota === 'kelompok'; };
   /** Jumlah orang yang berlaku pada periode b. m.jumlah = [{ dari, n }]. Selalu minimal 1. */
-  function jumlahPada(m, b) {
-    if (!KELOMPOK()) return 1;
-    var l = (m.jumlah || []).slice().sort(function (a, c) { return a.dari < c.dari ? -1 : 1; });
-    var n = l.length ? l[0].n : 1;
-    l.forEach(function (x) { if (x.dari <= b) n = x.n; });
-    return Math.max(1, n || 1);
-  }
-  function tagihanPer(m, b) { return nominal(b) * jumlahPada(m, b); }
+  function jumlahPada(m, b) { return IU.jumlahPada(CFG, m, b); }   // rumus di iuran.js
+  function tagihanPer(m, b) { return IU.tagihanPer(CFG, m, b); }
   /** Status orang pada satu baris periode, mis. "4/25". */
   function orangBayar(m, r) { var n = jumlahPada(m, r.b); return Math.min(n, Math.floor(r.c / nominal(r.b))) + '/' + n; }
   /** Periode berjalan + tunggakan terlama (maksimal 2), untuk daftar anggota. */
@@ -786,61 +761,7 @@
    * tunggakan -> periode berjalan -> periode depan (baris fut). Sisa yang kurang dari satu periode
    * menjadi cicilan periode berikutnya. Anggota nonaktif tidak punya periode depan: lebihnya milik kas.
    */
-  function hitung(m) {
-    var skrg = cur();
-    var nonaktif = m.aktif === false;
-    var akhir = (nonaktif && m.selesai && m.selesai < skrg) ? m.selesai : skrg;
-    var bulan = (m.mulai && m.mulai <= akhir) ? rentangBulan(m.mulai, akhir) : [];
-
-    var pays = P.filter(function (p) { return p.mid === m.id; }).sort(function (x, y) {
-      return String(x.tgl || '').localeCompare(String(y.tgl || '')) || ((x.ts || 0) - (y.ts || 0));
-    });
-    var bayar = sum(pays, jml)
-              - sum(X.filter(function (x) { return x.mid === m.id && x.kind === 'kembali'; }), jml);
-
-    var rows = bulan.map(function (b) { return { b: b, n: tagihanPer(m, b), c: 0, tg: [], fut: false }; });
-    if (!nonaktif) {
-      var tot = sum(rows, function (r) { return r.n; });
-      var nb = rows.length ? nextKey(rows[rows.length - 1].b) : (m.mulai || skrg), guard = 600;
-      while (tot < bayar && guard-- > 0) {
-        var r0 = { b: nb, n: tagihanPer(m, nb), c: 0, tg: [], fut: nb > skrg };
-        rows.push(r0); tot += r0.n; nb = nextKey(nb);
-      }
-    }
-
-    var rem = Math.max(0, bayar), ri = 0, alok = [];
-    pays.forEach(function (p) {
-      var take = Math.min(p.jumlah, rem); rem -= take;
-      while (take > 0 && ri < rows.length) {
-        var r = rows[ri], room = r.n - r.c;
-        if (room <= 0) { ri++; continue; }
-        var a = Math.min(room, take);
-        r.c += a; take -= a;
-        if (r.tg.indexOf(p.tgl) < 0) r.tg.push(p.tgl);
-        alok.push({ b: r.b, a: a, tgl: p.tgl });
-        if (r.c >= r.n) ri++;
-      }
-    });
-
-    var kini = rows.filter(function (r) { return !r.fut; });
-    var tagih = sum(kini, function (r) { return r.n; });
-    var terbayarKini = sum(kini, function (r) { return r.c; });
-    var terakhir = kini[kini.length - 1];
-    var sd = '';
-    rows.forEach(function (r) { if (r.fut && r.c >= r.n && r.c > 0) sd = r.b; });
-    var kurang = Math.max(0, tagih - terbayarKini);
-    return {
-      rows: rows,
-      alok: alok,
-      paid: bayar,
-      tagih: tagih,
-      kurang: kurang,
-      kredit: Math.max(0, bayar - sum(rows, function (r) { return r.c; })),   // lebihan yang tak punya periode (nonaktif)
-      dimuka: sum(rows.filter(function (r) { return r.fut; }), function (r) { return r.c; }),
-      sd: sd,
-      st: kurang === 0 ? 'lunas' : (terakhir && terakhir.c > 0 ? 'kurang' : 'belum')
-    };
-  }
+  function hitung(m) { return IU.hitung(CFG, m, P, X, cur()); }   // rumus di iuran.js
 
   function derive() {
     D = M.map(function (m) { return Object.assign({}, m, hitung(m)); });
