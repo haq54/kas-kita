@@ -6,7 +6,7 @@ Sembilan berkas di `tests/`, sekitar 155 pemeriksaan, sekitar 20 detik di mesin 
 ## Lingkungan
 
 - Node 22 (dipakai CI dan pengembangan; Node 20 juga lulus saat dicoba).
-- Playwright dikunci di 1.63.0. Belum ada `package-lock.json` (tidak bisa dibuat di sandbox tanpa jaringan paket); pohon dependensinya hanya dua paket. Tindak lanjut: buat berkas kunci lalu ganti `npm install` dengan `npm ci` di workflow.
+- Playwright dikunci di 1.63.0. Belum ada `package-lock.json` (tidak bisa dibuat di sandbox tanpa jaringan paket); pohon dependensinya hanya tiga paket (playwright, acorn, dan dependensi playwright). Tindak lanjut: buat berkas kunci lalu ganti `npm install` dengan `npm ci` di workflow.
 - `rules-test.yml` masih memakai Node 20 dan tidak diubah di sini. Peringatan GitHub "Node.js 20 is deprecated" untuk `actions/checkout@v4` dan `actions/setup-node@v4` berlaku di kedua workflow dan perlu ditangani terpisah.
 
 ## Menjalankan
@@ -35,3 +35,16 @@ Variabel `TEST_WAKTU=1` menambahkan waktu berjalan di depan tiap pemeriksaan.
 3. Bila aplikasi memakai API Firestore baru, tambahkan dukungannya di `stub.js`.
 4. Satu berkas uji tidak boleh menulis ke folder repo; pakai direktori sementara.
 5. Memperbaiki pemeriksaan lama dilakukan bertahap, saat polanya sudah dipahami, bukan sekaligus.
+
+## Pagar pemecahan app.js (tes 14-16)
+
+Disiapkan sebelum `app.js` dipecah menjadi skrip klasik yang berbagi lingkup global. Tidak mengubah perilaku aplikasi; tujuannya agar pemecahan yang salah gagal di CI, bukan di ponsel pengguna.
+
+- `static/analisis.js` memakai pengurai JavaScript sungguhan (`acorn`, dikunci 8.18.0) dengan resolusi lingkup, bukan pencocokan teks.
+- Tes 14 (Node saja): skrip terurai sebagai **skrip klasik** (return tingkat atas = galat, penting saat IIFE dilepas); urutan skrip `index.html` = urutan `SHELL` `sw.js` dan semuanya `defer`; tak ada deklarasi ganda yang berbahaya; nama global (berkas tanpa IIFE) unik antarberkas; tak ada acuan **saat-muat** (transitif) ke nama global dari berkas yang dimuat lebih akhir; **urutan pernyataan yang berjalan saat muat** sama dengan `fixtures/urutan-muat.json`.
+- Tes 15 menguji penganalisis itu sendiri dengan contoh sintetis (pelanggaran harus terdeteksi, bentuk yang sah tidak boleh memicu alarm palsu).
+- Tes 16 (Chromium): calon nama global `app.js` (`BERKAS_DIPECAH` di tes itu) dan nama global nyata tidak bentrok dengan properti `window`; setiap nama yang dipakai tanpa deklarasi (kecuali dijaga `typeof`) memang ada di `window` (menangkap salah ketik dan nama yang hilang saat berkas dipecah).
+
+Memperbarui `fixtures/urutan-muat.json`: hanya bila urutan/isi pernyataan saat-muat memang sengaja berubah, jalankan `ULANG_SNAPSHOT=1 node tests/14-pagar-statis.test.js` lalu periksa diff-nya di PR. Tanda tangan pernyataan memuat 48 karakter pertama, jadi mengubah isi pendengar tanpa menyentuh awalnya tidak memicu perubahan.
+
+Batas yang diketahui: akses dinamis (`window[nama]`, `eval`, `with`) tidak terlihat; fungsi yang dilewatkan sebagai argumen hanya dianggap berjalan saat muat bila IIFE atau callback sinkron larik (`forEach`, `map`, ...); ketergantungan lewat properti `window` (mis. `window.KaskitaIuran`) tidak dilacak (dijaga tes 12, penjaga muat ulang). Pagar ini tidak menegakkan batas antarberkas, hanya menjaga bahwa pemecahan tidak mengubah urutan, nama, atau keberadaan simbol.

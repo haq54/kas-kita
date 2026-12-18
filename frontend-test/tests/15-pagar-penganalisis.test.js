@@ -1,0 +1,51 @@
+/* Uji penganalisis statis itu sendiri dengan contoh sintetis: pagar yang tidak terbukti bisa gagal tidak berguna.
+ * Setiap pemeriksaan memastikan sebuah pelanggaran BENAR-BENAR terdeteksi, dan bentuk yang sah TIDAK menimbulkan alarm palsu. */
+const { cek, selesai } = require('../helpers');
+const A = require('../static/analisis');
+const G = (...src) => A.gabungan(src.map((s, i) => ({ nama: 'f' + (i + 1) + '.js', src: s })));
+const melempar = (s) => { try { A.urai(s); return false; } catch (e) { return /return/.test(e.message); } };
+
+cek('Z1 return di tingkat atas skrip klasik ditolak; di dalam fungsi/IIFE diterima', melempar('var a = 1; return;') && !melempar('(function(){ if (!x) { return; } })();'));
+cek('Z2 IIFE dikenali (juga !function(){}() dan dengan argumen); dua pernyataan bukan IIFE',
+  A.efektif(A.urai('(function(){ var a; })();')).iife && A.efektif(A.urai("'use strict'; (function(r){ var a; })(this);")).iife && A.efektif(A.urai('!function(){ var a; }();')).iife &&
+  !A.efektif(A.urai('(function(){})(); var b;')).iife && !A.efektif(A.urai('function f(){}')).iife);
+let a = A.analisis('function f(){} function f(){}');
+cek('Z3 function ganda terdeteksi', a.duplikat.length === 1 && a.duplikat[0].nama === 'f');
+a = A.analisis('var x = 1; function x(){}');
+cek('Z4 function bertabrakan dengan var terdeteksi', a.duplikat.length === 1 && a.duplikat[0].nama === 'x');
+a = A.analisis('var x = 1; var x = 2; if (1) { var y; } var y;');
+cek('Z5 var ganda murni tidak dianggap berbahaya; var di dalam blok ikut terhitung sebagai deklarasi', a.duplikat.length === 0 && a.nama.has('y'));
+a = A.analisis('let q = 1; { let q = 2; } function g(){ let q = 3; }');
+cek('Z6 let bersarang yang menutupi (shadowing) bukan duplikat', a.duplikat.length === 0);
+
+let g = G('var s = 1; function a(){}', 'function a(){} var t;');
+cek('Z7 nama global ganda antar dua berkas (tanpa IIFE) terdeteksi', g.duplikatGlobal.length === 1 && g.duplikatGlobal[0].nama === 'a');
+g = G('(function(){ function a(){} })();', '(function(){ function a(){} })();');
+cek('Z8 nama sama di dua IIFE bukan nama global ganda (lingkupnya terpisah)', g.duplikatGlobal.length === 0 && g.global.length === 0);
+
+g = G('b();', 'function b(){}');
+cek('Z9 acuan saat-muat langsung ke berkas yang dimuat lebih akhir = pelanggaran', g.pelanggaranUrutan.length === 1 && g.pelanggaranUrutan[0].nama === 'b');
+g = G('function b(){}', 'b();');
+cek('Z10 urutan yang benar (dimuat lebih dulu) tidak menimbulkan pelanggaran', g.pelanggaranUrutan.length === 0);
+g = G('function a(){ b(); } a();', 'function b(){}');
+cek('Z11 pelanggaran transitif (fungsi yang dipanggil saat muat memakai nama dari berkas akhir) terdeteksi', g.pelanggaranUrutan.length === 1 && g.pelanggaranUrutan[0].nama === 'b' && g.pelanggaranUrutan[0].rantai.join() === 'a');
+g = G("function a(){ b(); } document.addEventListener('click', function(){ a(); });", 'function b(){}');
+cek('Z12 pemakaian di dalam fungsi yang hanya didaftarkan sebagai penangan tidak dihitung (jalan setelah semua dimuat)', g.pelanggaranUrutan.length === 0);
+g = G('[1].forEach(function(){ b(); });', 'function b(){}');
+cek('Z13 callback sinkron larik dihitung berjalan saat muat', g.pelanggaranUrutan.length === 1);
+g = G('(function(){ b(); })();', 'function b(){}');
+cek('Z14 IIFE di dalam berkas dihitung berjalan saat muat', g.pelanggaranUrutan.length === 1);
+g = G('function a(b){ return b; } a(1); var u = function(){ var b = 1; return b; }; u();', 'function b(){}');
+cek('Z15 parameter dan variabel lokal yang kebetulan bernama sama dengan global di berkas akhir tidak menimbulkan alarm palsu', g.pelanggaranUrutan.length === 0);
+g = G('(function(){ var r = b; })();', '(function(){ function b(){} })();');
+cek('Z16 nama di dalam IIFE berkas lain tidak terlihat sebagai global (tak terselesaikan, bukan pelanggaran urutan)', g.pelanggaranUrutan.length === 0 && g.takTerselesaikan.has('b'));
+
+a = A.analisis('var o = { k: 1, m: function(){ return z; } }; o.k; o.w = q; lab: for (;;) { break lab; } var { s1, s2: s3 } = o; ({ t1 }); function p({ d1 = e1 }){ return d1; }');
+const tak = [...a.takTerselesaikan.keys()].sort().join();
+cek('Z17 kunci properti, anggota (o.k), label, dan nama yang dideklarasikan bukan acuan; acuan sungguhan (z, q, t1, e1) tertangkap', tak === 'e1,q,t1,z', tak);
+a = A.analisis("if (typeof module !== 'undefined') { module.exports = 1; } else { root = 2; } implisit = 3;");
+cek('Z18 typeof-saja ditandai; penugasan ke variabel tak terdeklarasi (implisit) tertangkap sebagai tak terselesaikan', a.takTerselesaikan.get('module') === true && a.takTerselesaikan.get('implisit') === false && a.takTerselesaikan.get('root') === false);
+a = A.analisis("var x = 1; function f(){} function h(){} var y = f(); var k = [1].map(function(){ return 1; }); document.addEventListener('c', h); if (x) { y = 2; } try { f(); } catch (e) {}");
+cek('Z19 pernyataan saat-muat: deklarasi fungsi dan var tanpa panggilan dikecualikan; var berpanggilan, ekspresi, if, try dihitung',
+  a.pernyataan.length === 5 && /^VariableDeclaration: var y/.test(a.pernyataan[0]) && /^VariableDeclaration: var k/.test(a.pernyataan[1]) && /^ExpressionStatement/.test(a.pernyataan[2]) && /^IfStatement/.test(a.pernyataan[3]) && /^TryStatement/.test(a.pernyataan[4]), JSON.stringify(a.pernyataan));
+selesai();
