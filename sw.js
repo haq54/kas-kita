@@ -7,26 +7,76 @@ var V='kaskita-v96',SHELL=['./','index.html','themes.css?v=80','manifest.json','
    3. TIDAK ada skipWaiting otomatis: versi baru menunggu sampai semua tab versi lama ditutup (lalu aktif sendiri), atau sampai pengguna menekan
       banner "Versi baru siap" (halaman mengirim {t:'aktifkan'}). Pembaruan tidak pernah dipaksa di tengah sesi.
    4. Saat aktif, hanya cache berawalan 'kaskita-' selain V yang dihapus (cache aplikasi lain pada origin yang sama tidak disentuh).
+   5. Cache V rusak (berkas .js/.css/halaman milik SHELL hilang walau penanda LENGKAP ada): TIDAK pernah diambil dari jaringan (itu bisa mencampur
+      versi). Online: cache kaskita- dihapus, service worker mendaftar-batal, halaman dimuat ulang dari server sebagai satu rilis, lalu aplikasi memasang
+      versi baru dengan bersih. Offline: tidak ada yang dihapus; halaman cache dipakai bila ada, selain itu pesan. Seluruhnya di sw.js (tidak bergantung app.js).
    Aturan rilis: nama cache V, nomor ?v= di index.html dan SHELL ini dinaikkan bersama setiap kali isi berkas SHELL berubah (dijaga tes 18). */
 function pasang(){
  return caches.open(V).then(function(c){return c.match(LENGKAP)}).then(function(ada){
   if(ada)return; /* cache V ini sudah lengkap */
   return caches.delete(V).then(function(){return caches.open(V)}).then(function(c){
-   return Promise.all(SHELL.map(function(u){
+   /* allSettled: semua unduhan/penulisan SELESAI dulu, baru diputuskan; tidak ada penulisan yang masih berjalan saat cache gagal dihapus. */
+   return Promise.allSettled(SHELL.map(function(u){
     return fetch(new Request(u,{cache:'reload'})).then(function(r){if(!r.ok)throw new Error(u+' '+r.status);return c.put(u,r)});
-   })).then(function(){return c.put(LENGKAP,new Response('1'))});
+   })).then(function(h){
+    var gagal=h.filter(function(x){return x.status==='rejected'});
+    if(gagal.length)throw gagal[0].reason;
+    return c.put(LENGKAP,new Response('1'));
+   });
   }).catch(function(err){return caches.delete(V).then(function(){throw err})});
  });
 }
 self.addEventListener('install',function(e){e.waitUntil(pasang())});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n.indexOf(AWALAN)===0&&n!==V}).map(function(n){return caches.delete(n)}))}).then(function(){return self.clients.claim()}))});
 self.addEventListener('message',function(e){if(e.data&&e.data.t==='aktifkan')self.skipWaiting()});
-/* Berkas situs sendiri: dari cache V. Tidak ada di cache: jaringan; hanya aset bukan-kode yang disimpan, dan tanpa jaringan halaman jatuh ke index.html. */
-function lokal(r){
+/* Berkas situs sendiri: dari cache V. Berkas KRITIS (halaman utama, .js/.css milik SHELL) yang tidak ada di cache V berarti cache rusak: tidak pernah diambil
+   dari jaringan (mencegah campuran versi), melainkan dipulihkan (lihat perbaiki). Selain itu: jaringan; hanya aset bukan-kode yang disimpan (gambar yang hilang
+   pulih sendiri), dan tanpa jaringan halaman jatuh ke index.html. */
+var PULIH='pulih-kaskita',JEDA=60000,sedangPulih=null,diarahkan={};
+function mutlak(u){return new URL(u,self.registration.scope).href}
+function kritis(r){
+ var u=new URL(r.url);
+ if(r.mode==='navigate'){var h=u.origin+u.pathname;return h===self.registration.scope||h===mutlak('index.html')}
+ return /\.(js|css)$/.test(u.pathname)&&SHELL.some(function(x){return mutlak(x)===r.url});
+}
+function halaman(judul,isi,muatUlang){
+ return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kaskita</title><body style="font:16px system-ui,sans-serif;padding:2rem;text-align:center"><h3>'+judul+'</h3><p>'+isi+'</p>'+(muatUlang?'<script>setTimeout(function(){location.replace(location.href)},300)</script>':''),{status:muatUlang?200:503,headers:{'Content-Type':'text/html; charset=utf-8'}});
+}
+/* Satu pemulihan sekaligus. Hasil: 'pulih' (cache dihapus, sw didaftar-batalkan), 'luring' (tidak ada jaringan: tidak ada yang diubah), 'tahan' (baru saja memulihkan: cegah putaran). */
+function perbaiki(){
+ if(sedangPulih)return sedangPulih;
+ var p=caches.open(PULIH).then(function(m){
+  return m.match('terakhir').then(function(t){return t?t.text():null}).then(function(t){
+   if(t&&Date.now()-Number(t)<JEDA)return 'tahan';
+   return fetch(new Request('index.html',{cache:'reload'})).then(function(r){
+    if(!r.ok)return 'luring';
+    return m.put('terakhir',new Response(String(Date.now()))).then(function(){return caches.keys()}).then(function(k){
+     return Promise.all(k.filter(function(n){return n.indexOf(AWALAN)===0}).map(function(n){return caches.delete(n)}));
+    }).then(function(){return self.registration.unregister()}).then(function(){return 'pulih'});
+   },function(){return 'luring'});
+  });
+ }).catch(function(){return 'luring'}).then(function(h){if(h!=='pulih')sedangPulih=null;return h});
+ sedangPulih=p;return p;
+}
+function rusak(e,r){
+ var navi=r.mode==='navigate',p=perbaiki();
+ try{e.waitUntil(p)}catch(x){}
+ return p.then(function(h){
+  if(h==='pulih'){
+   if(navi)return halaman('Memperbaiki aplikasi…','Berkas di perangkat ini tidak lengkap. Memuat ulang dari server.',true);
+   if(e.clientId&&!diarahkan[e.clientId]){diarahkan[e.clientId]=1;try{e.waitUntil(self.clients.get(e.clientId).then(function(c){if(c)return c.navigate(c.url)}).catch(function(){}))}catch(x){}}
+   return Response.error();
+  }
+  if(navi)return halaman('Aplikasi belum lengkap di perangkat ini',h==='luring'?'Sambungkan internet, lalu buka Kaskita lagi.':'Pemulihan baru saja dicoba. Tutup lalu buka Kaskita lagi.',false);
+  return Response.error();
+ });
+}
+function lokal(e,r){
  var navi=r.mode==='navigate',kode=navi||/\.(js|css)$/.test(new URL(r.url).pathname);
  return caches.open(V).then(function(c){
   return c.match(r,{ignoreSearch:navi}).then(function(m){
    if(m)return m;
+   if(kritis(r))return rusak(e,r);
    return fetch(r).then(function(res){if(res&&res.ok&&!kode)c.put(r,res.clone());return res}).catch(function(){return navi?c.match('index.html'):Response.error()});
   });
  });
@@ -43,7 +93,7 @@ function cf(r){
 self.addEventListener('fetch',function(e){
  var r=e.request,u=new URL(r.url);
  if(r.method!=='GET')return;
- if(u.origin===location.origin){e.respondWith(lokal(r));return}
+ if(u.origin===location.origin){e.respondWith(lokal(e,r));return}
  if(u.hostname==='www.gstatic.com'||u.hostname==='fonts.gstatic.com'){e.respondWith(cf(r));return}
  if(u.hostname==='fonts.googleapis.com'){ /* CSS font berubah menurut browser: segarkan di latar belakang */
   e.respondWith(caches.open(V).then(function(c){return c.match(r).then(function(m){var net=fetch(r).then(function(res){if(res&&(res.ok||res.type==='opaque'))c.put(r,res.clone());return res});if(m)return m;return net})}));return}

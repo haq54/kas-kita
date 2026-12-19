@@ -23,14 +23,17 @@ function bangunSitus(label, swSumber) {
 const swBaru = M.baca('sw.js'), swLama = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'sw-lama-v95.js'), 'utf8');
 
 async function mulaiServer() {
-  const st = { situs: null, gagal: new Set() };
+  const st = { situs: null, gagal: new Set(), lambat: new Map() };
   st.server = http.createServer((req, res) => {
     const p = decodeURIComponent(req.url.split('?')[0]);
     const b = st.situs && st.situs.get(p);
-    if (st.gagal.has(p)) { res.writeHead(500); return res.end('gagal'); }
-    if (!b) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'Content-Type': TIPE[path.extname(p)] || 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(b);
+    const kirim = () => {
+      if (st.gagal.has(p)) { res.writeHead(500); return res.end('gagal'); }
+      if (!b) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': TIPE[path.extname(p)] || 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(b);
+    };
+    const d = st.lambat.get(p); if (d) setTimeout(kirim, d); else kirim();
   });
   await new Promise((r) => st.server.listen(0, '127.0.0.1', r));
   st.base = 'http://127.0.0.1:' + st.server.address().port + '/';
@@ -45,6 +48,13 @@ const cekUpdate = (p) => p.evaluate(() => navigator.serviceWorker.getRegistratio
 const tunggu = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Tunggu sampai versi baru terpasang dan menunggu (batas 15 dtk). Polling manual: waitForFunction dengan predikat berupa Promise menganggap Promise itu benar seketika. */
 async function tungguMenunggu(p) { for (let i = 0; i < 600; i++) { if (await adaMenunggu(p)) return true; await tunggu(25); } throw new Error('versi baru tidak pernah menunggu dalam 15 dtk'); }
+/** Hapus entri cache yang URL-nya cocok regex (penanda __lengkap dibiarkan): meniru cache yang rusak sebagian setelah pemasangan sukses. */
+const hapusEntri = (p, nama, re) => p.evaluate(async ([n, src]) => { const ch = await caches.open(n); let j = 0; for (const k of await ch.keys()) { if (new RegExp(src).test(k.url) && await ch.delete(k)) j++; } return j; }, [nama, re.source]);
+/** Tunggu sampai halaman utuh berlabel tertentu (meta dan app.js sama). Navigasi yang sedang berjalan membuat evaluate gagal sesaat: dicoba lagi. */
+async function tungguRilis(p, label, ms) { const t = Date.now(); let r = null; while (Date.now() - t < (ms || 15000)) { try { r = await rilis(p); if (r.meta === label && r.js === label) return r; } catch (e) { /* sedang pindah halaman */ } await tunggu(100); } return r; }
+/** Rekam keadaan tiap muat halaman: campuran versi = meta dan app.js punya label berbeda. */
+function rekam(p) { const o = { muat: 0, snap: [] }; p.on('load', () => { o.muat++; rilis(p).then((r) => o.snap.push(r), () => {}); }); return o; }
+const campuran = (o) => o.snap.filter((r) => r && r.meta && r.js && r.meta !== r.js);
 async function halaman(ctx, base, errs) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push(String(e)));
@@ -157,6 +167,89 @@ async function halaman(ctx, base, errs) {
     await p3.close(); if (!hasilF) await tunggu(200);
   }
   cek('F3 setelah tab lama ditutup, versi baru aktif utuh dan cache lama (tanpa penanda lengkap) dibersihkan', !!hasilF && hasilF.rr.meta === 'baru' && Object.keys(hasilF.ci).join() === 'kaskita-uji-baru', JSON.stringify(hasilF));
+  await ctx.close();
+
+  // ---- G. Cache sudah lengkap (penanda ada) lalu berkas kritis hilang, sementara server sudah menyajikan rilis baru ----
+  const adaCache = (p, n) => p.evaluate((x) => caches.keys().then((k) => k.indexOf(x) >= 0), n);
+  const gambar6 = /batch(%20| )1\)(%20| )gambar(%20| )6\.png/;
+  // G1: app.js hilang. Tidak boleh ada campuran versi (index.html lama + app.js baru); pulih sendiri tanpa app.js.
+  st.situs = bangunSitus('v1', swBaru); st.gagal.clear(); st.lambat.clear();
+  ctx = await baru(); p = await halaman(ctx, st.base, errs);
+  const rk = rekam(p);
+  const dihapus = await hapusEntri(p, 'kaskita-uji-v1', /app\.js/);
+  st.situs = bangunSitus('v2', swBaru);
+  const probe = await p.evaluate(() => fetch('app.js?v=105').then((x) => x.text()).then((t) => (/__rilis='v2'/.test(t) ? 'ISI-V2-DARI-JARINGAN' : 'isi-lain'), () => 'galat'));
+  cek('G1a berkas kritis yang hilang dari cache TIDAK diambil dari jaringan (tidak ada isi v2 yang bocor ke halaman v1)', dihapus === 1 && probe === 'galat', 'dihapus ' + dihapus + ', probe ' + probe);
+  r = await tungguRilis(p, 'v2');
+  cek('G1b online: pulih sendiri tanpa app.js; halaman berakhir utuh v2 (meta dan app.js sama-sama v2)', !!r && r.meta === 'v2' && r.js === 'v2', JSON.stringify(r));
+  await tunggu(1500);
+  cek('G1c tidak pernah ada campuran versi pada muat halaman mana pun, dan tidak ada putaran muat ulang', campuran(rk).length === 0 && rk.muat <= 3, 'muat ' + rk.muat + ' ' + JSON.stringify(rk.snap));
+  let kunci = null; for (let i = 0; i < 60; i++) { try { ci = await cacheInfo(p); if (ci['kaskita-uji-v2'] && ci['kaskita-uji-v2'].lengkap && !ci['kaskita-uji-v1']) { kunci = ci; break; } } catch (e) { /* pindah halaman */ } await tunggu(100); }
+  cek('G1d setelah pulih, versi baru terpasang lengkap dan cache lama (rusak) sudah tidak ada', !!kunci, JSON.stringify(kunci || ci));
+  await ctx.close();
+
+  // G2: pemulihan sesuai rancangan: offline tidak mengubah apa pun, online memulihkan, navigasi hilang pun pulih, dan ada pengaman putaran.
+  st.situs = bangunSitus('v1', swBaru);
+  ctx = await baru(); p = await halaman(ctx, st.base, errs);
+  const rk2 = rekam(p);
+  await hapusEntri(p, 'kaskita-uji-v1', /app\.js/);
+  const hanyaKaskita = (o) => Object.keys(o).filter((n) => n.indexOf('kaskita-') === 0).map((n) => [n, o[n]]);
+  const sblmLuring = hanyaKaskita(await cacheInfo(p));
+  st.situs = bangunSitus('v2', swBaru);
+  await ctx.setOffline(true); await p.reload(); await tunggu(800);
+  const luring = await rilis(p), saatLuring = hanyaKaskita(await cacheInfo(p)); // boleh bertambah (SDK Firebase disimpan fungsi cf), tidak boleh berkurang
+  cek('G2a offline: tidak ada yang dihapus, tidak ada campuran versi, tidak ada putaran (aplikasi memang belum bisa jalan tanpa app.js); cache kaskita- utuh', saatLuring.length === 1 && saatLuring[0][0] === 'kaskita-uji-v1' && saatLuring[0][1].lengkap && saatLuring[0][1].n >= sblmLuring[0][1].n && luring.js === undefined && campuran(rk2).length === 0 && rk2.muat === 1, saatLuring + ' ' + JSON.stringify(luring) + ' muat ' + rk2.muat + ' sebelum=' + JSON.stringify(sblmLuring) + ' saat=' + JSON.stringify(saatLuring));
+  await ctx.setOffline(false); await p.reload();
+  r = await tungguRilis(p, 'v2');
+  cek('G2b begitu online lagi, muat ulang berikutnya memulihkan aplikasi ke v2 utuh', !!r && r.meta === 'v2' && r.js === 'v2' && campuran(rk2).length === 0, JSON.stringify(r));
+  kunci = null; for (let i = 0; i < 60 && !kunci; i++) { try { ci = await cacheInfo(p); if (ci['kaskita-uji-v2'] && ci['kaskita-uji-v2'].lengkap) kunci = ci; } catch (e) { /* pindah halaman */ } await tunggu(100); }
+  await siap(p); const muatSblm = rk2.muat;
+  await hapusEntri(p, 'kaskita-uji-v2', /app\.js/);
+  await p.reload(); await tunggu(1500);
+  ci = await cacheInfo(p);
+  cek('G2c pengaman putaran: kerusakan kedua dalam 60 dtk tidak memicu pemulihan lagi (cache tidak dihapus, muat ulang tidak berputar)', !!ci['kaskita-uji-v2'] && rk2.muat - muatSblm <= 1, JSON.stringify(ci) + ' muat ' + (rk2.muat - muatSblm));
+  await ctx.close();
+
+  // G2d: halaman utama (navigasi) yang hilang, online
+  st.situs = bangunSitus('v1', swBaru);
+  ctx = await baru(); p = await halaman(ctx, st.base, errs);
+  const rk3 = rekam(p);
+  const nav = await p.evaluate(async () => { const ch = await caches.open('kaskita-uji-v1'); let j = 0; for (const k of await ch.keys()) { const u = new URL(k.url); if ((u.pathname === '/' || u.pathname === '/index.html') && await ch.delete(k)) j++; } return j; });
+  st.situs = bangunSitus('v2', swBaru);
+  await p.reload(); r = await tungguRilis(p, 'v2');
+  cek('G2d halaman utama hilang dari cache, online: pulih ke v2 utuh lewat halaman sementara, tanpa campuran dan tanpa putaran', nav >= 1 && !!r && r.meta === 'v2' && r.js === 'v2' && campuran(rk3).length === 0 && rk3.muat <= 4, 'dihapus ' + nav + ' ' + JSON.stringify(r) + ' muat ' + rk3.muat);
+  await ctx.close();
+
+  // G3: aset bukan-kode yang hilang: pulih sendiri dari jaringan tanpa mengusik cache lain
+  st.situs = bangunSitus('v1', swBaru);
+  ctx = await baru(); p = await halaman(ctx, st.base, errs);
+  const g = await hapusEntri(p, 'kaskita-uji-v1', gambar6);
+  await p.reload();
+  let pulihGbr = false; for (let i = 0; i < 50 && !pulihGbr; i++) { pulihGbr = await p.evaluate(async () => { const ch = await caches.open('kaskita-uji-v1'); return (await ch.keys()).some((k) => /batch(%20| )1\)(%20| )gambar(%20| )6\.png/.test(k.url)); }); if (!pulihGbr) await tunggu(100); }
+  ci = await cacheInfo(p);
+  cek('G3 gambar yang hilang diambil lagi dan disimpan kembali; versi tetap v1 utuh, tanpa pemulihan besar', g === 1 && pulihGbr && (await rilis(p)).js === 'v1' && (await rilis(p)).meta === 'v1' && Object.keys(ci).join() === 'kaskita-uji-v1' && ci['kaskita-uji-v1'].lengkap, 'dihapus ' + g + ' ' + JSON.stringify(ci));
+  await ctx.close();
+
+  // ---- H. Pemasangan gagal: satu unduhan gagal cepat, yang lain lambat. Pembersihan menunggu semuanya selesai; tidak ada sisa ----
+  st.situs = bangunSitus('v1', swBaru); st.gagal.clear(); st.lambat.clear();
+  ctx = await baru(); p = await halaman(ctx, st.base, errs);
+  const sebelumH = JSON.stringify(await cacheInfo(p));
+  st.situs = bangunSitus('v2', swBaru); st.gagal.add('/kode.js'); st.lambat.set('/app.js', 1500); st.lambat.set('/(batch 1) gambar 6.png', 2500);
+  const t0 = Date.now();
+  const hasilH = await p.evaluate(() => new Promise((res) => {
+    navigator.serviceWorker.getRegistration().then((reg) => {
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w.addEventListener('statechange', () => { if (w.state === 'redundant' || w.state === 'installed') res(w.state); }); });
+      reg.update().catch(() => {});
+    });
+  }));
+  const lama = Date.now() - t0;
+  cek('H1 pemasangan menunggu SEMUA operasi selesai sebelum membatalkan (tidak berhenti saat kegagalan cepat; unduhan terlambat 2,5 dtk)', hasilH === 'redundant' && lama >= 2400, hasilH + ' ' + lama + ' ms');
+  await tunggu(1500);
+  ci = await cacheInfo(p);
+  cek('H2 sesudah semua selesai tidak ada cache versi gagal yang tersisa; cache versi lama persis seperti sebelumnya', Object.keys(ci).join() === 'kaskita-uji-v1' && JSON.stringify(ci) === sebelumH, JSON.stringify(ci));
+  st.gagal.clear(); st.lambat.clear(); await cekUpdate(p); await tungguMenunggu(p);
+  ci = await cacheInfo(p);
+  cek('H3 setelah server pulih, pemasangan berikutnya berhasil', ci['kaskita-uji-v2'] && ci['kaskita-uji-v2'].lengkap, JSON.stringify(ci));
   await ctx.close();
 
   cek('X1 tanpa galat JavaScript tak tertangani di semua skenario', errs.length === 0, errs.join(' || '));
