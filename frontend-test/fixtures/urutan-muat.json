@@ -26,7 +26,7 @@
  "ExpressionStatement: (function () { if (!window.MutationObserver) ret",
  "ExpressionStatement: $('#lgGoogle').onclick = function () { loginGoog",
  "ExpressionStatement: init();",
- "IfStatement: if ('serviceWorker' in navigator) { window.addEv",
+ "IfStatement: if ('serviceWorker' in navigator) { var adaKontr",
  "ExpressionStatement: new MutationObserver(semua).observe(document.bod",
  "ExpressionStatement: ['value', 'selectedIndex'].forEach(function (nm)",
  "ExpressionStatement: semua();"

@@ -4280,18 +4280,39 @@
 
   init();
 
-  /* Service worker (agar bisa dipasang sebagai PWA/APK) */
+  /* Service worker (agar bisa dipasang sebagai PWA/APK). Strategi pembaruan: lihat komentar di sw.js.
+     Versi baru dipasang atomik lalu MENUNGGU; banner muncul bila ada yang menunggu. Tombol banner meminta versi itu aktif sekarang
+     (halaman dimuat ulang setelah pergantian). Tanpa menekan banner, versi baru aktif sendiri setelah semua tab versi lama ditutup. */
   if ('serviceWorker' in navigator) {
+    var adaKontrol = !!navigator.serviceWorker.controller, sedangGanti = false, bannerBaru = function () { var u = $('#upd'); if (u) u.hidden = false; };
+    var cekMenunggu = function (reg) { if (reg && reg.waiting && navigator.serviceWorker.controller) bannerBaru(); };
+    var pantauSW = function (reg) {
+      cekMenunggu(reg);
+      reg.addEventListener('updatefound', function () {
+        var w = reg.installing;
+        if (w) w.addEventListener('statechange', function () { if (w.state === 'installed') cekMenunggu(reg); });
+      });
+    };
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
+      navigator.serviceWorker.register('sw.js').then(pantauSW).catch(function () {});
     });
-    var adaKontrol = !!navigator.serviceWorker.controller, bannerBaru = function () { var u = $('#upd'); if (u) u.hidden = false; };
+    /* Peralihan dari service worker lama (strategi lama masih memberi kabar lewat pesan 'baru'). */
     navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.t === 'baru') bannerBaru(); });
-    navigator.serviceWorker.addEventListener('controllerchange', function () { if (adaKontrol) bannerBaru(); adaKontrol = true; });
-    document.addEventListener('click', function (e) { if (e.target && e.target.id === 'updBtn') location.reload(); });
-    /* Tanya service worker apakah sudah ada versi baru (kabarnya bisa tiba sebelum halaman siap mendengar). */
-    var tanyaSW = function () { var c = navigator.serviceWorker.controller; if (c) c.postMessage({ t: 'tanya' }); };
-    window.addEventListener('load', function () { tanyaSW(); setTimeout(tanyaSW, 2500); setTimeout(tanyaSW, 6000); });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) tanyaSW(); });
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (sedangGanti) { location.reload(); return; }   // pergantian atas permintaan pengguna: muat ulang tepat satu kali
+      if (adaKontrol) bannerBaru();                      // pergantian dari tab lain: tab ini tetap utuh, hanya diberi banner
+      adaKontrol = true;
+    });
+    document.addEventListener('click', function (e) {
+      if (!e.target || e.target.id !== 'updBtn') return;
+      navigator.serviceWorker.getRegistration().then(function (reg) {
+        if (reg && reg.waiting) { sedangGanti = true; reg.waiting.postMessage({ t: 'aktifkan' }); } else location.reload();
+      }, function () { location.reload(); });
+    });
+    /* Saat aplikasi dibuka kembali, minta peramban memeriksa sw.js baru dan tampilkan banner bila sudah ada yang menunggu. */
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      navigator.serviceWorker.getRegistration().then(function (reg) { if (reg) { cekMenunggu(reg); reg.update().catch(function () {}); } }).catch(function () {});
+    });
   }
 })();
