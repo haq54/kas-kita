@@ -7,7 +7,7 @@ const { chromium, cek, selesai, konteks } = require('../helpers');
 const M = require('../static/muat');
 
 const TIPE = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
-function bangunSitus(label, swSumber) {
+function bangunSitus(label, swSumber, swEtiket) { // swEtiket: bila diberi, sw.js memakai nama cache itu (sw.js sama persis antarrilis)
   const f = new Map();
   M.shell().forEach((n) => {
     const nama = n === './' ? 'index.html' : n;
@@ -17,7 +17,7 @@ function bangunSitus(label, swSumber) {
     f.set('/' + nama, isi);
   });
   f.set('/', f.get('/index.html'));
-  f.set('/sw.js', Buffer.from(swSumber.replace(/var V='[^']+'/, "var V='kaskita-uji-" + label + "'")));
+  f.set('/sw.js', Buffer.from(swSumber.replace(/var V='[^']+'/, "var V='kaskita-uji-" + (swEtiket || label) + "'")));
   return f;
 }
 const swBaru = M.baca('sw.js'), swLama = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'sw-lama-v95.js'), 'utf8');
@@ -228,6 +228,64 @@ async function halaman(ctx, base, errs) {
   let pulihGbr = false; for (let i = 0; i < 50 && !pulihGbr; i++) { pulihGbr = await p.evaluate(async () => { const ch = await caches.open('kaskita-uji-v1'); return (await ch.keys()).some((k) => /batch(%20| )1\)(%20| )gambar(%20| )6\.png/.test(k.url)); }); if (!pulihGbr) await tunggu(100); }
   ci = await cacheInfo(p);
   cek('G3 gambar yang hilang diambil lagi dan disimpan kembali; versi tetap v1 utuh, tanpa pemulihan besar', g === 1 && pulihGbr && (await rilis(p)).js === 'v1' && (await rilis(p)).meta === 'v1' && Object.keys(ci).join() === 'kaskita-uji-v1' && ci['kaskita-uji-v1'].lengkap, 'dihapus ' + g + ' ' + JSON.stringify(ci));
+  await ctx.close();
+
+  // ---- G4. Dua tab: tab pertama memulihkan, tab kedua masih dipegang worker lama, lalu tab baru dibuka ----
+  // Registrasi yang didaftar-batalkan tetap hidup selama masih ada tab yang dikendalikannya, dan hidup lagi saat tab pertama mendaftar ulang.
+  // Dicoba dua kali: server menyajikan rilis berikutnya dengan sw.js BARU (nama cache berbeda) dan dengan sw.js YANG SAMA (nama cache sama).
+  const kritisTersimpan = (p, nama) => p.evaluate(async (n) => { const ch = await caches.open(n); const k = (await ch.keys()).map((x) => new URL(x.url)).filter((u) => u.origin === location.origin); /* skrip Firebase dari gstatic disimpan fungsi cf: bukan berkas situs */ return { kritis: k.filter((u) => u.pathname === '/' || u.pathname === '/index.html' || /\.(js|css)$/.test(u.pathname)).length, lengkap: !!(await ch.match('__lengkap')) }; }, nama);
+  for (const swSama of [false, true]) {
+    const tag = swSama ? 'G4b (sw.js sama)' : 'G4a (sw.js baru)';
+    st.situs = bangunSitus('v1', swBaru); st.gagal.clear(); st.lambat.clear();
+    ctx = await baru(); p = await halaman(ctx, st.base, errs);
+    const t2 = await ctx.newPage(); await t2.goto(st.base); await siap(t2);
+    const rA = rekam(p), rB = rekam(t2);
+    await hapusEntri(p, 'kaskita-uji-v1', /app\.js/);
+    st.situs = bangunSitus('v2', swBaru, swSama ? 'v1' : null);
+    await p.reload(); r = await tungguRilis(p, 'v2');
+    cek(tag + ' tab pertama memulihkan aplikasi ke v2 utuh', !!r && r.meta === 'v2' && r.js === 'v2', JSON.stringify(r));
+    const p3 = await ctx.newPage(); const rC = rekam(p3);
+    await p3.goto(st.base); r = await tungguRilis(p3, 'v2', 8000);
+    cek(tag + ' tab baru (worker lama masih hidup lewat tab kedua) memperoleh aplikasi v2 utuh, bukan halaman kosong', !!r && r.meta === 'v2' && r.js === 'v2', JSON.stringify(r));
+    const sisa = await kritisTersimpan(p3, 'kaskita-uji-v1'), mA = rA.muat, mC = rC.muat;
+    await tunggu(2000);
+    cek(tag + ' tab kedua tetap v1 utuh dan tidak diganggu; tidak ada campuran versi di tab mana pun', (await rilis(t2)).js === 'v1' && (await rilis(t2)).meta === 'v1' && rB.muat === 0 && campuran(rA).length + campuran(rC).length === 0, 'tab2 ' + JSON.stringify(await rilis(t2)) + ' muat ' + rB.muat);
+    cek(tag + ' tidak ada putaran muat ulang (jumlah muat stabil setelah menunggu)', rA.muat === mA && rC.muat === mC && rA.muat <= 3 && rC.muat <= 2, 'tab1 ' + rA.muat + ' tab3 ' + rC.muat);
+    cek(tag + ' respons jaringan tidak disimpan ke cache worker lama: tanpa berkas kritis, tanpa penanda lengkap', sisa.kritis === 0 && !sisa.lengkap, JSON.stringify(sisa));
+    await ctx.close();
+  }
+
+  // ---- G5. Stempel anti-loop masih baru, cache sudah kosong, worker masih hidup: aplikasi harus tetap utuh dari jaringan ----
+  st.situs = bangunSitus('v1', swBaru); st.gagal.clear();
+  ctx = await baru(); p = await halaman(ctx, st.base, errs);
+  const rk5 = rekam(p);
+  await p.evaluate(async () => { const m = await caches.open('pulih-kaskita'); await m.put('terakhir', new Response(String(Date.now()))); for (const n of await caches.keys()) if (n.indexOf('kaskita-') === 0) await caches.delete(n); });
+  st.situs = bangunSitus('v2', swBaru, 'v1');
+  await p.reload(); r = await tungguRilis(p, 'v2'); await tunggu(1200);
+  let s5 = await kritisTersimpan(p, 'kaskita-uji-v1');
+  cek('G5a stempel baru + cache kosong: aplikasi tampil utuh v2 dari jaringan (bukan halaman galat), tanpa campuran dan tanpa putaran', !!r && r.meta === 'v2' && r.js === 'v2' && campuran(rk5).length === 0 && rk5.muat === 1, JSON.stringify(r) + ' muat ' + rk5.muat);
+  cek('G5b tidak ada berkas kritis yang disimpan ke cache kosong itu', s5.kritis === 0 && !s5.lengkap, JSON.stringify(s5));
+  const gbr5 = await p.evaluate(() => fetch('(batch 1) gambar 6.png').then((x) => x.ok, () => false)); await tunggu(500);
+  const tersimpan5 = await p.evaluate(async () => { const ch = await caches.open('kaskita-uji-v1'); return (await ch.keys()).some((k) => /batch(%20| )1\)(%20| )gambar(%20| )6\.png/.test(k.url)); });
+  cek('G5d aset bukan-kode tetap dilayani dari jaringan tetapi TIDAK disimpan ke cache yang sudah dikosongkan', gbr5 === true && tersimpan5 === false, 'ok ' + gbr5 + ' tersimpan ' + tersimpan5);
+  await ctx.setOffline(true); await p.reload(); await tunggu(500);
+  cek('G5c offline pada keadaan itu: pesan jelas, bukan layar rusak', /Sambungkan internet/.test(await p.evaluate(() => document.body.innerText)));
+  await ctx.close();
+
+  // ---- G6. Penanda hilang tetapi entri masih ada: jangan campur cache dan jaringan; pemulihan tetap berlaku ----
+  st.situs = bangunSitus('v1', swBaru); st.gagal.clear();
+  ctx = await baru(); p = await halaman(ctx, st.base, errs);
+  const rk6 = rekam(p);
+  await p.evaluate(async () => { const ch = await caches.open('kaskita-uji-v1'); await ch.delete('__lengkap'); });
+  await p.reload(); await tunggu(500);
+  r = await rilis(p);
+  cek('G6a penanda hilang, semua berkas masih ada di cache: halaman tetap utuh v1 dari cache (tidak ada campuran)', r.meta === 'v1' && r.js === 'v1' && rk6.muat === 1, JSON.stringify(r) + ' muat ' + rk6.muat);
+  await hapusEntri(p, 'kaskita-uji-v1', /app\.js/);
+  st.situs = bangunSitus('v2', swBaru);
+  const probe6 = await p.evaluate(() => fetch('app.js?v=105').then((x) => x.text()).then((t) => (/__rilis='v2'/.test(t) ? 'ISI-V2-DARI-JARINGAN' : 'isi-lain'), () => 'galat'));
+  cek('G6b penanda hilang + app.js hilang + entri kritis lain masih ada: app.js TIDAK diambil dari jaringan (tidak ada campuran)', probe6 === 'galat', probe6);
+  r = await tungguRilis(p, 'v2'); await tunggu(1200);
+  cek('G6c pemulihan tetap berjalan: berakhir v2 utuh, tanpa campuran, tanpa putaran', !!r && r.meta === 'v2' && r.js === 'v2' && campuran(rk6).length === 0 && rk6.muat <= 4, JSON.stringify(r) + ' muat ' + rk6.muat);
   await ctx.close();
 
   // ---- H. Pemasangan gagal: satu unduhan gagal cepat, yang lain lambat. Pembersihan menunggu semuanya selesai; tidak ada sisa ----

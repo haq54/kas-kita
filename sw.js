@@ -10,6 +10,8 @@ var V='kaskita-v96',SHELL=['./','index.html','themes.css?v=80','manifest.json','
    5. Cache V rusak (berkas .js/.css/halaman milik SHELL hilang walau penanda LENGKAP ada): TIDAK pernah diambil dari jaringan (itu bisa mencampur
       versi). Online: cache kaskita- dihapus, service worker mendaftar-batal, halaman dimuat ulang dari server sebagai satu rilis, lalu aplikasi memasang
       versi baru dengan bersih. Offline: tidak ada yang dihapus; halaman cache dipakai bila ada, selain itu pesan. Seluruhnya di sw.js (tidak bergantung app.js).
+      Bila registrasi masih dipegang tab lain, worker lama tetap hidup dengan cache yang sudah kosong (tanpa penanda dan tanpa satu pun berkas kritis):
+      berkas kritis lalu langsung dari jaringan (tidak disimpan, tidak ada yang bisa tercampur). Penanda hilang tetapi berkas kritis masih ada: tetap jalur pemulihan.
    Aturan rilis: nama cache V, nomor ?v= di index.html dan SHELL ini dinaikkan bersama setiap kali isi berkas SHELL berubah (dijaga tes 18). */
 function pasang(){
  return caches.open(V).then(function(c){return c.match(LENGKAP)}).then(function(ada){
@@ -34,11 +36,11 @@ self.addEventListener('message',function(e){if(e.data&&e.data.t==='aktifkan')sel
    pulih sendiri), dan tanpa jaringan halaman jatuh ke index.html. */
 var PULIH='pulih-kaskita',JEDA=60000,sedangPulih=null,diarahkan={};
 function mutlak(u){return new URL(u,self.registration.scope).href}
-function kritis(r){
- var u=new URL(r.url);
- if(r.mode==='navigate'){var h=u.origin+u.pathname;return h===self.registration.scope||h===mutlak('index.html')}
- return /\.(js|css)$/.test(u.pathname)&&SHELL.some(function(x){return mutlak(x)===r.url});
-}
+function halamanUtama(u){var h=u.origin+u.pathname;return h===self.registration.scope||h===mutlak('index.html')}
+function berkasKode(href){return /\.(js|css)$/.test(new URL(href).pathname)&&SHELL.some(function(x){return mutlak(x)===href})}
+function kritis(r){return r.mode==='navigate'?halamanUtama(new URL(r.url)):berkasKode(r.url)}
+/* Adakah satu pun berkas kritis tersimpan di cache c? (penanda hilang + masih ada = rusak sebagian; penanda hilang + tidak ada = sudah dikosongkan pemulihan) */
+function adaKritis(c){return c.keys().then(function(k){return k.some(function(q){return halamanUtama(new URL(q.url))||berkasKode(q.url)})})}
 function halaman(judul,isi,muatUlang){
  return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kaskita</title><body style="font:16px system-ui,sans-serif;padding:2rem;text-align:center"><h3>'+judul+'</h3><p>'+isi+'</p>'+(muatUlang?'<script>setTimeout(function(){location.replace(location.href)},300)</script>':''),{status:muatUlang?200:503,headers:{'Content-Type':'text/html; charset=utf-8'}});
 }
@@ -76,8 +78,18 @@ function lokal(e,r){
  return caches.open(V).then(function(c){
   return c.match(r,{ignoreSearch:navi}).then(function(m){
    if(m)return m;
-   if(kritis(r))return rusak(e,r);
-   return fetch(r).then(function(res){if(res&&res.ok&&!kode)c.put(r,res.clone());return res}).catch(function(){return navi?c.match('index.html'):Response.error()});
+   if(!kritis(r))return fetch(r).then(function(res){
+    if(res&&res.ok&&!kode){var cp=res.clone();c.match(LENGKAP).then(function(ada){if(ada)return c.put(r,cp)})} /* cache yang sudah dikosongkan tidak diisi lagi */
+    return res;
+   }).catch(function(){return navi?c.match('index.html'):Response.error()});
+   return c.match(LENGKAP).then(function(ada){
+    if(ada)return rusak(e,r);
+    return adaKritis(c).then(function(sisa){
+     if(sisa)return rusak(e,r); /* penanda hilang tetapi sebagian berkas kritis masih ada: jangan campur cache dan jaringan, pulihkan */
+     /* cache sudah dikosongkan oleh pemulihan (worker lama masih dipegang tab lain): jaringan saja, tanpa menyimpan */
+     return fetch(r).catch(function(){return navi?halaman('Aplikasi belum lengkap di perangkat ini','Sambungkan internet, lalu buka Kaskita lagi.',false):Response.error()});
+    });
+   });
   });
  });
 }
