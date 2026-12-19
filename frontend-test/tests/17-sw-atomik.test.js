@@ -252,6 +252,13 @@ async function halaman(ctx, base, errs) {
     cek(tag + ' tab kedua tetap v1 utuh dan tidak diganggu; tidak ada campuran versi di tab mana pun', (await rilis(t2)).js === 'v1' && (await rilis(t2)).meta === 'v1' && rB.muat === 0 && campuran(rA).length + campuran(rC).length === 0, 'tab2 ' + JSON.stringify(await rilis(t2)) + ' muat ' + rB.muat);
     cek(tag + ' tidak ada putaran muat ulang (jumlah muat stabil setelah menunggu)', rA.muat === mA && rC.muat === mC && rA.muat <= 3 && rC.muat <= 2, 'tab1 ' + rA.muat + ' tab3 ' + rC.muat);
     cek(tag + ' respons jaringan tidak disimpan ke cache worker lama: tanpa berkas kritis, tanpa penanda lengkap', sisa.kritis === 0 && !sisa.lengkap, JSON.stringify(sisa));
+    // G4c: tab kedua (worker lama, cache lamanya sudah dikosongkan tab pertama) dimuat ULANG: harus memperoleh aplikasi utuh dari jaringan, bukan halaman kosong,
+    // tanpa campuran versi, tanpa putaran muat ulang, tanpa galat skrip, dan tanpa menyimpan apa pun ke cache yang sudah kosong.
+    t2.on('pageerror', (e) => errs.push('tab2 ' + String(e)));
+    await t2.reload(); r = await tungguRilis(t2, 'v2', 8000); await tunggu(2000);
+    const sisa2 = await kritisTersimpan(t2, 'kaskita-uji-v1');
+    cek(tag + ' G4c tab kedua dimuat ulang sesudah cache dikosongkan: aplikasi utuh v2 dari jaringan, tanpa campuran, tanpa putaran (satu muat saja)', !!r && r.meta === 'v2' && r.js === 'v2' && campuran(rB).length === 0 && rB.muat === 1, JSON.stringify(r) + ' muat ' + rB.muat);
+    cek(tag + ' G4c cache yang sudah kosong tetap kosong setelah tab kedua dimuat ulang (tanpa berkas kritis, tanpa penanda lengkap)', sisa2.kritis === 0 && !sisa2.lengkap, JSON.stringify(sisa2));
     await ctx.close();
   }
 
