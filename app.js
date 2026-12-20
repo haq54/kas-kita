@@ -382,19 +382,20 @@
     o.st = s; opSegar();
   }
   /** Lupakan hasil pembacaan log (status berubah); pembacaan yang masih berjalan menjadi basi dan hasilnya dibuang. */
-  function opLupaLog(o) { o.logAda = undefined; o.gen = (o.gen || 0) + 1; }
+  function opLupaLog(o) { o.logAda = undefined; o.gen = (o.gen || 0) + 1; o.logP = null; }   // logP direset: pemeriksaan baru WAJIB membuat Promise baru, bukan memakai yang lama
   /** Baca log dari SERVER. Mengembalikan Promise yang selesai SETELAH hasilnya diterapkan; satu pembacaan berjalan dipakai bersama.
    *  Hasil belum pasti (galat, atau dari cache) membuat logAda tetap undefined, yaitu status "belum bisa diperiksa". */
   function opCekLog(o) {
     if (o.logP) return o.logP;
-    var g = o.gen || 0;
-    o.logP = db.doc('log/' + o.e.idLog).get({ source: 'server' }).then(function (s) {
-      o.logP = null;
-      if (g !== (o.gen || 0)) return;
+    var g = o.gen || 0, p;
+    p = db.doc('log/' + o.e.idLog).get({ source: 'server' }).then(function (s) {
+      if (o.logP === p) o.logP = null;       // jangan menghapus Promise generasi yang lebih baru
+      if (g !== (o.gen || 0)) return;        // hasil generasi lama dibuang
       if (s.metadata.fromCache) { o.logAda = undefined; return; }
       o.logAda = !!s.exists; opNilai(o);
-    }, function () { o.logP = null; });
-    return o.logP;
+    }, function () { if (o.logP === p) o.logP = null; });
+    o.logP = p;
+    return p;
   }
   /** Periksa ulang atas permintaan pengguna: baca server (bukan cache), lalu klasifikasi lagi. Tidak mengirim apa pun. */
   function opPeriksa(o) {

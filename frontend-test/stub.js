@@ -9,6 +9,7 @@
  *     tolakSetelah:true  batch DITERAPKAN ke server tetapi pemanggil menerima galat (kegagalan ambigu: diterapkan lalu ditolak).
  *     rl:true         meniru satu aturan Rules: log dan audit hanya boleh DIBUAT; set pada ID yang sudah ada di server menolak SELURUH batch (atomik).
  *     lambatLog:ms    pembacaan dokumen log dari SERVER ditunda ms milidetik; gagalLog:true membuat pembacaan itu gagal (unavailable).
+ *     lambatLogSeq:[ms,...]  penundaan per pembacaan log dari server, berurutan (jawaban dibekukan saat permintaan dikirim); window.__getLog = jumlah pembacaan.
  *     shared:true     server dibagi antartab lewat localStorage (uji multi-tab pada satu konteks peramban).
  *   Antrean dan server bertahan setelah muat ulang (meniru Persistence): batch tertunda dikirim ulang dengan ID yang sama saat online.
  *   Pembantu uji: window.__net(on), __opt(o), __ack(), __srvGet(), __antrianTulis(). */
@@ -90,6 +91,7 @@
     saveS(); later(notify);
   };
   window.__srvGet = function () { if (opt.shared) { var s = jget(localStorage, '__srv_sh'); if (s) srv = s; } return clone(srv); };
+  window.__srvPut = function (p, d) { srv[p] = clone(d); store[p] = clone(d); saveS(); later(notify); };   // pembantu uji: pihak lain menulis ke server
   window.__antrianTulis = function () { return queue.length; };
   if (opt.shared) {
     window.addEventListener('storage', function (ev) {
@@ -111,7 +113,9 @@
           if (!opt.net) return Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }));
           if (/(^|\/)log\//.test(p)) {   // pembacaan log dari server: bisa diperlambat (lambatLog, ms) atau digagalkan (gagalLog)
             if (opt.gagalLog) return Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }));
-            if (opt.lambatLog) { window.__antrian++; return new Promise(function (res) { setTimeout(function () { window.__antrian--; res(sDocSrv(p)); }, opt.lambatLog); }); }
+            window.__getLog = (window.__getLog || 0) + 1;
+            var ms = (opt.lambatLogSeq && opt.lambatLogSeq.length) ? opt.lambatLogSeq.shift() : opt.lambatLog;   // lambatLogSeq: penundaan per pembacaan, berurutan
+            if (ms) { var snap = sDocSrv(p); window.__antrian++; return new Promise(function (res) { setTimeout(function () { window.__antrian--; res(snap); }, ms); }); }   // jawaban = keadaan SAAT permintaan dikirim
           }
           return Promise.resolve(sDocSrv(p));
         }

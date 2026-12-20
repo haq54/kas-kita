@@ -178,7 +178,7 @@ async function halaman(ctx, base, errs) {
   const rk = rekam(p);
   const dihapus = await hapusEntri(p, 'kaskita-uji-v1', /app\.js/);
   st.situs = bangunSitus('v2', swBaru);
-  const probe = await p.evaluate(() => fetch('app.js?v=107').then((x) => x.text()).then((t) => (/__rilis='v2'/.test(t) ? 'ISI-V2-DARI-JARINGAN' : 'isi-lain'), () => 'galat'));
+  const probe = await p.evaluate(() => fetch('app.js?v=108').then((x) => x.text()).then((t) => (/__rilis='v2'/.test(t) ? 'ISI-V2-DARI-JARINGAN' : 'isi-lain'), () => 'galat'));
   cek('G1a berkas kritis yang hilang dari cache TIDAK diambil dari jaringan (tidak ada isi v2 yang bocor ke halaman v1)', dihapus === 1 && probe === 'galat', 'dihapus ' + dihapus + ', probe ' + probe);
   r = await tungguRilis(p, 'v2');
   cek('G1b online: pulih sendiri tanpa app.js; halaman berakhir utuh v2 (meta dan app.js sama-sama v2)', !!r && r.meta === 'v2' && r.js === 'v2', JSON.stringify(r));
@@ -289,7 +289,7 @@ async function halaman(ctx, base, errs) {
   cek('G6a penanda hilang, semua berkas masih ada di cache: halaman tetap utuh v1 dari cache (tidak ada campuran)', r.meta === 'v1' && r.js === 'v1' && rk6.muat === 1, JSON.stringify(r) + ' muat ' + rk6.muat);
   await hapusEntri(p, 'kaskita-uji-v1', /app\.js/);
   st.situs = bangunSitus('v2', swBaru);
-  const probe6 = await p.evaluate(() => fetch('app.js?v=107').then((x) => x.text()).then((t) => (/__rilis='v2'/.test(t) ? 'ISI-V2-DARI-JARINGAN' : 'isi-lain'), () => 'galat'));
+  const probe6 = await p.evaluate(() => fetch('app.js?v=108').then((x) => x.text()).then((t) => (/__rilis='v2'/.test(t) ? 'ISI-V2-DARI-JARINGAN' : 'isi-lain'), () => 'galat'));
   cek('G6b penanda hilang + app.js hilang + entri kritis lain masih ada: app.js TIDAK diambil dari jaringan (tidak ada campuran)', probe6 === 'galat', probe6);
   r = await tungguRilis(p, 'v2'); await tunggu(1200);
   cek('G6c pemulihan tetap berjalan: berakhir v2 utuh, tanpa campuran, tanpa putaran', !!r && r.meta === 'v2' && r.js === 'v2' && campuran(rk6).length === 0 && rk6.muat <= 4, JSON.stringify(r) + ' muat ' + rk6.muat);

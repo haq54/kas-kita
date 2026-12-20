@@ -269,6 +269,21 @@ const klik = async (p, sel) => { await p.click(sel); await tenang(p); };
   cek('J6 log ada tetapi dibaca lambat: hasil akhir "pernah tercatat lalu dihapus", tanpa Kirim ulang dan tanpa commit', !/Kirim ulang/.test(await kartu(p)) && (await jmlCommit(p)) === 0, await kartu(p));
   await ctx.close();
 
+  // J7: pemeriksaan log #1 lambat (jawabannya: log TIDAK ada); log lalu muncul di server; pemeriksaan #2 dimulai sebelum #1 selesai.
+  ctx = await konteksBaru(br, { opt: { rl: true, lambatLogSeq: [3000, 0] }, ls: [entri(OPID)] }); p = await halamanBaru(ctx, errs);
+  // tanpa tenang(): ia menunggu antrean stub, termasuk pembacaan lambat yang justru sedang diuji
+  await p.goto(BASE + '?r=' + K); await p.click('#nav >> text=Catat'); await p.waitForSelector('[data-a="opcek"]', { timeout: 8000 });
+  await p.waitForFunction(() => window.__getLog >= 1, null, { timeout: 5000 });
+  await p.evaluate((l) => window.__srvPut(l, { ts: 111, aksi: 'Catat kas', ket: 'x', kat: 'keuangan', uid: 'uBen' }), R + 'log/l-' + OPID);   // pihak lain menulis log setelah permintaan #1 terkirim
+  await p.click('[data-a="opcek"]');
+  await p.waitForFunction(() => /[Ss]udah pernah tercatat/.test(document.body.innerText), null, { timeout: 2000 }).catch(() => {});
+  const g2 = await p.evaluate(() => window.__getLog), kartu2 = await kartu(p);
+  cek('J7 generasi baru tidak reuse log lama: pemeriksaan baru membuat pembacaan baru (2 pembacaan) dan hasilnya (log ada) langsung dipakai, sebelum pembacaan lama selesai', g2 === 2 && /[Ss]udah pernah tercatat/.test(kartu2) && !/Kirim ulang/.test(kartu2), 'pembacaan ' + g2 + ' ' + kartu2);
+  await p.waitForTimeout(3300); await tenang(p);
+  const kartu3 = await kartu(p), g3 = await p.evaluate(() => window.__getLog);
+  cek('J8 jawaban lama ("log tidak ada") tiba terlambat dan DIBUANG: status terbaru tetap "pernah tercatat", tidak ada Kirim ulang, tidak ada pembacaan atau commit tambahan', /[Ss]udah pernah tercatat/.test(kartu3) && !/Kirim ulang/.test(kartu3) && g3 === 2 && (await jmlCommit(p)) === 0, 'pembacaan ' + g3 + ' commit ' + (await jmlCommit(p)) + ' ' + kartu3);
+  await ctx.close();
+
   // ---------- K. opId hanya dari crypto.getRandomValues; tanpa cadangan ----------
   const src = require('fs').readFileSync(__dirname + '/../../app.js', 'utf8'), fn = src.slice(src.indexOf('function acak32()'), src.indexOf('function opAwalKunci()'));
   cek('K1 acak32 tidak memakai Math.random dan memakai crypto.getRandomValues', fn.length > 50 && !/Math\.random/.test(fn) && /crypto\.getRandomValues/.test(fn), fn.slice(0, 200));
