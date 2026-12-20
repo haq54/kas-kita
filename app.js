@@ -274,9 +274,10 @@
   var OPS = {};   // opId -> { e: entri, st: status, un: fungsi berhenti memantau, kirim: commit sedang berjalan di tab ini, sn: snapshot dokumen terakhir }
   var OP_AWALAN_ID = { pay: 'p-', exp: 'x-', ipay: 'ip-', iexp: 'ix-' };
   var opMemantau = false, opRusak = 0;
+  /** opId HANYA dari crypto.getRandomValues; bila tidak tersedia atau gagal, melempar galat (pemanggil membatalkan pencatatan). Tidak ada pembangkit cadangan. */
   function acak32() {
     var a = new Uint8Array(16), h = '';
-    try { crypto.getRandomValues(a); } catch (x) { for (var i = 0; i < 16; i++) a[i] = Math.floor(Math.random() * 256); }
+    crypto.getRandomValues(a);
     for (var j = 0; j < 16; j++) h += (a[j] < 16 ? '0' : '') + a[j].toString(16);
     return h;
   }
@@ -308,7 +309,8 @@
     var u = auth && auth.currentUser;
     if (!u || !KODE) return { err: 'Masuk dulu dengan akun Google.' };
     if (opDaftarLS().ada.length >= OP_MAKS) return { err: 'Ada ' + OP_MAKS + ' catatan yang belum terkonfirmasi. Selesaikan dulu lewat kartu "Menunggu konfirmasi", lalu catat lagi.' };
-    var id = acak32(), t = Date.now();
+    var id, t = Date.now();
+    try { id = acak32(); } catch (x) { return { err: 'Peramban ini tidak menyediakan pembangkit angka acak yang aman, jadi catatan TIDAK dikirim. Perbarui peramban lalu coba lagi.' }; }
     var e = {
       v: 1, opId: id, kode: KODE, uid: u.uid, koleksi: koleksi,
       idData: OP_AWALAN_ID[koleksi] + id, idLog: 'l-' + id, idAudit: isDev ? 'a-' + id : '',
@@ -337,7 +339,7 @@
   }
   function opKirim(e) {
     var o = OPS[e.opId] || (OPS[e.opId] = { e: e, st: 'kirim', un: null, kirim: false, sn: null });
-    o.kirim = true; o.st = 'kirim'; o.sn = null; o.logAda = undefined;
+    o.kirim = true; o.st = 'kirim'; o.sn = null; opLupaLog(o);
     var p;
     try { p = opBatch(e).commit(); } catch (x) { p = Promise.reject(x); }
     opPantau(o);   // dipasang SESUDAH commit: tulisan lokalnya sudah terlihat pada snapshot pertama
@@ -359,7 +361,7 @@
     o.un = db.doc(e.koleksi + '/' + e.idData).onSnapshot({ includeMetadataChanges: true }, function (s) {
       o.galat = false;
       o.sn = { ada: s.exists, tunda: !!s.metadata.hasPendingWrites, cache: !!s.metadata.fromCache };
-      if (s.exists) o.logAda = undefined;
+      if (s.exists) opLupaLog(o);
       opNilai(o);
     }, function () { o.galat = true; o.sn = null; opNilai(o); });
   }
@@ -379,33 +381,41 @@
     if (s === 'sukses') { opSelesai(o.e.opId); return; }
     o.st = s; opSegar();
   }
+  /** Lupakan hasil pembacaan log (status berubah); pembacaan yang masih berjalan menjadi basi dan hasilnya dibuang. */
+  function opLupaLog(o) { o.logAda = undefined; o.gen = (o.gen || 0) + 1; }
+  /** Baca log dari SERVER. Mengembalikan Promise yang selesai SETELAH hasilnya diterapkan; satu pembacaan berjalan dipakai bersama.
+   *  Hasil belum pasti (galat, atau dari cache) membuat logAda tetap undefined, yaitu status "belum bisa diperiksa". */
   function opCekLog(o) {
-    if (o.logCek) return;
-    o.logCek = true;
-    db.doc('log/' + o.e.idLog).get({ source: 'server' }).then(function (s) {
-      o.logCek = false;
+    if (o.logP) return o.logP;
+    var g = o.gen || 0;
+    o.logP = db.doc('log/' + o.e.idLog).get({ source: 'server' }).then(function (s) {
+      o.logP = null;
+      if (g !== (o.gen || 0)) return;
       if (s.metadata.fromCache) { o.logAda = undefined; return; }
       o.logAda = !!s.exists; opNilai(o);
-    }, function () { o.logCek = false; o.logAda = undefined; });
+    }, function () { o.logP = null; });
+    return o.logP;
   }
   /** Periksa ulang atas permintaan pengguna: baca server (bukan cache), lalu klasifikasi lagi. Tidak mengirim apa pun. */
   function opPeriksa(o) {
-    o.logAda = undefined; o.galat = false;
+    opLupaLog(o); o.galat = false;
     return db.doc(o.e.koleksi + '/' + o.e.idData).get({ source: 'server' }).then(function (s) {
       o.sn = { ada: s.exists, tunda: !!s.metadata.hasPendingWrites, cache: !!s.metadata.fromCache };
-      if (s.exists) o.logAda = undefined;
+      if (s.exists) opLupaLog(o);
     }, function () { o.galat = true; o.sn = null; }).then(function () {
-      opNilai(o);
-      if (OPS[o.e.opId] && o.st === 'cek' && o.sn && !o.sn.ada && !o.sn.cache) return opCekLog(o);
+      opNilai(o);          // bila data tidak ada di server, ini memulai pembacaan log (o.logP)
+      return o.logP;       // TUNGGU pembacaan log selesai sebelum status dipakai untuk memutuskan apa pun
     }).then(function () { return OPS[o.e.opId] ? OPS[o.e.opId].st : 'sukses'; });
   }
   function opKirimUlang(opId) {
-    var o = OPS[opId]; if (!o || o.kirim) return;
+    var o = OPS[opId]; if (!o || o.kirim || o.periksa) return;
+    o.periksa = true;      // ketukan ganda tidak memulai dua pemeriksaan
     opPeriksa(o).then(function () {
+      o.periksa = false;
       if (!OPS[opId]) { note('Ternyata sudah tercatat di server. Tidak dikirim ulang.'); return; }
       if (o.st !== 'aman') { note('Belum aman dikirim ulang (status: ' + opLabel(o) + ').', 'red'); return; }
       return opKirim(o.e).then(function (ok) { note(ok ? 'Tersimpan.' : 'Gagal menyimpan. Isi tetap tersimpan di kartu "Menunggu konfirmasi".', ok ? '' : 'red'); });
-    });
+    }, function () { o.periksa = false; });
   }
   function opBuang(opId) {
     var o = OPS[opId]; if (!o) return;

@@ -8,6 +8,7 @@
  *     tolak:true      commit berikutnya ditolak (permission-denied) tanpa diterapkan.
  *     tolakSetelah:true  batch DITERAPKAN ke server tetapi pemanggil menerima galat (kegagalan ambigu: diterapkan lalu ditolak).
  *     rl:true         meniru satu aturan Rules: log dan audit hanya boleh DIBUAT; set pada ID yang sudah ada di server menolak SELURUH batch (atomik).
+ *     lambatLog:ms    pembacaan dokumen log dari SERVER ditunda ms milidetik; gagalLog:true membuat pembacaan itu gagal (unavailable).
  *     shared:true     server dibagi antartab lewat localStorage (uji multi-tab pada satu konteks peramban).
  *   Antrean dan server bertahan setelah muat ulang (meniru Persistence): batch tertunda dikirim ulang dengan ID yang sama saat online.
  *   Pembantu uji: window.__net(on), __opt(o), __ack(), __srvGet(), __antrianTulis(). */
@@ -108,6 +109,10 @@
       get: function (o) {
         if (o && o.source === 'server') {
           if (!opt.net) return Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }));
+          if (/(^|\/)log\//.test(p)) {   // pembacaan log dari server: bisa diperlambat (lambatLog, ms) atau digagalkan (gagalLog)
+            if (opt.gagalLog) return Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }));
+            if (opt.lambatLog) { window.__antrian++; return new Promise(function (res) { setTimeout(function () { window.__antrian--; res(sDocSrv(p)); }, opt.lambatLog); }); }
+          }
           return Promise.resolve(sDocSrv(p));
         }
         return Promise.resolve(sDoc(p));

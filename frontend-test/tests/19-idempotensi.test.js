@@ -30,14 +30,16 @@ const logSrv = (opId) => ({ [R + 'log/l-' + opId]: { ts: 111, aksi: 'Catat kas',
 async function konteksBaru(br, o) {
   o = o || {};
   const ctx = await konteks(br);
-  await ctx.addInitScript(({ seed, uid, opt, ls, blokir }) => {
+  await ctx.addInitScript(({ seed, uid, opt, ls, blokir, acak }) => {
     if (!sessionStorage.getItem('__st')) { sessionStorage.setItem('__st', JSON.stringify(seed)); sessionStorage.setItem('__uid', uid); if (opt) sessionStorage.setItem('__opt', JSON.stringify(opt)); }
     if (!localStorage.getItem('__lsinit')) { localStorage.setItem('__lsinit', '1'); (ls || []).forEach((x) => localStorage.setItem(x.k, x.v)); }
+    if (acak === 'lempar') Object.defineProperty(crypto, 'getRandomValues', { value() { throw new Error('tidak tersedia'); }, configurable: true });
+    if (acak === 'hilang') Object.defineProperty(window, 'crypto', { value: undefined, configurable: true });
     if (blokir) {   // 'lempar' = setItem gagal; 'diam' = setItem diam-diam tidak menyimpan; hanya untuk kunci operasi
       const asli = Storage.prototype.setItem;
       Storage.prototype.setItem = function (k, v) { if (String(k).indexOf('kk-op:') === 0) { if (blokir === 'lempar') throw new Error('QuotaExceededError'); return; } return asli.call(this, k, v); };
     }
-  }, { seed: o.ib ? SEED_IB : (o.seed || SEED), uid: o.uid || UID, opt: o.opt || null, ls: o.ls || [], blokir: o.blokir || '' });
+  }, { seed: o.ib ? SEED_IB : (o.seed || SEED), uid: o.uid || UID, opt: o.opt || null, ls: o.ls || [], blokir: o.blokir || '', acak: o.acak || '' });
   return ctx;
 }
 async function halamanBaru(ctx, errs) {
@@ -236,6 +238,46 @@ const klik = async (p, sel) => { await p.click(sel); await tenang(p); };
   await tungguTeks(b, /^(?![\s\S]*Menunggu konfirmasi)[\s\S]*$/).catch(() => {});
   cek('I4 konteks dihapus dan kartu hilang di kedua tab', (await kunciOp(a)).length === 0 && (await kartu(a)).trim() === '' && (await kartu(b)).trim() === '', JSON.stringify(await kunciOp(a)));
   await ctx.close();
+
+  // ---------- J. Pemeriksaan log SELESAI dulu sebelum kirim ulang diputuskan (pembacaan server lambat atau gagal) ----------
+  const merekamNote = (pg) => pg.evaluate(() => { window.__note = []; const el = document.querySelector('#note'); new MutationObserver(() => window.__note.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); });
+  ctx = await konteksBaru(br, { opt: { rl: true }, ls: [entri(OPID)] }); p = await halamanBaru(ctx, errs);
+  await bukaCatat(p); await tungguTeks(p, /Kirim ulang/);
+  await p.evaluate(() => window.__opt({ lambatLog: 1500 })); await merekamNote(p);
+  await p.evaluate(() => { const t = document.querySelector('[data-a="opkirim"]'); t.click(); t.click(); });   // satu ketukan, ditambah ketukan ganda yang tidak boleh memulai pemeriksaan kedua
+  await p.waitForTimeout(600);
+  cek('J1 pembacaan log lambat: selama pembacaan berjalan TIDAK ada commit dan tidak ada keputusan "Belum aman"', (await jmlCommit(p)) === 0 && !/Belum aman/.test((await p.evaluate(() => window.__note)).join()));
+  await p.waitForFunction(() => JSON.parse(sessionStorage.getItem('__b') || '[]').length >= 1, null, { timeout: 8000 }).catch(() => {});
+  await tenang(p); await p.waitForTimeout(300);
+  const nt = (await p.evaluate(() => window.__note)).join(' > ');
+  cek('J2 satu ketukan Kirim ulang cukup bila server menyatakan data dan log tidak ada: tepat 1 commit (ketukan ganda tidak menggandakan), 1 dokumen, 1 log, konteks selesai, tanpa "Belum aman"', (await jmlCommit(p)) === 1 && (await hitungSrv(p, 'pay/')).length === 1 && (await hitungSrv(p, 'log/')).length === 1 && (await kunciOp(p)).length === 0 && !/Belum aman/.test(nt), 'commit ' + (await jmlCommit(p)) + ' | ' + nt);
+  await ctx.close();
+  ctx = await konteksBaru(br, { opt: { rl: true }, ls: [entri(OPID)] }); p = await halamanBaru(ctx, errs);
+  await bukaCatat(p); await tungguTeks(p, /Kirim ulang/);
+  await p.evaluate(() => window.__opt({ gagalLog: true })); await merekamNote(p);
+  await p.click('[data-a="opkirim"]'); await tenang(p); await p.waitForTimeout(400);
+  cek('J3 hasil pemeriksaan log belum pasti (pembacaan gagal): TIDAK ada commit, ada pesan "Belum aman", status "belum bisa diperiksa", tombol Kirim ulang hilang, hanya Periksa lagi', (await jmlCommit(p)) === 0 && /Belum aman/.test((await p.evaluate(() => window.__note)).join()) && /Belum bisa diperiksa/.test(await kartu(p)) && !/Kirim ulang/.test(await kartu(p)) && /Periksa lagi/.test(await kartu(p)) && (await hitungSrv(p, 'pay/')).length === 0, await kartu(p));
+  await p.evaluate(() => window.__opt({ gagalLog: false }));
+  await p.click('[data-a="opcek"]'); await tungguTeks(p, /Kirim ulang/);
+  cek('J4 setelah pembacaan pulih, Periksa lagi menghasilkan "aman dikirim ulang" dan masih tanpa commit otomatis', (await jmlCommit(p)) === 0 && /Kirim ulang/.test(await kartu(p)));
+  await p.click('[data-a="opkirim"]'); await tenang(p); await p.waitForTimeout(300);
+  cek('J5 lalu satu ketukan Kirim ulang mengirim tepat sekali', (await jmlCommit(p)) === 1 && (await hitungSrv(p, 'pay/')).length === 1 && (await kunciOp(p)).length === 0);
+  await ctx.close();
+  // log ada di server tetapi pembacaannya lambat: tetap "pernah tercatat lalu dihapus", tidak pernah dikirim
+  ctx = await konteksBaru(br, { opt: { rl: true, lambatLog: 1200 }, seed: Object.assign({}, SEED, logSrv(OPID)), ls: [entri(OPID)] }); p = await halamanBaru(ctx, errs);
+  await bukaCatat(p); await tungguTeks(p, /[Ss]udah pernah tercatat/);
+  cek('J6 log ada tetapi dibaca lambat: hasil akhir "pernah tercatat lalu dihapus", tanpa Kirim ulang dan tanpa commit', !/Kirim ulang/.test(await kartu(p)) && (await jmlCommit(p)) === 0, await kartu(p));
+  await ctx.close();
+
+  // ---------- K. opId hanya dari crypto.getRandomValues; tanpa cadangan ----------
+  const src = require('fs').readFileSync(__dirname + '/../../app.js', 'utf8'), fn = src.slice(src.indexOf('function acak32()'), src.indexOf('function opAwalKunci()'));
+  cek('K1 acak32 tidak memakai Math.random dan memakai crypto.getRandomValues', fn.length > 50 && !/Math\.random/.test(fn) && /crypto\.getRandomValues/.test(fn), fn.slice(0, 200));
+  for (const mode of ['lempar', 'hilang']) {
+    ctx = await konteksBaru(br, { acak: mode }); p = await halamanBaru(ctx, errs);
+    await bukaCatat(p); await isiKas(p, 80000); await klik(p, '#fp button.btn');
+    cek('K2' + (mode === 'lempar' ? 'a' : 'b') + ' crypto.getRandomValues ' + (mode === 'lempar' ? 'gagal' : 'tidak ada') + ': pencatatan dibatalkan, tidak ada commit, tidak ada dokumen atau konteks, isian dibiarkan, pesan jelas', (await jmlCommit(p)) === 0 && (await hitung(p, 'pay/')).length === 0 && (await kunciOp(p)).length === 0 && (await p.inputValue('#pj')) !== '' && /angka acak yang aman/.test(await pesan(p, '#pmsg')), await pesan(p, '#pmsg'));
+    await ctx.close();
+  }
 
   cek('X1 tanpa galat JavaScript tak tertangani', errs.length === 0, errs.join(' || '));
   await br.close();
