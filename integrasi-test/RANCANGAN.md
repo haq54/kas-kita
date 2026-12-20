@@ -35,3 +35,16 @@ Label bukti: [K] dari kode, [S] stub, [F] SDK/emulator asli. Tes ini menghasilka
 
 ## Batas pembuktian C6 (POST setelah pemutusan)
 C6 hanya membuktikan bahwa setelah saluran Write diputus, SDK membuka kembali saluran dan **POST baru teramati** di proxy. POST itu dapat berupa handshake pembukaan ulang stream; isi/payload tidak diperiksa, sehingga **replay mutation oleh SDK tidak diklaim**. Yang dibuktikan secara independen adalah hasil akhir di server (C1, C2: tepat 1 dokumen + 1 log) dan jumlah `commit()` aplikasi (C3). Proxy sengaja tidak diperumit untuk membuktikan replay.
+
+## Tahap 2 — reload dan IndexedDB (setelah tahap 1 digabung, PR #13)
+Berkas baru: `reload-indexeddb.test.js`. Harness: proxy mendapat mode `blokir` (saluran Write ditutup sementara; hanya dipakai tahap 2), dan `bersihkanPengguna` (agar kedua berkas uji dapat memakai uid yang sama). Tes tahap 1 tidak diubah.
+
+Skenario: bukti B1–B4 yang sama (server simpan -> konfirmasi dicegat -> belum ada konfirmasi -> putus), tetapi saluran Write **tetap ditutup**, lalu halaman di-**reload** saat mutation masih tertunda di IndexedDB. Setelah reload saluran dibuka.
+- D1 mutation tertunda tersimpan di IndexedDB sebelum reload (store `mutations`, 1 entri).
+- D2 setelah reload (Write ditutup): server tetap 1 dokumen + 1 log, entri operasi aplikasi (localStorage) masih ada.
+- D3 mutation masih ada di IndexedDB setelah reload.
+- D4 setelah Write dibuka: aplikasi menyelesaikan operasi (opPulihkan/rekonsiliasi), kartu kosong.
+- D5 hasil akhir: tepat 1 dokumen transaksi uji dan log `l-<opId>` terikat opId, total log 2.
+- D6 halaman setelah reload tidak memanggil `commit()` sama sekali (aplikasi tidak mengirim ulang otomatis; hanya SDK Persistence yang boleh).
+- D7 IndexedDB akhirnya tanpa mutation tertunda.
+Batas: Chromium + emulator saja; percobaan kirim SDK setelah reload hanya dicatat (INFO), replay mutation tidak diklaim; waktu reconnect SDK bukan bagian assertion.
