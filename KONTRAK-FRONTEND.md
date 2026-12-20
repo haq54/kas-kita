@@ -87,3 +87,20 @@ Perubahan hanya di frontend (PR #3); Rules tidak berubah.
 - Tidak bisa diaktifkan, dihapus, atau diberi jumlah orang dari UI. Akun Host tetap tertaut lewat `akun/{uid}` dan `tautMid/{mid}`.
 - Anggota di room kelompok = kelompok; yang tertaut ke tiap kelompok adalah pengurus kelompok itu di room lain (Kode Anggota dipakai seperti individu).
 - Room kelompok lama tidak dimigrasi; dibuat ulang.
+
+## 10. Operasi pencatatan idempoten (kas masuk, pemasukan lain, pengeluaran, bayar iuran, keluar iuran)
+
+Perubahan hanya di frontend; Rules dan skema tidak berubah.
+- Satu klik Simpan = satu `opId` (32 hex acak). ID dokumen: data `p-` (pay), `x-` (exp, masuk dan keluar), `ip-` (ipay), `ix-` (iexp) + opId; log `l-` + opId;
+  audit Dev `a-` + opId. Semuanya dalam satu batch. Isi (termasuk `ts` dan teks log) dibekukan bersama opId; klik berikutnya selalu opId baru,
+  jadi dua transaksi sah yang isinya sama tetap tercatat terpisah. Data lama ber-ID acak tidak berubah dan tetap terbaca.
+- Konteks operasi disimpan di localStorage (`kk-op:{KODE}:{uid}:{opId}`) dan dibaca kembali SEBELUM commit; bila gagal, tidak ada yang ditulis.
+  Maksimal 20 operasi aktif per akun dan room; yang lebih dari 30 hari ditandai kedaluwarsa dan tidak dihapus otomatis. localStorage bukan mesin retry:
+  antrean tulis offline tetap milik Firestore Persistence, dan aplikasi tidak pernah mengirim ulang sendiri (hanya atas ketukan "Kirim ulang").
+- Status dari dokumen data (pemantau `onSnapshot` dengan metadata) dan pembacaan sumber SERVER: terkonfirmasi (ada, `hasPendingWrites=false`, `fromCache=false`),
+  menunggu server (ada + `hasPendingWrites`), belum bisa diperiksa (cache saja, offline, atau galat izin), aman dikirim ulang (server: data dan log tidak ada),
+  pernah tercatat lalu dihapus (server: data tidak ada, log ada; tidak dikirim ulang). Dokumen di cache tidak pernah dianggap konfirmasi.
+- Log hanya boleh dibuat (Rules): batch kedua dengan ID log yang sama ditolak seluruhnya, jadi pengiriman ulang tidak bisa menggandakan transaksi;
+  penolakan setelah commit diperiksa ke server dan, bila data sudah ada, dianggap sukses.
+- Risiko residual yang diterima: `hapusData` mengizinkan Dev menghapus `log`. Bila Dev menghapus data dan log dari operasi yang belum terkonfirmasi,
+  operasi itu tampak "aman dikirim ulang". Tidak berlaku untuk Host dan Bendahara. Dicatat di `rules-test` tanpa mengubah Rules.

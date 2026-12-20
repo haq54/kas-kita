@@ -1102,3 +1102,102 @@ test('anggota kelompok berkode: nim dan jumlah orang sekaligus diterima; kode ke
   await assertSucceeds(setuju());
   assert.equal((await bacaDokumen(P('members/mKel2'))).jumlah[0].n, 25);
 });
+
+// ---- Idempotensi pencatatan (opId): ID dokumen data, log, dan audit diturunkan dari opId ----
+// Asumsi desain yang dibuktikan di sini (tanpa mengubah Rules): (1) format ID turunan opId lolos idSah; (2) log hanya boleh DIBUAT, sehingga
+// batch kedua dengan ID log yang sama ditolak SELURUHNYA (atomik) dan tidak mengubah dokumen data; (3) pengurus tidak bisa menghapus log
+// (jadi "log ada, data tidak ada" berarti pernah tercatat lalu dihapus); (4) KETERBATASAN yang diterima: Dev memang bisa menghapus log.
+const OP = '0123456789abcdef0123456789abcdef';
+const OP2 = 'fedcba9876543210fedcba9876543210';
+const tgl = '2026-12-14';
+const DOKOP = {
+  pay: ['p-', { mid: 'm1', tgl, jumlah: 10000, ts: 1 }],
+  exp: ['x-', { tgl, ket: 'Fotokopi', jumlah: 5000, kind: 'keluar', ts: 1 }],
+  ipay: ['ip-', { iid: 'i1', mid: 'm1', tgl, jumlah: 10000, ts: 1 }],
+  iexp: ['ix-', { iid: 'i1', tgl, ket: 'Cetak toga', jumlah: 5000, ts: 1 }],
+};
+const logOp = (uid, o = {}) => Object.assign({ ts: 1700000000000, aksi: 'Catat kas', ket: 'Andi Rp10.000 tgl 2026-12-14', kat: 'keuangan', uid }, o);
+const batchOp = (db, col, op, uid, ubah = {}, audit = false) => {
+  const [pre, data] = DOKOP[col], b = db.batch();
+  b.set(db.doc(P(col + '/' + pre + op)), Object.assign({}, data, ubah));
+  b.set(db.doc(P('log/l-' + op)), logOp(uid));
+  if (audit) b.set(db.doc('audit/a-' + op), { ts: 1, kode: K, nama: 'Room Uji', aksi: 'Catat kas', ket: 'x' });
+  return b;
+};
+
+test('idempotensi: batch data + log ber-ID turunan opId diterima untuk pay, exp, ipay, iexp (Bendahara dan Host)', async () => {
+  for (const [col, u] of [['pay', 'uBen'], ['exp', 'uBen'], ['ipay', 'uHost'], ['iexp', 'uHost']]) {
+    await assertSucceeds(batchOp(ctx(u), col, OP, u).commit());
+    assert.equal((await bacaDokumen(P(col + '/' + DOKOP[col][0] + OP))).jumlah, DOKOP[col][1].jumlah);
+    assert.equal((await bacaDokumen(P('log/l-' + OP))).uid, u);
+    await seed(async (db) => { await db.doc(P('log/l-' + OP)).delete(); });   // log dilepas hanya agar kolom berikutnya memakai opId yang sama
+  }
+});
+
+test('idempotensi: batch kedua dengan ID log yang sama DITOLAK seluruhnya dan dokumen data tidak berubah (atomik)', async () => {
+  for (const col of ['pay', 'exp', 'ipay', 'iexp']) {
+    const db = ctx('uBen'), pre = DOKOP[col][0];
+    await assertSucceeds(batchOp(db, col, OP, 'uBen').commit());
+    const asli = await bacaDokumen(P(col + '/' + pre + OP));
+    await assertFails(batchOp(db, col, OP, 'uBen').commit());                       // pengiriman ulang persis sama
+    await assertFails(batchOp(db, col, OP, 'uBen', { jumlah: 99999 }).commit());   // pengiriman ulang dengan isi berbeda
+    assert.deepEqual(await bacaDokumen(P(col + '/' + pre + OP)), asli);
+    await seed(async (s) => { await s.doc(P(col + '/' + pre + OP)).delete(); await s.doc(P('log/l-' + OP)).delete(); });
+  }
+});
+
+test('idempotensi: data yang sudah dihapus pengurus TIDAK hidup lagi lewat pengiriman ulang (log masih ada)', async () => {
+  const db = ctx('uBen');
+  await assertSucceeds(batchOp(db, 'pay', OP, 'uBen').commit());
+  await assertSucceeds(ctx('uHost').doc(P('pay/p-' + OP)).delete());          // pengurus menghapus transaksinya
+  assert.equal(await bacaDokumen(P('pay/p-' + OP)), null);
+  assert.notEqual(await bacaDokumen(P('log/l-' + OP)), null);                  // log tetap ada
+  await assertFails(batchOp(db, 'pay', OP, 'uBen').commit());
+  assert.equal(await bacaDokumen(P('pay/p-' + OP)), null);                    // tidak hidup kembali
+});
+
+test('idempotensi: opId berbeda dengan isi identik adalah dua transaksi sah yang berdiri sendiri', async () => {
+  const db = ctx('uBen');
+  await assertSucceeds(batchOp(db, 'pay', OP, 'uBen').commit());
+  await assertSucceeds(batchOp(db, 'pay', OP2, 'uBen').commit());
+  assert.notEqual(await bacaDokumen(P('pay/p-' + OP)), null);
+  assert.notEqual(await bacaDokumen(P('pay/p-' + OP2)), null);
+});
+
+test('idempotensi: log hanya-buat: tidak ada yang bisa update; Host dan Bendahara tidak bisa hapus; Dev BISA hapus (keterbatasan yang diterima)', async () => {
+  await assertSucceeds(batchOp(ctx('uBen'), 'pay', OP, 'uBen').commit());
+  const ref = (u) => ctx(u).doc(P('log/l-' + OP));
+  for (const u of ['uBen', 'uHost', DEV]) await assertFails(ref(u).update({ ket: 'diubah' }));
+  for (const u of ['uBen', 'uHost', 'uA']) await assertFails(ref(u).delete());
+  await assertSucceeds(ref(DEV).delete());   // KETERBATASAN: hapusData mengizinkan Dev menghapus log; dicatat sebagai risiko residual, bukan diubah
+  assert.equal(await bacaDokumen(P('log/l-' + OP)), null);
+});
+
+test('idempotensi: anggota biasa tidak bisa membuat data maupun log ber-ID turunan opId', async () => {
+  await assertFails(batchOp(ctx('uA'), 'pay', OP, 'uA').commit());
+  assert.equal(await bacaDokumen(P('pay/p-' + OP)), null);
+  assert.equal(await bacaDokumen(P('log/l-' + OP)), null);
+});
+
+test('idempotensi: audit Dev ber-ID turunan opId: batch data + log + audit atomik; batch ulang ditolak dan audit tidak berubah; audit tidak bisa diubah atau dihapus', async () => {
+  const dev = ctx(DEV);
+  await assertSucceeds(batchOp(dev, 'pay', OP, DEV, {}, true).commit());
+  const auditAsli = await bacaDokumen('audit/a-' + OP);
+  assert.notEqual(auditAsli, null);
+  await assertFails(batchOp(dev, 'pay', OP, DEV, { jumlah: 77777 }, true).commit());
+  assert.deepEqual(await bacaDokumen('audit/a-' + OP), auditAsli);
+  assert.equal((await bacaDokumen(P('pay/p-' + OP))).jumlah, 10000);
+  await assertFails(dev.doc('audit/a-' + OP).update({ ket: 'diubah' }));
+  await assertFails(dev.doc('audit/a-' + OP).delete());
+  await assertFails(ctx('uBen').doc('audit/a-' + OP2).set({ ts: 1, kode: K, nama: 'x', aksi: 'x', ket: 'x' }));   // bukan Dev
+});
+
+test('idempotensi: batas ID: 64 karakter diterima, 65 karakter dan karakter di luar set ditolak (data dan log)', async () => {
+  const db = ctx('uBen'), d = DOKOP.pay[1];
+  const buat = (idD, idL) => { const b = db.batch(); b.set(db.doc(P('pay/' + idD)), d); b.set(db.doc(P('log/' + idL)), logOp('uBen')); return b.commit(); };
+  await assertSucceeds(buat('p-' + 'a'.repeat(62), 'l-' + 'a'.repeat(62)));
+  await assertFails(buat('p-' + 'b'.repeat(63), 'l-' + 'b'.repeat(62)));      // data 65
+  await assertFails(buat('p-' + 'c'.repeat(62), 'l-' + 'c'.repeat(63)));      // log 65
+  await assertFails(buat('p-' + 'd'.repeat(10) + ':x', 'l-' + 'd'.repeat(10)));   // karakter ':' tidak diizinkan idSah
+  await assertSucceeds(buat('p-' + OP, 'l-' + OP));                             // bentuk yang dipakai aplikasi (34 karakter)
+});

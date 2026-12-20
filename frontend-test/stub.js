@@ -1,23 +1,128 @@
-/* Firebase tiruan (dalam memori) untuk uji frontend. BUKAN pengganti emulator: tidak menegakkan Firestore Rules. */
+/* Firebase tiruan (dalam memori) untuk uji frontend. BUKAN pengganti emulator: tidak menegakkan Firestore Rules (kecuali opsi rl, lihat bawah).
+ *
+ * Model tulis (dipakai uji idempotensi; perilaku bawaan tidak berubah: commit langsung terterapkan dan selesai):
+ *   store = tampilan LOKAL (yang dibaca aplikasi, termasuk tulisan tertunda), srv = keadaan SERVER, queue = batch yang belum diack.
+ *   Opsi (sessionStorage __opt, ubah lewat window.__opt({...})):
+ *     net:true/false  online atau offline; offline: batch menunggu di antrean dan snapshot bertanda fromCache.
+ *     ackLost:true    batch DITERAPKAN ke server tetapi ack tidak pernah tiba (promise menggantung, dokumen tetap hasPendingWrites) sampai window.__ack().
+ *     tolak:true      commit berikutnya ditolak (permission-denied) tanpa diterapkan.
+ *     tolakSetelah:true  batch DITERAPKAN ke server tetapi pemanggil menerima galat (kegagalan ambigu: diterapkan lalu ditolak).
+ *     rl:true         meniru satu aturan Rules: log dan audit hanya boleh DIBUAT; set pada ID yang sudah ada di server menolak SELURUH batch (atomik).
+ *     lambatLog:ms    pembacaan dokumen log dari SERVER ditunda ms milidetik; gagalLog:true membuat pembacaan itu gagal (unavailable).
+ *     lambatLogSeq:[ms,...]  penundaan per pembacaan log dari server, berurutan (jawaban dibekukan saat permintaan dikirim); window.__getLog = jumlah pembacaan.
+ *     shared:true     server dibagi antartab lewat localStorage (uji multi-tab pada satu konteks peramban).
+ *   Antrean dan server bertahan setelah muat ulang (meniru Persistence): batch tertunda dikirim ulang dengan ID yang sama saat online.
+ *   Pembantu uji: window.__net(on), __opt(o), __ack(), __srvGet(), __antrianTulis(). */
 (function () {
-  var store = {}, watchers = [], authCbs = [];
-  try { store = JSON.parse(sessionStorage.getItem('__st') || '{}'); } catch (e) {}
+  var store = {}, srv = null, queue = [], waiters = {}, watchers = [], authCbs = [], seq = 0;
+  var opt = { net: true, ackLost: false, tolak: false, tolakSetelah: false, rl: false, shared: false };
+  function jget(s, k) { try { return JSON.parse(s.getItem(k) || 'null'); } catch (e) { return null; } }
+  function clone(d) { return JSON.parse(JSON.stringify(d)); }
+  store = jget(sessionStorage, '__st') || {};
+  queue = jget(sessionStorage, '__q') || [];
+  Object.assign(opt, jget(sessionStorage, '__opt') || {});
+  srv = opt.shared ? jget(localStorage, '__srv_sh') : jget(sessionStorage, '__srv');
+  if (!srv) srv = clone(store);
+  queue.forEach(function (b) { b.macet = false; });   // setelah muat ulang semuanya dikirim ulang (replay Persistence)
   window.__subs = []; window.__store = store; window.__antrian = 0;
   function later(fn) { window.__antrian++; setTimeout(function () { try { fn(); } finally { window.__antrian--; } }, 0); }
-  function saveS() { try { sessionStorage.setItem('__st', JSON.stringify(store)); } catch (e) {} }
-  function clone(d) { return JSON.parse(JSON.stringify(d)); }
-  function sDoc(p) { var d = store[p]; return { exists: d !== undefined, data: function () { return d; }, id: p.split('/').pop(), metadata: { fromCache: false } }; }
+  function saveS() {
+    try {
+      sessionStorage.setItem('__st', JSON.stringify(store));
+      sessionStorage.setItem('__q', JSON.stringify(queue.map(function (b) { return { id: b.id, ops: b.ops, macet: b.macet }; })));
+      sessionStorage.setItem('__opt', JSON.stringify(opt));
+      if (opt.shared) localStorage.setItem('__srv_sh', JSON.stringify(srv)); else sessionStorage.setItem('__srv', JSON.stringify(srv));
+    } catch (e) {}
+  }
+  function pend(p) { return queue.some(function (b) { return b.ops.some(function (o) { return o[1] === p; }); }); }
+  function meta(p) { return { fromCache: !opt.net, hasPendingWrites: p ? pend(p) : queue.length > 0 }; }
+  function sDoc(p) { var d = store[p]; return { exists: d !== undefined, data: function () { return d; }, id: p.split('/').pop(), metadata: meta(p) }; }
+  function sDocSrv(p) {
+    if (opt.shared) { var s = jget(localStorage, '__srv_sh'); if (s) srv = s; }
+    var d = srv[p];
+    return { exists: d !== undefined, data: function () { return d; }, id: p.split('/').pop(), metadata: { fromCache: false, hasPendingWrites: false } };
+  }
   function keys(p) { var pre = p + '/'; return Object.keys(store).filter(function (k) { return k.indexOf(pre) === 0 && k.slice(pre.length).indexOf('/') < 0; }); }
-  function sCol(p) { var ks = keys(p); return { docs: ks.map(function (k) { return { id: k.split('/').pop(), data: function () { return store[k]; }, ref: { path: k } }; }), empty: !ks.length, size: ks.length, metadata: { fromCache: false }, docChanges: function () { return ks.length ? [1] : []; } }; }
+  function sCol(p) { var ks = keys(p); return { docs: ks.map(function (k) { return { id: k.split('/').pop(), data: function () { return store[k]; }, ref: { path: k } }; }), empty: !ks.length, size: ks.length, metadata: { fromCache: !opt.net }, docChanges: function () { return ks.length ? [1] : []; } }; }
   function notify() { watchers.slice().forEach(function (w) { w.cb(w.kind === 'doc' ? sDoc(w.path) : sCol(w.path)); }); }
   window.__notify = notify;
+  function terapkan(map, o, ketat) {
+    if (o[0] === 's') map[o[1]] = clone(o[2]);
+    else if (o[0] === 'u') { if (!map[o[1]]) { if (ketat) throw new Error('update pada dokumen yang tidak ada'); return; } map[o[1]] = Object.assign({}, map[o[1]], clone(o[2])); }
+    else delete map[o[1]];
+  }
+  /** Satu-satunya aturan Rules yang ditiru (opsi rl): log dan audit hanya-buat. false = seluruh batch ditolak. */
+  function kePeladen(b) {
+    if (opt.shared) { var s = jget(localStorage, '__srv_sh'); if (s) srv = s; }
+    if (opt.rl) {
+      for (var i = 0; i < b.ops.length; i++) {
+        var o = b.ops[i];
+        if (o[0] === 's' && /(^|\/)(log|audit)\/[^\/]+$/.test(o[1]) && srv[o[1]] !== undefined) return false;
+      }
+    }
+    b.ops.forEach(function (o) { terapkan(srv, o, false); });
+    return true;
+  }
+  function keluarAntrean(b) { var i = queue.indexOf(b); if (i > -1) queue.splice(i, 1); }
+  function selesai(b) { keluarAntrean(b); var w = waiters[b.id]; if (w) { delete waiters[b.id]; w.res(); } }
+  function gagalkan(b) {
+    keluarAntrean(b);
+    b.ops.forEach(function (o) { if (srv[o[1]] !== undefined) store[o[1]] = clone(srv[o[1]]); else delete store[o[1]]; });
+    var w = waiters[b.id]; if (w) { delete waiters[b.id]; w.rej(Object.assign(new Error('permission-denied'), { code: 'permission-denied' })); }
+  }
+  function flush() {
+    if (!opt.net) return;
+    queue.slice().forEach(function (b) {
+      if (b.macet) return;
+      var ok = kePeladen(b);
+      if (!ok) { gagalkan(b); return; }
+      if (opt.ackLost && waiters[b.id]) { b.macet = true; return; }   // diterapkan di server, ack hilang
+      if (opt.tolakSetelah && waiters[b.id]) {   // diterapkan di server, tetapi pemanggil menerima galat (mis. batas waktu pembungkus)
+        keluarAntrean(b); var w = waiters[b.id]; delete waiters[b.id]; w.rej(Object.assign(new Error('deadline-exceeded'), { code: 'deadline-exceeded' })); return;
+      }
+      selesai(b);
+    });
+    saveS();
+  }
+  window.__net = function (on) { opt.net = !!on; if (opt.net) flush(); saveS(); later(notify); };
+  window.__opt = function (o) { Object.assign(opt, o || {}); saveS(); };
+  window.__ack = function () {
+    queue.slice().forEach(function (b) { if (b.macet) selesai(b); });
+    saveS(); later(notify);
+  };
+  window.__srvGet = function () { if (opt.shared) { var s = jget(localStorage, '__srv_sh'); if (s) srv = s; } return clone(srv); };
+  window.__srvPut = function (p, d) { srv[p] = clone(d); store[p] = clone(d); saveS(); later(notify); };   // pembantu uji: pihak lain menulis ke server
+  window.__antrianTulis = function () { return queue.length; };
+  if (opt.shared) {
+    window.addEventListener('storage', function (ev) {
+      if (ev.key !== '__srv_sh') return;
+      var s = jget(localStorage, '__srv_sh'); if (!s) return;
+      srv = s;
+      var tunda = {}; queue.forEach(function (b) { b.ops.forEach(function (o) { tunda[o[1]] = 1; }); });
+      Object.keys(srv).forEach(function (k) { if (!tunda[k]) store[k] = clone(srv[k]); });
+      Object.keys(store).forEach(function (k) { if (srv[k] === undefined && !tunda[k]) delete store[k]; });
+      saveS(); later(notify);
+    });
+  }
   function Doc(p) {
     return {
       path: p, id: p.split('/').pop(),
       collection: function (c) { return Col(p + '/' + c); },
-      get: function () { return Promise.resolve(sDoc(p)); },
-      set: function (d) { store[p] = clone(d); saveS(); later(notify); return Promise.resolve(); },
-      delete: function () { delete store[p]; saveS(); later(notify); return Promise.resolve(); },
+      get: function (o) {
+        if (o && o.source === 'server') {
+          if (!opt.net) return Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }));
+          if (/(^|\/)log\//.test(p)) {   // pembacaan log dari server: bisa diperlambat (lambatLog, ms) atau digagalkan (gagalLog)
+            if (opt.gagalLog) return Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }));
+            window.__getLog = (window.__getLog || 0) + 1;
+            var ms = (opt.lambatLogSeq && opt.lambatLogSeq.length) ? opt.lambatLogSeq.shift() : opt.lambatLog;   // lambatLogSeq: penundaan per pembacaan, berurutan
+            if (ms) { var snap = sDocSrv(p); window.__antrian++; return new Promise(function (res) { setTimeout(function () { window.__antrian--; res(snap); }, ms); }); }   // jawaban = keadaan SAAT permintaan dikirim
+          }
+          return Promise.resolve(sDocSrv(p));
+        }
+        return Promise.resolve(sDoc(p));
+      },
+      set: function (d) { store[p] = clone(d); srv[p] = clone(d); saveS(); later(notify); return Promise.resolve(); },
+      delete: function () { delete store[p]; delete srv[p]; saveS(); later(notify); return Promise.resolve(); },
       onSnapshot: function (a, b) {
         var cb = typeof a === 'function' ? a : b; window.__subs.push(p);
         var w = { path: p, kind: 'doc', cb: cb }; watchers.push(w);
@@ -48,9 +153,17 @@
       var ops = [];
       return {
         set: function (r, d) { ops.push(['s', r.path, d]); }, update: function (r, d) { ops.push(['u', r.path, d]); }, delete: function (r) { ops.push(['d', r.path]); },
-        commit: function () { try { var bb = JSON.parse(sessionStorage.getItem('__b') || '[]'); bb.push(ops.map(function (o) { return o[0] + ' ' + o[1]; })); sessionStorage.setItem('__b', JSON.stringify(bb)); } catch (e) {}
-          ops.forEach(function (o) { if (o[0] === 's') store[o[1]] = clone(o[2]); else if (o[0] === 'u') { if (!store[o[1]]) throw new Error('update pada dokumen yang tidak ada'); store[o[1]] = Object.assign({}, store[o[1]], clone(o[2])); } else delete store[o[1]]; });
-          saveS(); later(notify); return Promise.resolve(); }
+        commit: function () {
+          try { var bb = JSON.parse(sessionStorage.getItem('__b') || '[]'); bb.push(ops.map(function (o) { return o[0] + ' ' + o[1]; })); sessionStorage.setItem('__b', JSON.stringify(bb)); } catch (e) {}
+          if (opt.tolak) return Promise.reject(Object.assign(new Error('permission-denied'), { code: 'permission-denied' }));
+          var b = { id: 'b' + (++seq) + '-' + Date.now(), ops: ops.slice(), macet: false };
+          ops.forEach(function (o) { terapkan(store, o, true); });
+          queue.push(b);
+          var p = new Promise(function (res, rej) { waiters[b.id] = { res: res, rej: rej }; });
+          flush();
+          saveS(); later(notify);
+          return p;
+        }
       };
     }
   };
@@ -71,4 +184,5 @@
     initializeApp: function () {}, firestore: function () { return fs; },
     auth: Object.assign(function () { return authObj; }, { GoogleAuthProvider: function () { this.setCustomParameters = function () {}; } })
   };
+  if (queue.length) { flush(); later(notify); }   // replay antrean tersimpan (hanya bila online)
 })();

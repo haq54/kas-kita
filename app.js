@@ -229,12 +229,15 @@
   }
 
   /** Tunggu hasil tulis ke Firestore: true bila berhasil, false (dengan pemberitahuan) bila ditolak. */
-  function tulis(promise) {
+  function tulis(promise, rekon) {
     tertunda++;
     var tmr = setTimeout(function () { if (tertunda > 0) note('Menyimpan… menunggu koneksi. Jangan tutup aplikasi dulu.'); }, 2500);
     return promise.then(function () { return true; }, function () {
-      note('Gagal menyimpan. Cek koneksi atau izin akun.', 'red');
-      return false;
+      // rekon (opsional): periksa ke server apakah tulisan itu ternyata sudah tercatat; bila ya, hasilnya sukses, bukan kegagalan
+      return (rekon ? rekon() : Promise.resolve(false)).then(function (sudah) {
+        if (!sudah) note('Gagal menyimpan. Cek koneksi atau izin akun.', 'red');
+        return !!sudah;
+      });
     }).then(function (ok) {
       clearTimeout(tmr);
       tertunda--;
@@ -260,6 +263,218 @@
     if (isDev) audit(KODE, RNAMA, aksi, ket, b);
     return tulis(b.commit());
   }
+
+  /* ----- BAGIAN 2.1 · Operasi idempoten (lima pencatatan: kas masuk, pemasukan lain, pengeluaran, bayar iuran, keluar iuran) -----
+   * Satu klik Simpan = satu opId (UUID acak). ID dokumen data, log, dan audit (Dev) diturunkan dari opId, jadi mengirim operasi yang sama
+   * lagi menulis ke dokumen yang sama, bukan dokumen baru. Isi dibekukan bersama opId; klik Simpan berikutnya selalu opId baru, sehingga dua
+   * transaksi sah yang isinya sama tetap tercatat terpisah. Firestore Persistence tetap satu-satunya antrean tulis offline; localStorage hanya
+   * menyimpan konteks operasi dan status tampilan, tidak pernah mengirim apa pun sendiri (kirim ulang hanya atas ketukan pengguna).
+   * Log hanya boleh dibuat (Rules): batch kedua dengan ID log yang sama ditolak seluruhnya, sehingga mengirim ulang tidak bisa menggandakan transaksi. */
+  var OP_AWAL = 'kk-op:', OP_MAKS = 20, OP_UMUR = 30 * 24 * 3600 * 1000;
+  var OPS = {};   // opId -> { e: entri, st: status, un: fungsi berhenti memantau, kirim: commit sedang berjalan di tab ini, sn: snapshot dokumen terakhir }
+  var OP_AWALAN_ID = { pay: 'p-', exp: 'x-', ipay: 'ip-', iexp: 'ix-' };
+  var opMemantau = false, opRusak = 0;
+  /** opId HANYA dari crypto.getRandomValues; bila tidak tersedia atau gagal, melempar galat (pemanggil membatalkan pencatatan). Tidak ada pembangkit cadangan. */
+  function acak32() {
+    var a = new Uint8Array(16), h = '';
+    crypto.getRandomValues(a);
+    for (var j = 0; j < 16; j++) h += (a[j] < 16 ? '0' : '') + a[j].toString(16);
+    return h;
+  }
+  function opAwalKunci() { return OP_AWAL + KODE + ':' + (auth && auth.currentUser ? auth.currentUser.uid : '') + ':'; }
+  /** Tulis entri ke localStorage dan BACA KEMBALI; hanya true bila isinya benar-benar tersimpan. */
+  function opSimpanLS(e) {
+    try { var k = opAwalKunci() + e.opId, v = JSON.stringify(e); localStorage.setItem(k, v); return localStorage.getItem(k) === v; } catch (x) { return false; }
+  }
+  function opHapusLS(opId) { try { localStorage.removeItem(opAwalKunci() + opId); } catch (x) {} }
+  /** Entri milik akun dan room yang aktif saja. Kunci dan isi harus cocok; yang rusak dibuang (dihitung). */
+  function opDaftarLS() {
+    var hasil = { ada: [], rusak: 0 }, aw = opAwalKunci(), uid = auth && auth.currentUser ? auth.currentUser.uid : '';
+    if (!KODE || !uid) return hasil;
+    try {
+      var ks = [];
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(aw) === 0) ks.push(k); }
+      ks.forEach(function (k) {
+        var e = null;
+        try { e = JSON.parse(localStorage.getItem(k)); } catch (x) {}
+        if (e && e.v === 1 && e.opId === k.slice(aw.length) && e.kode === KODE && e.uid === uid && OP_AWALAN_ID[e.koleksi] &&
+            typeof e.idData === 'string' && typeof e.idLog === 'string' && e.data && typeof e.data === 'object' && e.log && typeof e.log === 'object') hasil.ada.push(e);
+        else { hasil.rusak++; try { localStorage.removeItem(k); } catch (x) {} }
+      });
+    } catch (x) {}
+    return hasil;
+  }
+  /** Buat operasi baru: isi dibekukan, ID diturunkan dari opId, konteks DISIMPAN dan dibaca kembali SEBELUM commit. Gagal = tidak ada yang ditulis. */
+  function opMulai(koleksi, data, aksi, ket) {
+    var u = auth && auth.currentUser;
+    if (!u || !KODE) return { err: 'Masuk dulu dengan akun Google.' };
+    if (opDaftarLS().ada.length >= OP_MAKS) return { err: 'Ada ' + OP_MAKS + ' catatan yang belum terkonfirmasi. Selesaikan dulu lewat kartu "Menunggu konfirmasi", lalu catat lagi.' };
+    var id, t = Date.now();
+    try { id = acak32(); } catch (x) { return { err: 'Peramban ini tidak menyediakan pembangkit angka acak yang aman, jadi catatan TIDAK dikirim. Perbarui peramban lalu coba lagi.' }; }
+    var e = {
+      v: 1, opId: id, kode: KODE, uid: u.uid, koleksi: koleksi,
+      idData: OP_AWALAN_ID[koleksi] + id, idLog: 'l-' + id, idAudit: isDev ? 'a-' + id : '',
+      data: data,
+      log: { ts: t, aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi), uid: u.uid },
+      audit: isDev ? { ts: t, kode: KODE, nama: RNAMA || '', aksi: aksi, ket: ket || '' } : null,
+      ringkas: aksi + ': ' + ket, dibuat: t
+    };
+    if (!opSimpanLS(e)) return { err: 'Penyimpanan di perangkat ini penuh atau diblokir, jadi catatan TIDAK dikirim. Kosongkan ruang atau izinkan penyimpanan situs, lalu coba lagi.' };
+    OPS[id] = { e: e, st: 'kirim', un: null, kirim: false, sn: null };
+    return { e: e };
+  }
+  /** Batch dibangun SELALU dari entri beku (isi, ID, ts log sama persis pada setiap pengiriman). */
+  function opBatch(e) {
+    var b = db.batch();
+    b.set(db.collection(e.koleksi).doc(e.idData), e.data);
+    b.set(db.collection('log').doc(e.idLog), e.log);
+    if (e.audit && fdb) b.set(fdb.collection('audit').doc(e.idAudit), e.audit);
+    return b;
+  }
+  /** Sumber SERVER saja: dokumen data ada, tanpa tulisan lokal tertunda. Cache tidak pernah dianggap konfirmasi. */
+  function opAdaDiServer(e) {
+    return db.doc(e.koleksi + '/' + e.idData).get({ source: 'server' }).then(function (s) {
+      return !!(s.exists && !s.metadata.fromCache && !s.metadata.hasPendingWrites);
+    }, function () { return false; });
+  }
+  function opKirim(e) {
+    var o = OPS[e.opId] || (OPS[e.opId] = { e: e, st: 'kirim', un: null, kirim: false, sn: null });
+    o.kirim = true; o.st = 'kirim'; o.sn = null; opLupaLog(o);
+    var p;
+    try { p = opBatch(e).commit(); } catch (x) { p = Promise.reject(x); }
+    opPantau(o);   // dipasang SESUDAH commit: tulisan lokalnya sudah terlihat pada snapshot pertama
+    opSegar();
+    return tulis(p, function () { return opAdaDiServer(e); }).then(function (ok) {
+      o.kirim = false;
+      if (ok) opSelesai(e.opId); else opNilai(o);
+      return ok;
+    });
+  }
+  function opSelesai(opId) {
+    var o = OPS[opId];
+    if (o && o.un) { try { o.un(); } catch (x) {} }
+    delete OPS[opId]; opHapusLS(opId); opSegar();
+  }
+  function opPantau(o) {
+    if (o.un) return;
+    var e = o.e;
+    o.un = db.doc(e.koleksi + '/' + e.idData).onSnapshot({ includeMetadataChanges: true }, function (s) {
+      o.galat = false;
+      o.sn = { ada: s.exists, tunda: !!s.metadata.hasPendingWrites, cache: !!s.metadata.fromCache };
+      if (s.exists) opLupaLog(o);
+      opNilai(o);
+    }, function () { o.galat = true; o.sn = null; opNilai(o); });
+  }
+  /** Klasifikasi konservatif. Hanya peristiwa SERVER (fromCache=false) yang bisa menyatakan "sukses" atau "tidak ada". */
+  function opNilai(o) {
+    if (!OPS[o.e.opId]) return;
+    var sn = o.sn, s;
+    if (sn && sn.ada && !sn.tunda && !sn.cache) s = 'sukses';
+    else if (o.kirim) s = 'kirim';
+    else if (o.galat || !sn) s = 'cek';
+    else if (sn.ada && sn.tunda) s = 'tertunda';
+    else if (sn.ada) s = 'cek';                               // ada di cache tanpa tulisan tertunda: bisa snapshot lama
+    else if (sn.cache) s = 'cek';                             // tidak ada di cache: belum tentu tidak ada di server
+    else if (o.logAda === true) s = 'hilang';                 // log ada di server, data tidak: pernah tercatat lalu dihapus
+    else if (o.logAda === false) s = 'aman';                  // server menyatakan data dan log tidak ada
+    else { s = 'cek'; opCekLog(o); }
+    if (s === 'sukses') { opSelesai(o.e.opId); return; }
+    o.st = s; opSegar();
+  }
+  /** Lupakan hasil pembacaan log (status berubah); pembacaan yang masih berjalan menjadi basi dan hasilnya dibuang. */
+  function opLupaLog(o) { o.logAda = undefined; o.gen = (o.gen || 0) + 1; o.logP = null; }   // logP direset: pemeriksaan baru WAJIB membuat Promise baru, bukan memakai yang lama
+  /** Baca log dari SERVER. Mengembalikan Promise yang selesai SETELAH hasilnya diterapkan; satu pembacaan berjalan dipakai bersama.
+   *  Hasil belum pasti (galat, atau dari cache) membuat logAda tetap undefined, yaitu status "belum bisa diperiksa". */
+  function opCekLog(o) {
+    if (o.logP) return o.logP;
+    var g = o.gen || 0, p;
+    p = db.doc('log/' + o.e.idLog).get({ source: 'server' }).then(function (s) {
+      if (o.logP === p) o.logP = null;       // jangan menghapus Promise generasi yang lebih baru
+      if (g !== (o.gen || 0)) return;        // hasil generasi lama dibuang
+      if (s.metadata.fromCache) { o.logAda = undefined; return; }
+      o.logAda = !!s.exists; opNilai(o);
+    }, function () { if (o.logP === p) o.logP = null; });
+    o.logP = p;
+    return p;
+  }
+  /** Periksa ulang atas permintaan pengguna: baca server (bukan cache), lalu klasifikasi lagi. Tidak mengirim apa pun. */
+  function opPeriksa(o) {
+    opLupaLog(o); o.galat = false;
+    return db.doc(o.e.koleksi + '/' + o.e.idData).get({ source: 'server' }).then(function (s) {
+      o.sn = { ada: s.exists, tunda: !!s.metadata.hasPendingWrites, cache: !!s.metadata.fromCache };
+      if (s.exists) opLupaLog(o);
+    }, function () { o.galat = true; o.sn = null; }).then(function () {
+      opNilai(o);          // bila data tidak ada di server, ini memulai pembacaan log (o.logP)
+      return o.logP;       // TUNGGU pembacaan log selesai sebelum status dipakai untuk memutuskan apa pun
+    }).then(function () { return OPS[o.e.opId] ? OPS[o.e.opId].st : 'sukses'; });
+  }
+  function opKirimUlang(opId) {
+    var o = OPS[opId]; if (!o || o.kirim || o.periksa) return;
+    o.periksa = true;      // ketukan ganda tidak memulai dua pemeriksaan
+    opPeriksa(o).then(function () {
+      o.periksa = false;
+      if (!OPS[opId]) { note('Ternyata sudah tercatat di server. Tidak dikirim ulang.'); return; }
+      if (o.st !== 'aman') { note('Belum aman dikirim ulang (status: ' + opLabel(o) + ').', 'red'); return; }
+      return opKirim(o.e).then(function (ok) { note(ok ? 'Tersimpan.' : 'Gagal menyimpan. Isi tetap tersimpan di kartu "Menunggu konfirmasi".', ok ? '' : 'red'); });
+    }, function () { o.periksa = false; });
+  }
+  function opBuang(opId) {
+    var o = OPS[opId]; if (!o) return;
+    var lama = Date.now() - o.e.dibuat > OP_UMUR;
+    if (!(o.st === 'aman' || o.st === 'hilang' || (lama && o.st === 'cek'))) return;   // yang masih diurus Firestore tidak boleh dibuang
+    if (!arm('opb' + opId)) { opSegar(); return; }
+    opSelesai(opId);
+  }
+  function opLabel(o) {
+    return ({ kirim: 'sedang mengirim', tertunda: 'menunggu server', cek: 'belum bisa diperiksa', aman: 'belum tersimpan di server', hilang: 'sudah pernah tercatat, lalu dihapus' })[o.st] || o.st;
+  }
+  function opHtml(jenis) {
+    var kol = jenis === 'ib' ? ['ipay', 'iexp'] : ['pay', 'exp'];
+    var l = Object.keys(OPS).map(function (k) { return OPS[k]; }).filter(function (o) { return kol.indexOf(o.e.koleksi) >= 0; }).sort(function (a, b) { return a.e.dibuat - b.e.dibuat; });
+    var info = opRusak ? '<p class="sm err">' + opRusak + ' catatan operasi yang rusak dibuang saat dimuat.</p>' : '';
+    if (!l.length) return info ? '<div class="card">' + info + '</div>' : '';
+    return '<div class="card"><h2>Menunggu konfirmasi (' + l.length + ')</h2>' + info + l.map(function (o) {
+      var lama = Date.now() - o.e.dibuat > OP_UMUR, tb = '';
+      var teks = {
+        kirim: 'Sedang mengirim…',
+        tertunda: 'Menunggu server. Tersimpan di perangkat ini dan dikirim otomatis saat tersambung. Jangan dicatat ulang.',
+        cek: 'Belum bisa diperiksa (offline atau tidak ada izin baca). Jangan dicatat ulang dulu.',
+        aman: 'Belum tersimpan di server. Aman dikirim ulang.',
+        hilang: 'Sudah pernah tercatat, lalu dihapus. Tidak dikirim ulang.'
+      }[o.st] || '';
+      if (o.st === 'cek') tb += '<button class="btn ghost sm2" type="button" data-a="opcek" data-id="' + esc(o.e.opId) + '">Periksa lagi</button> ';
+      if (o.st === 'aman') tb += '<button class="btn sm2" type="button" data-a="opkirim" data-id="' + esc(o.e.opId) + '">Kirim ulang</button> ';
+      if (o.st === 'aman' || o.st === 'hilang' || (lama && o.st === 'cek')) tb += '<button class="btn ghost sm2" type="button" data-a="opbuang" data-id="' + esc(o.e.opId) + '">' + (armed === 'opb' + o.e.opId ? 'Ketuk lagi untuk membuang' : 'Buang') + '</button>';
+      return '<p class="sm"><b>' + esc(o.e.ringkas) + '</b><br>' + esc(teks) + (lama ? ' <b>Kedaluwarsa (lebih dari 30 hari): periksa dulu sebelum dibuang.</b>' : '') + '</p>' + (tb ? '<div class="row">' + tb + '</div>' : '');
+    }).join('') + '</div>';
+  }
+  function opSegar() {
+    var bx = document.querySelectorAll('.opbox');
+    for (var i = 0; i < bx.length; i++) bx[i].innerHTML = opHtml(bx[i].getAttribute('data-k'));
+  }
+  /** Setelah muat: pulihkan konteks operasi milik akun dan room ini. TIDAK mengirim apa pun; Firestore yang me-replay tulisan tertunda. */
+  function opPulihkan() {
+    var d = opDaftarLS();
+    opRusak = d.rusak;   // ditampilkan di kartu (catatan umum terhapus oleh pemuatan data)
+    d.ada.forEach(function (e) {
+      if (OPS[e.opId]) return;
+      OPS[e.opId] = { e: e, st: 'cek', un: null, kirim: false, sn: null };
+      opPantau(OPS[e.opId]);
+    });
+    if (!opMemantau) {
+      opMemantau = true;
+      // tab lain membuat atau menyelesaikan operasi: ikuti, tanpa koordinasi tambahan (ID deterministik + log hanya-buat yang menjaga kebenaran)
+      window.addEventListener('storage', function (ev) {
+        if (!ev.key || ev.key.indexOf(opAwalKunci()) !== 0) return;
+        var ada = {}; opDaftarLS().ada.forEach(function (e) { ada[e.opId] = e; });
+        Object.keys(OPS).forEach(function (k) { if (!ada[k]) opSelesai(k); });
+        Object.keys(ada).forEach(function (k) { if (!OPS[k]) { OPS[k] = { e: ada[k], st: 'cek', un: null, kirim: false, sn: null }; opPantau(OPS[k]); } });
+        opSegar();
+      });
+    }
+    opSegar();
+  }
+  var GAGAL_OP = 'Gagal menyimpan. Isinya tidak hilang: kirim ulang atau buang lewat kartu "Menunggu konfirmasi" di bawah.';
 
   /* ----- BAGIAN 3.2 · Kode Anggota: label, jenis, digit, validasi, pencarian, cek kembar ----- */
   /* Kode identitas anggota: field di database tetap `nim`, hanya labelnya yang diatur per room (cfg/main). */
@@ -1284,8 +1499,10 @@
             '<div class="row"><input id="xt" type="date" required><input id="xj" inputmode="numeric" placeholder="Jumlah (Rp)" required></div>' +
             '<button class="btn">Simpan pengeluaran</button><p id="xmsg" class="sm"></p>' +
           '</form>' +
+          '<div class="opbox" data-k="kas"></div>' +
           '<div class="card"><h2>Catatan terakhir</h2><div id="hist"></div></div>' +
         '</div>';
+      opSegar();
       $('#pt').value = $('#xt').value = $('#lt').value = today();
       maskRupiah($('#lj'));
       $('#fl').onsubmit = tambahLain;
@@ -1825,6 +2042,9 @@
 
     // aksi yang boleh dipakai siapa saja
     if (a === 'sback') { kembaliSet(); return; }
+    if (a === 'opcek') { var oc = OPS[id]; if (oc) opPeriksa(oc); return; }
+    if (a === 'opkirim') { opKirimUlang(id); return; }
+    if (a === 'opbuang') { opBuang(id); return; }
     if (a === 'in') { bukaLogin(); return; }
     if (a === 'lg') { loginGoogle(b, function (m) { var g = $('#gmsg'); if (g) g.textContent = m; }); return; }
     if (a === 'ajuan') { kirimAjuan(b); return; }
@@ -2408,14 +2628,15 @@
     var lebih = Math.max(0, m.paid + j - m.tagih);
     var pesan = 'Tersimpan: ' + m.nama + ' ' + rp(j) + '.' +
       (lebih > 0 ? ' Ada lebihan ' + rp(lebih) + ': otomatis menutup ' + SATUAN() + ' berikutnya.' : '');
+    var op = opMulai('pay', { mid: id, tgl: t, jumlah: j, ts: Date.now() }, 'Catat kas', m.nama + ' ' + rp(j) + ' tgl ' + t);
+    if (op.err) { msg.className = 'err'; msg.textContent = op.err; return; }   // konteks gagal disimpan: tidak ada yang ditulis, isian dibiarkan
     msg.className = 'sm';
     msg.textContent = 'Menyimpan…';
     $('#pj').value = '';
     $('#pm').value = '';
-    simpan(function (b) { b.set(db.collection('pay').doc(), { mid: id, tgl: t, jumlah: j, ts: Date.now() }); },
-      'Catat kas', m.nama + ' ' + rp(j) + ' tgl ' + t).then(function (ok) {
+    opKirim(op.e).then(function (ok) {
       msg.className = ok ? 'ok' : 'err';
-      msg.textContent = ok ? pesan : 'Gagal menyimpan. Isi lagi dan coba ulang.';
+      msg.textContent = ok ? pesan : GAGAL_OP;
     });
   }
 
@@ -2433,13 +2654,14 @@
       return;
     }
     dup = '';
+    var op = opMulai('exp', { tgl: t, ket: k, jumlah: j, kind: 'masuk', ts: Date.now() }, 'Catat pemasukan lain', k + ' ' + rp(j) + ' tgl ' + t);
+    if (op.err) { msg.className = 'err'; msg.textContent = op.err; return; }
     msg.className = 'sm';
     msg.textContent = 'Menyimpan…';
     $('#lk').value = $('#lj').value = '';
-    simpan(function (b) { b.set(db.collection('exp').doc(), { tgl: t, ket: k, jumlah: j, kind: 'masuk', ts: Date.now() }); },
-      'Catat pemasukan lain', k + ' ' + rp(j) + ' tgl ' + t).then(function (ok) {
+    opKirim(op.e).then(function (ok) {
       msg.className = ok ? 'ok' : 'err';
-      msg.textContent = ok ? 'Tersimpan di kas umum.' : 'Gagal menyimpan. Isi lagi dan coba ulang.';
+      msg.textContent = ok ? 'Tersimpan di kas umum.' : GAGAL_OP;
     });
   }
 
@@ -2459,13 +2681,14 @@
     }
     dup = '';
 
+    var op = opMulai('exp', { tgl: t, ket: k, jumlah: j, kind: 'keluar', ts: Date.now() }, 'Catat pengeluaran', k + ' ' + rp(j) + ' tgl ' + t);
+    if (op.err) { msg.className = 'err'; msg.textContent = op.err; return; }
     msg.className = 'sm';
     msg.textContent = 'Menyimpan…';
     $('#xk').value = $('#xj').value = '';
-    simpan(function (b) { b.set(db.collection('exp').doc(), { tgl: t, ket: k, jumlah: j, kind: 'keluar', ts: Date.now() }); },
-      'Catat pengeluaran', k + ' ' + rp(j) + ' tgl ' + t).then(function (ok) {
+    opKirim(op.e).then(function (ok) {
       msg.className = ok ? 'ok' : 'err';
-      msg.textContent = ok ? 'Tersimpan.' : 'Gagal menyimpan. Isi lagi dan coba ulang.';
+      msg.textContent = ok ? 'Tersimpan.' : GAGAL_OP;
     });
   }
 
@@ -2676,8 +2899,10 @@
             '<input id="zk" placeholder="Keperluan, misalnya cetak toga" maxlength="200" required>' +
             '<div class="row"><input id="zt" type="date" required><input id="zj" inputmode="numeric" placeholder="Jumlah (Rp)" required></div>' +
             '<button class="btn">Simpan pengeluaran</button><p id="zmsg" class="sm"></p></form>' +
+          '<div class="opbox" data-k="ib"></div>' +
           '<div class="card"><h2>Pembayaran terakhir</h2><div id="hist"></div></div>' +
         '</div>';
+      opSegar();
       $('#qt').value = $('#zt').value = today();
       maskRupiah($('#qj')); maskRupiah($('#zj'));
       $('#fq').onsubmit = catatIB;
@@ -2937,12 +3162,13 @@
     dup = '';
     var c = sum(IP.filter(function (x) { return x.iid === iid && x.mid === mid; }), jml);
     var pesan = 'Tersimpan: ' + m.nama + ' ' + rp(j) + ' untuk ' + i.nama + '.' + (i.per > 0 && c + j > i.per ? ' Melebihi nominal ' + rp(i.per) + ' sebesar ' + rp(c + j - i.per) + '.' : '');
+    var op = opMulai('ipay', { iid: iid, mid: mid, tgl: t, jumlah: j, ts: Date.now() }, 'Catat bayar iuran', m.nama + ' · ' + i.nama + ' ' + rp(j) + ' tgl ' + t);
+    if (op.err) { msg.className = 'err'; msg.textContent = op.err; return; }
     msg.className = 'sm'; msg.textContent = 'Menyimpan…';
     $('#qj').value = ''; $('#qm').value = '';
-    simpan(function (b) { b.set(db.collection('ipay').doc(), { iid: iid, mid: mid, tgl: t, jumlah: j, ts: Date.now() }); },
-      'Catat bayar iuran', m.nama + ' · ' + i.nama + ' ' + rp(j) + ' tgl ' + t).then(function (ok) {
+    opKirim(op.e).then(function (ok) {
       msg.className = ok ? 'ok' : 'err';
-      msg.textContent = ok ? pesan : 'Gagal menyimpan. Isi lagi dan coba ulang.';
+      msg.textContent = ok ? pesan : GAGAL_OP;
     });
   }
 
@@ -2960,12 +3186,13 @@
     }
     dup = '';
     var r = ringI(i), pesan = 'Tersimpan: ' + ket + ' ' + rp(j) + ' untuk ' + i.nama + '.' + (r.sisa - j < 0 ? ' Perhatian: pengeluaran melebihi uang terkumpul (sisa ' + rp(r.sisa - j) + ').' : '');
+    var op = opMulai('iexp', { iid: iid, tgl: t, ket: ket, jumlah: j, ts: Date.now() }, 'Catat keluar iuran', i.nama + ': ' + ket + ' ' + rp(j) + ' tgl ' + t);
+    if (op.err) { msg.className = 'err'; msg.textContent = op.err; return; }
     msg.className = 'sm'; msg.textContent = 'Menyimpan…';
     $('#zj').value = ''; $('#zk').value = '';
-    simpan(function (b) { b.set(db.collection('iexp').doc(), { iid: iid, tgl: t, ket: ket, jumlah: j, ts: Date.now() }); },
-      'Catat keluar iuran', i.nama + ': ' + ket + ' ' + rp(j) + ' tgl ' + t).then(function (ok) {
+    opKirim(op.e).then(function (ok) {
       msg.className = ok ? 'ok' : 'err';
-      msg.textContent = ok ? pesan : 'Gagal menyimpan. Isi lagi dan coba ulang.';
+      msg.textContent = ok ? pesan : GAGAL_OP;
     });
   }
   function hapusKeluarIB(id) {
@@ -4213,6 +4440,7 @@
     langganan('pay', function (a) { P = a; });
     langganan('exp', function (a) { X = a; });
     langganan('log', function (a) { LOG = a; }, db.collection('log').orderBy('ts', 'desc').limit(100));
+    opPulihkan();   // konteks operasi yang belum terkonfirmasi (tanpa kirim ulang otomatis)
 
     var cfgPertama = true;
     db.doc('cfg/main').onSnapshot(function (s) {
