@@ -45,7 +45,7 @@ function buatProxy(up) {
     const tulis = /\/Write\/channel/.test(req.url);
     if (tulis) {
       if (!st.soket.has(req.socket)) { const so = req.socket; st.soket.add(so); so.once('close', () => st.soket.delete(so)); }
-      if (st.sudahPutus && req.method === 'POST') st.tulisSetelahPutus++;
+      if (st.sudahPutus && req.method === 'POST') st.tulisSetelahPutus++;   // hanya hitungan POST baru; bisa handshake buka ulang stream, isi tidak diperiksa
     }
     const hreq = http.request({ host: up.host, port: up.port, method: req.method, path: req.url, headers: req.headers }, (ur) => {
       res.writeHead(ur.statusCode, ur.headers);

@@ -104,9 +104,9 @@ async function tunggu(fn, batasMs, ket) {
     cek('C3 aplikasi memanggil commit() tepat sekali untuk transaksi uji (tidak ada batch kedua)', komit === 1, String(komit));
     cek('C4 aplikasi merekonsiliasi: entri operasi selesai tanpa kartu gagal/tertunda', selesai && (await kartu()) === '', 'kartu="' + (await kartu()) + '"');
     cek('C5 urutan pemutusan terbukti (simpan di server -> konfirmasi dicegat -> belum ada konfirmasi -> putus)', terbukti);
-    cek('C6 SDK mengirim ulang setelah putus (POST di saluran Write setelah pemutusan >= 1), dan server tetap tanpa duplikat', proxy.st.tulisSetelahPutus >= 1 && payAkhir.length === 1 && logUji.length === 1,
-      'POST resend=' + proxy.st.tulisSetelahPutus);
-    console.log('RESEND jumlah POST di saluran Write setelah pemutusan: ' + proxy.st.tulisSetelahPutus);
+    cek('C6 POST baru di saluran Write teramati setelah pemutusan (>= 1); server tetap 1 dokumen + 1 log. Bukan bukti replay mutation', proxy.st.tulisSetelahPutus >= 1 && payAkhir.length === 1 && logUji.length === 1,
+      'POST baru teramati=' + proxy.st.tulisSetelahPutus);
+    console.log('POST baru teramati di saluran Write setelah pemutusan: ' + proxy.st.tulisSetelahPutus + ' (batas bukti: bisa hanya handshake pembukaan ulang stream; isi mutation tidak diperiksa, jadi replay tidak diklaim)');
   } catch (e) {
     cek('TES TIDAK SELESAI', false, String(e && e.message));
     console.log('kartu: ' + (await kartu().catch(() => '?')) + ' | entri=' + (await ops().catch(() => '?')));

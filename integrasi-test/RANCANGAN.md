@@ -32,3 +32,6 @@ Label bukti: [K] dari kode, [S] stub, [F] SDK/emulator asli. Tes ini menghasilka
 1. Commit dokumen ini.
 2. Harness + `firebase.json` + workflow + tes inti; verifikasi lewat CI (maks. ~8 iterasi untuk kegagalan proxy; bila tak deterministik: berhenti dan lapor beserta alternatif).
 3. Laporan; tahap 2 (reload + IndexedDB) hanya setelah tahap 1 stabil dan atas persetujuan.
+
+## Batas pembuktian C6 (POST setelah pemutusan)
+C6 hanya membuktikan bahwa setelah saluran Write diputus, SDK membuka kembali saluran dan **POST baru teramati** di proxy. POST itu dapat berupa handshake pembukaan ulang stream; isi/payload tidak diperiksa, sehingga **replay mutation oleh SDK tidak diklaim**. Yang dibuktikan secara independen adalah hasil akhir di server (C1, C2: tepat 1 dokumen + 1 log) dan jumlah `commit()` aplikasi (C3). Proxy sengaja tidak diperumit untuk membuktikan replay.
