@@ -40,9 +40,10 @@ function servis() {
  * Saluran Listen dan lainnya selalu diteruskan.
  */
 function buatProxy(up) {
-  const st = { armed: false, byteDitahan: 0, soket: new Set(), tulisSetelahPutus: 0, sudahPutus: false, log: [] };
+  const st = { armed: false, byteDitahan: 0, soket: new Set(), tulisSetelahPutus: 0, sudahPutus: false, blokirTulis: false, ditolakBlokir: 0, log: [] };
   const srv = http.createServer((req, res) => {
     const tulis = /\/Write\/channel/.test(req.url);
+    if (tulis && st.blokirTulis) { st.ditolakBlokir++; req.socket.destroy(); return; }   // tahap 2: saluran Write ditutup sementara
     if (tulis) {
       if (!st.soket.has(req.socket)) { const so = req.socket; st.soket.add(so); so.once('close', () => st.soket.delete(so)); }
       if (st.sudahPutus && req.method === 'POST') st.tulisSetelahPutus++;   // hanya hitungan POST baru; bisa handshake buka ulang stream, isi tidak diperiksa
@@ -61,7 +62,8 @@ function buatProxy(up) {
     port: srv.address().port, st,
     arm() { st.armed = true; st.byteDitahan = 0; },
     /* hanya soket Write yang MASIH AKTIF saat ini yang dihitung dan dihancurkan (soket lama yang sudah tertutup sudah dibuang oleh listener 'close') */
-    putus() { const aktif = Array.from(st.soket).filter((s) => !s.destroyed); st.armed = false; st.sudahPutus = true; aktif.forEach((s) => s.destroy()); st.soket.clear(); return aktif.length; },
+    blokir(on) { st.blokirTulis = !!on; },
+    putus(tetapBlokir) { if (tetapBlokir) st.blokirTulis = true; const aktif = Array.from(st.soket).filter((s) => !s.destroyed); st.armed = false; st.sudahPutus = true; aktif.forEach((s) => s.destroy()); st.soket.clear(); return aktif.length; },
     tutup() { srv.close(); srv.closeAllConnections && srv.closeAllConnections(); },
   })));
 }
@@ -130,4 +132,9 @@ async function buatPengguna(auth, uid, email) {
   if (!r.ok) throw new Error('buat pengguna gagal: ' + r.status + ' ' + (await r.text()));
 }
 
-module.exports = { chromium, PROJECT, SANDI, PRODUKSI, hostPort, servis, buatProxy, konteks, envAdmin, buatPengguna };
+/** Hapus semua pengguna di Auth Emulator (agar beberapa berkas uji bisa memakai uid yang sama). */
+async function bersihkanPengguna(auth) {
+  await fetch('http://' + auth.host + ':' + auth.port + '/emulator/v1/projects/' + PROJECT + '/accounts', { method: 'DELETE' });
+}
+
+module.exports = { bersihkanPengguna, chromium, PROJECT, SANDI, PRODUKSI, hostPort, servis, buatProxy, konteks, envAdmin, buatPengguna };
