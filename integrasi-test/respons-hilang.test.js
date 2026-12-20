@@ -86,7 +86,7 @@ async function tunggu(fn, batasMs, ket) {
     cek('B2 proxy mencegat konfirmasi tulis dari server (>0 byte ditahan di saluran Write)', ditahan > 0, ditahan + ' byte');
     cek('B3 saat pemutusan browser belum menerima konfirmasi (entri operasi masih ada)', opsSaatPutus === 1, 'entri=' + opsSaatPutus + ' kartu=' + kartuSaatPutus);
     const putus = proxy.putus();
-    cek('B4 saluran Write benar-benar diputus', putus > 0, putus + ' soket');
+    cek('B4 saluran Write benar-benar diputus (hanya soket Write yang masih aktif dihitung)', putus > 0, putus + ' soket aktif');
     const terbukti = sisi.pay.length === 1 && ditahan > 0 && opsSaatPutus === 1 && putus > 0;
     if (!terbukti) console.log('URUTAN PEMUTUSAN TIDAK TERBUKTI: hasil berikut tidak boleh dibaca sebagai lulus.');
 
@@ -96,11 +96,17 @@ async function tunggu(fn, batasMs, ket) {
     const payAkhir = (await baca('pay')).filter((d) => d.jumlah === 2222), logAkhir = await baca('log');
     const komit = (await p.evaluate(() => window.__komit)) - komit0;
     cek('C1 tepat 1 dokumen transaksi uji di server', payAkhir.length === 1, String(payAkhir.length));
-    cek('C2 tepat 1 log untuk transaksi uji (total log = 2 termasuk pemanasan)', logAkhir.length === 2, String(logAkhir.length));
+    const idUji = payAkhir.length === 1 ? payAkhir[0].id.replace(/^p-/, '') : '';
+    const logUji = logAkhir.filter((d) => d.id === 'l-' + idUji);
+    cek('C2 tepat 1 log untuk transaksi uji, terikat opId/ID dokumen (l-<opId> dari p-<opId>), dan isinya milik transaksi itu',
+      /^[0-9a-f]{32}$/.test(idUji) && /^p-[0-9a-f]{32}$/.test(payAkhir[0].id) && logUji.length === 1 && logUji[0].uid === UID && /2\.222/.test(logUji[0].ket || '') && logAkhir.length === 2,
+      'opId=' + idUji + ' logUji=' + logUji.length + ' idLog=' + logAkhir.map((d) => d.id).join(','));
     cek('C3 aplikasi memanggil commit() tepat sekali untuk transaksi uji (tidak ada batch kedua)', komit === 1, String(komit));
     cek('C4 aplikasi merekonsiliasi: entri operasi selesai tanpa kartu gagal/tertunda', selesai && (await kartu()) === '', 'kartu="' + (await kartu()) + '"');
     cek('C5 urutan pemutusan terbukti (simpan di server -> konfirmasi dicegat -> belum ada konfirmasi -> putus)', terbukti);
-    console.log('INFO kirim-ulang tulis dari SDK setelah putus: ' + proxy.st.tulisSetelahPutus + ' POST di saluran Write');
+    cek('C6 SDK mengirim ulang setelah putus (POST di saluran Write setelah pemutusan >= 1), dan server tetap tanpa duplikat', proxy.st.tulisSetelahPutus >= 1 && payAkhir.length === 1 && logUji.length === 1,
+      'POST resend=' + proxy.st.tulisSetelahPutus);
+    console.log('RESEND jumlah POST di saluran Write setelah pemutusan: ' + proxy.st.tulisSetelahPutus);
   } catch (e) {
     cek('TES TIDAK SELESAI', false, String(e && e.message));
     console.log('kartu: ' + (await kartu().catch(() => '?')) + ' | entri=' + (await ops().catch(() => '?')));

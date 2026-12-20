@@ -44,7 +44,7 @@ function buatProxy(up) {
   const srv = http.createServer((req, res) => {
     const tulis = /\/Write\/channel/.test(req.url);
     if (tulis) {
-      st.soket.add(req.socket);
+      if (!st.soket.has(req.socket)) { const so = req.socket; st.soket.add(so); so.once('close', () => st.soket.delete(so)); }
       if (st.sudahPutus && req.method === 'POST') st.tulisSetelahPutus++;
     }
     const hreq = http.request({ host: up.host, port: up.port, method: req.method, path: req.url, headers: req.headers }, (ur) => {
@@ -60,7 +60,8 @@ function buatProxy(up) {
   return new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok({
     port: srv.address().port, st,
     arm() { st.armed = true; st.byteDitahan = 0; },
-    putus() { const n = st.soket.size; st.armed = false; st.sudahPutus = true; st.soket.forEach((s) => s.destroy()); st.soket.clear(); return n; },
+    /* hanya soket Write yang MASIH AKTIF saat ini yang dihitung dan dihancurkan (soket lama yang sudah tertutup sudah dibuang oleh listener 'close') */
+    putus() { const aktif = Array.from(st.soket).filter((s) => !s.destroyed); st.armed = false; st.sudahPutus = true; aktif.forEach((s) => s.destroy()); st.soket.clear(); return aktif.length; },
     tutup() { srv.close(); srv.closeAllConnections && srv.closeAllConnections(); },
   })));
 }
