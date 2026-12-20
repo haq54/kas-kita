@@ -1,0 +1,14 @@
+{
+  "name": "kaskita-integrasi-test",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Uji integrasi Kaskita: Firebase SDK asli 10.12.2 + Firestore/Auth Emulator + Chromium. Tidak menyentuh Firebase produksi.",
+  "scripts": { "test": "node respons-hilang.test.js" },
+  "dependencies": {
+    "firebase": "10.12.2"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "playwright": "1.63.0"
+  }
+}

@@ -1,0 +1,32 @@
+name: Uji Integrasi SDK
+
+# Firebase SDK asli + Emulator (Firestore, Auth) + Chromium. Tidak memakai Firebase produksi.
+on:
+  pull_request:
+    paths: ['integrasi-test/**', 'firebase.json', 'firestore.rules', 'app.js', 'index.html', '.github/workflows/integrasi-test.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integrasi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Pasang dependensi pengujian
+        working-directory: integrasi-test
+        run: npm install
+      - name: Pasang Chromium untuk Playwright
+        working-directory: integrasi-test
+        run: npx playwright install --with-deps chromium
+      - name: Jalankan Emulator dan uji integrasi
+        run: npx --yes firebase-tools@13 emulators:exec --only firestore,auth --project demo-kaskita "npm --prefix integrasi-test test"
