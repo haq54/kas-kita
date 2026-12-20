@@ -36,7 +36,11 @@ async function tunggu(fn, batasMs, ket) {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (c) => { const db = c.firestore(); for (const p of Object.keys(SEED)) await db.doc(p).set(SEED[p]); });
   await buatPengguna(auth, UID, UID + '@mail.test');
-  const baca = (kol) => env.withSecurityRulesDisabled(async (c) => (await c.firestore().collection(R + kol).get()).docs.map((d) => ({ id: d.id, ...d.data() })));
+  const baca = async (kol) => {   // withSecurityRulesDisabled tidak meneruskan nilai balik; tampung di luar
+    let hasil = [];
+    await env.withSecurityRulesDisabled(async (c) => { hasil = (await c.firestore().collection(R + kol).get()).docs.map((d) => Object.assign({ id: d.id }, d.data())); });
+    return hasil;
+  };
 
   const proxy = await buatProxy(fsUp);
   const { s, base } = await servis();
