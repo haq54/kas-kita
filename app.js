@@ -1,8 +1,8 @@
 (function () {
   'use strict';
-  /* Rumus iuran ada di iuran.js (Tahap C) dan aturan kode + pengurai impor di kode.js (Tahap D), serta bukaLogin/tutupLogin di login.js (Tahap E1), semuanya dimuat sebelum app.js. Bila belum ada (index.html lama berpasangan dengan app.js baru saat pembaruan), muat ulang sekali. */
-  var IU = window.KaskitaIuran, KD = window.KaskitaKode;
-  if (!IU || !KD || typeof bukaLogin !== 'function' || typeof tutupLogin !== 'function') { try { if (!sessionStorage.getItem('__iu')) { sessionStorage.setItem('__iu', '1'); location.reload(); } } catch (e) {} return; }
+  /* Rumus iuran ada di iuran.js (Tahap C) dan aturan kode + pengurai impor di kode.js (Tahap D), bukaLogin/tutupLogin di login.js (Tahap E1), dan render Laporan di laporan.js (Tahap E1b), semuanya dimuat sebelum app.js. Bila belum ada (index.html lama berpasangan dengan app.js baru saat pembaruan), muat ulang sekali. */
+  var IU = window.KaskitaIuran, KD = window.KaskitaKode, LP = window.KaskitaLaporan;
+  if (!IU || !KD || typeof bukaLogin !== 'function' || typeof tutupLogin !== 'function' || !LP) { try { if (!sessionStorage.getItem('__iu')) { sessionStorage.setItem('__iu', '1'); location.reload(); } } catch (e) {} return; }
   try { sessionStorage.removeItem('__iu'); } catch (e) {}
 
   /* =========================================================
@@ -12,7 +12,8 @@
    *   IIFE ini (baris 1 sampai penutup "})();" di akhir berkas) = seluruh aplikasi, BAGIAN 1-17. Semua state bersama adalah variabel tertutup
    *     di BAGIAN 2; bagian lain memanggil satu sama lain secara bebas (banyak saling-panggil), jadi bagian-bagian ini adalah PETA TANGGUNG JAWAB,
    *     bukan modul yang berdiri sendiri.
-   *   Berkas lain: login.js (bukaLogin, tutupLogin; hanya DOM, dimuat sebelum app.js, Tahap E1);
+   *   Berkas lain: laporan.js (render tab Laporan: KaskitaLaporan.html(c), fungsi murni tanpa DOM/state, dimuat sebelum app.js, Tahap E1b);
+   *     login.js (bukaLogin, tutupLogin; hanya DOM, dimuat sebelum app.js, Tahap E1);
    *     kode.js (aturan Kode Anggota, kode acak, bacaJumlah, parseImpor; murni, dimuat sebelum app.js, Tahap D);
    *     iuran.js (rumus iuran murni: nominal, jumlahPada, hitung, nextKey, rentangBulan, pembantu tanggal; dimuat SEBELUM app.js, Tahap C);
    *     pemilih.js (BAGIAN 18, Pemilih <select>), dimuat setelah app.js; tidak berbagi state dan hanya menyentuh DOM.
@@ -34,7 +35,7 @@
    *   BAGIAN 8  TAB ANGGOTA, DETAIL ANGGOTA, DAN PENANGAN KLIK UTAMA  [tab Anggota, detail, penangan klik utama]
    *   BAGIAN 9  ANGGOTA: TAMBAH, IMPOR, IURAN, PENGINGAT  [tambah/impor anggota, kode acak, pengingat]
    *   BAGIAN 10 TAB CATAT  [catat kas]
-   *   BAGIAN 11 TAB LAPORAN  [laporan]
+   *   BAGIAN 11 TAB LAPORAN  [adaptor fLaporan; render di laporan.js sejak Tahap E1b]
    *   BAGIAN 12 FITUR ROOM DAN IURAN BERSAMA  [Iuran bersama dan form ubah anggota]
    *   BAGIAN 13 PENGATURAN: DAFTAR KE SUB-HALAMAN  [gaya UI dan mode hemat]
    *   BAGIAN 14 RIWAYAT TOMBOL BACK, LAYAR PENGATURAN (fSet), DAN PANEL DEV  [riwayat back, layar Pengaturan, panel Dev]
@@ -2696,59 +2697,13 @@
   /* =========================================================
    * BAGIAN 11 · TAB LAPORAN
    * Tanggung jawab: laporan kas (fLaporan): arus kas, riwayat, filter, ekspor/cetak lewat fungsi di BAGIAN 4.
+   * Sejak Tahap E1b fLaporan hanya adaptor: HTML-nya dibuat oleh laporan.js (KaskitaLaporan.html, fungsi murni) dari snapshot baca-saja; state dan penulisan tetap di sini.
    * ========================================================= */
   function fLaporan() {
-    var skrg = cur();
-    var lainTotal = sum(X.filter(function (x) { return x.kind === 'masuk'; }), jml);
-    var total = sum(P, jml) + lainTotal - sum(X.filter(function (x) { return x.kind !== 'masuk'; }), jml);   // = saldo Beranda
-    var per = {};
-    var at = function (k) { return per[k] || (per[k] = { i: 0, o: 0, fwd: 0, muka: 0 }); };
-    P.forEach(function (p) { var k = kunci(p.tgl); if (k) at(k).i += p.jumlah; });
-    X.forEach(function (x) {
-      var k = kunci(x.tgl); if (!k) return;
-      if (x.kind === 'masuk') at(k).i += x.jumlah; else at(k).o += x.jumlah;
+    $('#rep').innerHTML = LP.html({
+      P: P, X: X, D: D, LOG: LOG, lf: lf, skrg: cur(), minggu: MINGGU(), satuan: SATUAN(),
+      kunci: kunci, bln: bln, rp: rp, sum: sum, jml: jml, kategori: kategori, barisRiwayat: barisRiwayat
     });
-    // alokasi pembayaran ke periode yang lebih baru dari tanggal bayarnya = "di muka"
-    D.forEach(function (m) {
-      (m.alok || []).forEach(function (z) {
-        var kp = kunci(z.tgl);
-        if (kp && kp < z.b) { at(kp).fwd += z.a; at(z.b).muka += z.a; }
-      });
-    });
-    if (Object.keys(per).length) at(skrg);
-
-    var run = 0;
-    var baris = Object.keys(per).sort().map(function (k) {
-      var o = per[k], depan = k > skrg, kini = k === skrg;
-      if (!depan) run += o.i - o.o;
-      return '<tr><td>' + bln(k) + (kini ? '<span class="dm" style="color:var(--muted)">berjalan</span>' : (depan ? '<span class="dm" style="color:var(--muted)">akan datang</span>' : '')) + '</td>' +
-        '<td class="mono in">' + rp(o.i - o.fwd) + (o.muka > 0 ? '<span class="dm">+' + rp(o.muka) + ' (di muka)</span>' : '') + '</td>' +
-        (depan
-          ? '<td class="mono">-</td><td class="mono">-</td>'
-          : '<td class="mono out">' + rp(o.o) + '</td><td class="mono">' + rp(kini ? total : run) + '</td>') + '</tr>';
-    }).join('');
-
-    var KAT = [['', 'Semua'], ['keuangan', 'Keuangan'], ['anggota', 'Anggota'], ['pengurus', 'Pengurus'], ['batal', 'Dibatalkan']];
-    var riwayat = LOG.filter(function (l) { return !lf || (l.kat || kategori(l.aksi)) === lf; }).map(barisRiwayat).join('');
-
-    $('#rep').innerHTML =
-      '<div class="card"><h2>Rekap ' + (MINGGU() ? 'mingguan' : 'bulanan') + '</h2><div style="overflow-x:auto"><table>' +
-        '<tr><th>' + (MINGGU() ? 'Minggu' : 'Bulan') + '</th><th>Masuk</th><th>Keluar</th><th>Saldo</th></tr>' +
-        (baris || '<tr><td colspan="4" class="sm">Belum ada data.</td></tr>') +
-      '</table></div>' +
-      '<p class="sm">Masuk = uang yang dibayar pada ' + SATUAN() + ' itu; tulisan biru kecil = bagian yang sudah dibayar lebih awal untuk ' + SATUAN() + ' itu. Saldo ' + SATUAN() + ' berjalan = seluruh uang di tangan bendahara (termasuk bayar di muka).</p>' +
-      (lainTotal > 0 ? '<p class="sm">Kolom Masuk sudah termasuk pemasukan lain (hadiah, donasi) sebesar ' + rp(lainTotal) + '.</p>' : '') +
-      '</div>' +
-      '<div class="card"><h2>Rekap kas</h2><p class="sm">Bagikan atau simpan status kas semua anggota.</p>' +
-        '<div class="row"><button class="btn ghost" type="button" data-a="xs">Salin ringkasan</button>' +
-        '<button class="btn ghost" type="button" data-a="xc">Unduh rekap (CSV)</button>' +
-        '<button class="btn ghost" type="button" data-a="xp">Cetak / PDF</button></div></div>' +
-      '<div class="card"><h2>Riwayat perubahan</h2>' +
-        '<p class="sm">Jejak 100 perubahan terakhir, termasuk yang dibatalkan. Angka kas dihitung dari data yang berlaku.</p>' +
-        '<div class="chips">' + KAT.map(function (k) {
-          return '<button type="button" data-lf="' + k[0] + '" aria-pressed="' + (lf === k[0]) + '">' + k[1] + '</button>';
-        }).join('') + '</div>' +
-        (riwayat || '<p class="sm">Tidak ada catatan di kelompok ini.</p>') + '</div>';
   }
 
   /* =========================================================
