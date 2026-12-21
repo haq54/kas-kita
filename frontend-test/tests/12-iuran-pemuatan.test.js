@@ -7,8 +7,8 @@ const { BASE, cek, selesai, tenang, buka, konteks } = require('../helpers');
   p.on('pageerror', (e) => errs.push(String(e)));
   await p.addInitScript(() => { sessionStorage.setItem('__uid', 'uHost'); });
   await p.goto(BASE + ''); await tenang(p);
-  const n = await p.evaluate(() => ({ iu: typeof window.KaskitaIuran, flag: sessionStorage.getItem('__iu'), nav: !!document.querySelector('#view') }));
-  cek('L1 jalur normal: KaskitaIuran ada, penanda muat-ulang bersih, aplikasi tampil', n.iu === 'object' && n.flag === null && n.nav, JSON.stringify(n));
+  const n = await p.evaluate(() => ({ iu: typeof window.KaskitaIuran, ct: typeof window.KaskitaCatat, flag: sessionStorage.getItem('__iu'), nav: !!document.querySelector('#view') }));
+  cek('L1 jalur normal: KaskitaIuran dan KaskitaCatat (ekspor peramban) ada, penanda muat-ulang bersih, aplikasi tampil', n.iu === 'object' && n.ct === 'object' && n.flag === null && n.nav, JSON.stringify(n));
   cek('L2 jalur normal: tanpa galat JavaScript', errs.length === 0, errs.join(' || '));
   await p.close();
 
