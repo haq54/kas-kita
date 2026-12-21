@@ -1,8 +1,8 @@
 (function () {
   'use strict';
-  /* Rumus iuran ada di iuran.js (Tahap C) dan aturan kode + pengurai impor di kode.js (Tahap D), bukaLogin/tutupLogin di login.js (Tahap E1), dan render Laporan di laporan.js (Tahap E1b), semuanya dimuat sebelum app.js. Bila belum ada (index.html lama berpasangan dengan app.js baru saat pembaruan), muat ulang sekali. */
-  var IU = window.KaskitaIuran, KD = window.KaskitaKode, LP = window.KaskitaLaporan;
-  if (!IU || !KD || typeof bukaLogin !== 'function' || typeof tutupLogin !== 'function' || !LP) { try { if (!sessionStorage.getItem('__iu')) { sessionStorage.setItem('__iu', '1'); location.reload(); } } catch (e) {} return; }
+  /* Rumus iuran ada di iuran.js (Tahap C) dan aturan kode + pengurai impor di kode.js (Tahap D), bukaLogin/tutupLogin di login.js (Tahap E1), render Laporan di laporan.js (Tahap E1b), dan render riwayat Catat di catat.js (Tahap E1c), semuanya dimuat sebelum app.js. Bila belum ada (index.html lama berpasangan dengan app.js baru saat pembaruan), muat ulang sekali. */
+  var IU = window.KaskitaIuran, KD = window.KaskitaKode, LP = window.KaskitaLaporan, LC = window.KaskitaCatat;
+  if (!IU || !KD || typeof bukaLogin !== 'function' || typeof tutupLogin !== 'function' || !LP || !LC) { try { if (!sessionStorage.getItem('__iu')) { sessionStorage.setItem('__iu', '1'); location.reload(); } } catch (e) {} return; }
   try { sessionStorage.removeItem('__iu'); } catch (e) {}
 
   /* =========================================================
@@ -12,7 +12,8 @@
    *   IIFE ini (baris 1 sampai penutup "})();" di akhir berkas) = seluruh aplikasi, BAGIAN 1-17. Semua state bersama adalah variabel tertutup
    *     di BAGIAN 2; bagian lain memanggil satu sama lain secara bebas (banyak saling-panggil), jadi bagian-bagian ini adalah PETA TANGGUNG JAWAB,
    *     bukan modul yang berdiri sendiri.
-   *   Berkas lain: laporan.js (render tab Laporan: KaskitaLaporan.html(c), fungsi murni tanpa DOM/state, dimuat sebelum app.js, Tahap E1b);
+   *   Berkas lain: catat.js (render riwayat dan opsi anggota tab Catat + editForm: KaskitaCatat, fungsi murni tanpa DOM/state, dimuat sebelum app.js, Tahap E1c);
+   *     laporan.js (render tab Laporan: KaskitaLaporan.html(c), fungsi murni tanpa DOM/state, dimuat sebelum app.js, Tahap E1b);
    *     login.js (bukaLogin, tutupLogin; hanya DOM, dimuat sebelum app.js, Tahap E1);
    *     kode.js (aturan Kode Anggota, kode acak, bacaJumlah, parseImpor; murni, dimuat sebelum app.js, Tahap D);
    *     iuran.js (rumus iuran murni: nominal, jumlahPada, hitung, nextKey, rentangBulan, pembantu tanggal; dimuat SEBELUM app.js, Tahap C);
@@ -2517,6 +2518,8 @@
   /* =========================================================
    * BAGIAN 10 · TAB CATAT
    * Tanggung jawab: form catat pemasukan/pengeluaran, riwayat catatan, dan ubah/hapus catatan.
+   * Sejak Tahap E1c fCatat dan editForm adalah adaptor: HTML opsi anggota, riwayat, dan form ubah dibuat catat.js dari snapshot baca-saja;
+   * pembacaan/penulisan DOM, ed, simpanUbah, tambah*, dan semua operasi Firestore tetap di sini.
    * ========================================================= */
   function fCatat() {
     // simpan ketikan yang sedang berlangsung supaya tidak hilang saat data diperbarui
@@ -2528,54 +2531,15 @@
     if (ed && !(ed.a === 'ep' ? P : X).some(function (r) { return r.id === ed.id; })) ed = null;
 
     var s = $('#pm'), pilihan = s.value;
-    var aktif = D.filter(isAktif).sort(urut);
-
-    s.innerHTML = '<option value="">Pilih anggota</option>' + aktif.map(function (m) {
-      return '<option value="' + m.id + '" data-lbl="' + esc(m.nama) + '"' + atrKode(m) + (m.kurang > 0 ? ' data-tag="kurang ' + rp(m.kurang) + '"' : ' data-tag="lunas"') + '>' + esc(m.nama) + teksKode(m) +
-             (m.kurang > 0 ? ' - kurang ' + rp(m.kurang) : '') + '</option>';
-    }).join('');
+    s.innerHTML = LC.opsiAnggota({ D: D, isAktif: isAktif, urut: urut, esc: esc, atrKode: atrKode, teksKode: teksKode, rp: rp });
     s.value = pilihan;
 
-    var masuk = P.map(function (p) {
-      var pm = M.find(function (m) { return m.id === p.mid; }) || {};
-      return { id: p.id, tgl: p.tgl, t: 'in', ket: pm.nama || '?', j: p.jumlah, a: 'dp', e: 'ep' };
-    });
-    var keluar = X.map(function (x) {   // catatan pengembalian lama ikut tampil agar bisa dihapus
-      return { id: x.id, tgl: x.tgl, t: x.kind === 'masuk' ? 'in' : 'out', ket: x.kind === 'masuk' ? 'Pemasukan lain: ' + x.ket : x.ket, j: x.jumlah, a: 'dx', e: x.kind === 'kembali' ? '' : 'ex' };
-    });
-    var semuaH = masuk.concat(keluar).sort(terbaru);
-    var H = semuaH.slice(0, histN);
-    if (ed) {   // catatan yang sedang diubah tetap tampil walau bergeser dari daftar teratas
-      var edh = semuaH.filter(function (h) { return h.id === ed.id && h.e === ed.a; })[0];
-      if (edh && H.indexOf(edh) < 0) H.push(edh);
-    }
-
-    $('#hist').innerHTML = (H.map(function (h) {
-      if (ed && ed.id === h.id && ed.a === h.e) return editForm(h);
-      return '<div class="pv hv"><span>' + esc(h.tgl) + '</span><span>' + esc(h.ket) + '</span>' +
-             '<span class="mono ' + h.t + '">' + (h.t === 'in' ? '+' : '-') + rp(h.j) + '</span>' +
-             '<span class="acts">' +
-               (h.e ? '<button class="btn ghost sm2" data-a="' + h.e + '" data-id="' + h.id + '">Ubah</button>' : '') +
-               '<button class="btn ghost sm2 del" data-a="' + h.a + '" data-id="' + h.id + '">' +
-                 (armed === h.a + h.id ? 'Yakin?' : 'Hapus') + '</button>' +
-             '</span></div>';
-    }).join('') || '<p class="sm ks">Belum ada catatan.</p>') +
-      (semuaH.length > histN ? '<button class="btn ghost" type="button" data-a="more" style="margin-top:8px">Tampilkan lebih banyak</button>' : '');
+    $('#hist').innerHTML = LC.riwayat({ P: P, X: X, M: M, ed: ed, armed: armed, histN: histN, terbaru: terbaru, esc: esc, rp: rp });
     if ($('#hjm')) maskRupiah($('#hjm'));
   }
 
   /** Form ubah satu catatan; dipakai di tab Catat dan di rincian anggota. */
-  function editForm(h) {
-    return '<div class="ed">' +
-             '<b class="sm">Ubah ' + (ed.a === 'ep' ? 'kas: ' + esc(h.ket) : (h.t === 'in' ? 'pemasukan lain' : 'pengeluaran')) + '</b>' +
-             (ed.a === 'ex' ? '<input id="hkt" value="' + esc(ed.ket) + '" placeholder="Keterangan">' : '') +
-             '<div class="row"><input id="htg" type="date" value="' + esc(ed.tgl) + '">' +
-               '<input id="hjm" inputmode="numeric" value="' + esc(ed.jml) + '" placeholder="Jumlah (Rp)"></div>' +
-             '<div class="row"><button class="btn sm2" data-a="hs" data-id="' + h.id + '">Simpan perubahan</button>' +
-               '<button class="btn ghost sm2" data-a="hb" data-id="' + h.id + '">Batal</button></div>' +
-             '<p id="hmsg" class="err"></p>' +
-           '</div>';
-  }
+  function editForm(h) { return LC.editForm({ ed: ed, esc: esc }, h); }
 
   /** Simpan perubahan satu catatan (tanggal, jumlah, keperluan). Anggota tidak bisa diganti. */
   function simpanUbah(id) {
