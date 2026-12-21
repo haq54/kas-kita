@@ -1,8 +1,8 @@
 (function () {
   'use strict';
-  /* Rumus iuran ada di iuran.js (Tahap C) dan aturan kode + pengurai impor di kode.js (Tahap D), keduanya dimuat sebelum app.js. Bila belum ada (index.html lama berpasangan dengan app.js baru saat pembaruan), muat ulang sekali. */
+  /* Rumus iuran ada di iuran.js (Tahap C) dan aturan kode + pengurai impor di kode.js (Tahap D), serta bukaLogin/tutupLogin di login.js (Tahap E1), semuanya dimuat sebelum app.js. Bila belum ada (index.html lama berpasangan dengan app.js baru saat pembaruan), muat ulang sekali. */
   var IU = window.KaskitaIuran, KD = window.KaskitaKode;
-  if (!IU || !KD) { try { if (!sessionStorage.getItem('__iu')) { sessionStorage.setItem('__iu', '1'); location.reload(); } } catch (e) {} return; }
+  if (!IU || !KD || typeof bukaLogin !== 'function' || typeof tutupLogin !== 'function') { try { if (!sessionStorage.getItem('__iu')) { sessionStorage.setItem('__iu', '1'); location.reload(); } } catch (e) {} return; }
   try { sessionStorage.removeItem('__iu'); } catch (e) {}
 
   /* =========================================================
@@ -12,7 +12,8 @@
    *   IIFE ini (baris 1 sampai penutup "})();" di akhir berkas) = seluruh aplikasi, BAGIAN 1-17. Semua state bersama adalah variabel tertutup
    *     di BAGIAN 2; bagian lain memanggil satu sama lain secara bebas (banyak saling-panggil), jadi bagian-bagian ini adalah PETA TANGGUNG JAWAB,
    *     bukan modul yang berdiri sendiri.
-   *   Berkas lain: kode.js (aturan Kode Anggota, kode acak, bacaJumlah, parseImpor; murni, dimuat sebelum app.js, Tahap D);
+   *   Berkas lain: login.js (bukaLogin, tutupLogin; hanya DOM, dimuat sebelum app.js, Tahap E1);
+   *     kode.js (aturan Kode Anggota, kode acak, bacaJumlah, parseImpor; murni, dimuat sebelum app.js, Tahap D);
    *     iuran.js (rumus iuran murni: nominal, jumlahPada, hitung, nextKey, rentangBulan, pembantu tanggal; dimuat SEBELUM app.js, Tahap C);
    *     pemilih.js (BAGIAN 18, Pemilih <select>), dimuat setelah app.js; tidak berbagi state dan hanya menyentuh DOM.
    *
@@ -37,7 +38,7 @@
    *   BAGIAN 12 FITUR ROOM DAN IURAN BERSAMA  [Iuran bersama dan form ubah anggota]
    *   BAGIAN 13 PENGATURAN: DAFTAR KE SUB-HALAMAN  [gaya UI dan mode hemat]
    *   BAGIAN 14 RIWAYAT TOMBOL BACK, LAYAR PENGATURAN (fSet), DAN PANEL DEV  [riwayat back, layar Pengaturan, panel Dev]
-   *   BAGIAN 15 LOGIN BENDAHARA  [login bendahara lama]
+   *   BAGIAN 15 LOGIN BENDAHARA  [dipindah ke berkas login.js pada Tahap E1: bukaLogin, tutupLogin]
    *   BAGIAN 16 GERBANG AKSES  [gerbang akses dan persetujuan penautan]
    *   BAGIAN 17 MULAI  [pemuatan data, init, service worker]
    *   BAGIAN 18 PEMILIH <select>  [dipindah ke berkas pemilih.js pada Tahap B]
@@ -4093,13 +4094,6 @@
           '<button class="btn ghost sm2 del" type="button" data-a="dn" data-id="' + esc(x.dari) + '">' + (armed === 'dn' + x.dari ? 'Yakin?' : 'Hapus') + '</button></span></div>';
       }).join('');
   }
-
-  /* =========================================================
-   * BAGIAN 15 · LOGIN BENDAHARA
-   * Tanggung jawab: lembar login lama (bukaLogin, tutupLogin). Hanya dua fungsi.
-   * ========================================================= */
-  function bukaLogin() { $('#lgn').hidden = false; $('#lgGoogle').focus(); }
-  function tutupLogin() { $('#lgn').hidden = true; $('#lgErr').textContent = ''; }
 
   /* =========================================================
    * BAGIAN 16 · GERBANG AKSES
