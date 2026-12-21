@@ -1,4 +1,4 @@
-/* Tahap C/D/E1: app.js bergantung pada iuran.js, kode.js, dan login.js. Uji empat jalur: normal, iuran.js hilang, kode.js hilang, login.js hilang (index.html lama + app.js baru saat pembaruan). */
+/* Tahap C/D/E1/E1b: app.js bergantung pada iuran.js, kode.js, login.js, dan laporan.js. Uji lima jalur: normal, lalu masing-masing berkas itu hilang (index.html lama + app.js baru saat pembaruan). */
 const { BASE, cek, selesai, tenang, buka, konteks } = require('../helpers');
 (async () => {
   const { br, ctx } = await buka();
@@ -14,7 +14,7 @@ const { BASE, cek, selesai, tenang, buka, konteks } = require('../helpers');
 
   // satu berkas pendukung gagal dimuat: muat ulang tepat satu kali, tidak berputar tanpa henti, tidak ada galat
   const tunggu = (ms) => new Promise((r) => setTimeout(r, ms));
-  for (const [nm, kode] of [['iuran.js', 'L3'], ['kode.js', 'L5'], ['login.js', 'L7']]) {
+  for (const [nm, kode] of [['iuran.js', 'L3'], ['kode.js', 'L5'], ['login.js', 'L7'], ['laporan.js', 'L9']]) {
     // konteks baru tiap kasus: service worker dari kasus sebelumnya akan menyajikan berkas dari cache dan melewati page.route
     const c2 = await konteks(br); p = await c2.newPage(); const errs2 = []; let appReq = 0, hilang = 0;
     p.on('pageerror', (e) => errs2.push(String(e)));
