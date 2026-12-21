@@ -3,7 +3,9 @@
  * Setiap skenario memakai konteks Chromium baru (service worker tidak bocor antarskenario). Berkas aplikasi yang diuji = berkas repo ini.
  * Penanda rilis: <meta name="rilis"> di index.html dan window.__rilis di app.js diberi label versi uji; campuran versi = dua penanda berbeda. */
 const http = require('http'), fs = require('fs'), path = require('path');
-const { chromium, cek, selesai, konteks } = require('../helpers');
+const { chromium, cek: cekAsli, selesai, konteks } = require('../helpers');
+let terakhir = '';   // nama pemeriksaan terakhir yang dijalankan: dicetak bila tes terhenti, agar X0 tidak anonim
+const cek = (nama, ok, info) => { terakhir = String(nama).slice(0, 70); return cekAsli(nama, ok, info); };
 const M = require('../static/muat');
 
 const TIPE = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
@@ -55,6 +57,52 @@ async function tungguRilis(p, label, ms) { const t = Date.now(); let r = null; w
 /** Rekam keadaan tiap muat halaman: campuran versi = meta dan app.js punya label berbeda. */
 function rekam(p) { const o = { muat: 0, snap: [] }; p.on('load', () => { o.muat++; rilis(p).then((r) => o.snap.push(r), () => {}); }); return o; }
 const campuran = (o) => o.snap.filter((r) => r && r.meta && r.js && r.meta !== r.js);
+/* ---- X0: keterlacakan dan penjagaan probe (G1a, G6b) ----
+ * Probe mengambil app.js yang sengaja dihapus dari cache. SW menanganinya dengan memulihkan diri lalu client.navigate(): halaman berpindah
+ * hampir bersamaan dengan fetch yang ditolak, sehingga nilai balik evaluate dapat hilang bersama konteksnya (HIPOTESIS dari sw.js; flake belum
+ * berhasil direproduksi). Aturan: TIDAK ada retry atau pengulangan probe (setelah pemulihan app.js sudah ada lagi di cache, probe kedua akan
+ * mengukur keadaan lain). Hasil dikirim lewat binding yang bertahan antarnavigasi; bila tetap tak teramati, tes GAGAL eksplisit (GalatInfra). */
+class GalatInfra extends Error {}
+let jejakAktif = null;
+function jejak(p) {   // mulai merekam SEBELUM probe
+  const j = { t0: Date.now(), ev: [] };
+  p.on('framenavigated', (f) => { if (f === p.mainFrame()) j.ev.push({ t: Date.now(), e: 'nav' }); });
+  p.on('load', () => j.ev.push({ t: Date.now(), e: 'load' }));
+  jejakAktif = j; return j;
+}
+const ringkas = (j) => '[' + j.ev.map((x) => x.e + '@' + (x.t - j.t0) + 'ms').join(' ') + '] total ' + (Date.now() - j.t0) + ' ms';
+const TENANG_MS = 800, TENANG_BATAS_MS = 10000;
+/** Tunggu sampai TENANG_MS tanpa navigasi/load dan tanpa SW yang sedang memasang. Batas keras TENANG_BATAS_MS: lewat batas = GalatInfra (tidak pernah dilewati). */
+async function tungguTenang(p, j, nama) {
+  const mulai = Date.now(); let sw = 'belum dicek';
+  while (Date.now() - mulai < TENANG_BATAS_MS) {
+    const akhir = j.ev.length ? j.ev[j.ev.length - 1].t : j.t0, n = j.ev.length;
+    if (Date.now() - akhir >= TENANG_MS) {
+      try {
+        const r = await p.evaluate(() => navigator.serviceWorker.getRegistration().then((g) => ({ memasang: !!(g && g.installing) })));
+        sw = JSON.stringify(r);
+        if (!r.memasang && j.ev.length === n) return;   // tidak ada navigasi baru selama pengecekan
+      } catch (e) { sw = 'evaluate gagal: ' + e.message; }   // navigasi saat pengecekan: ulangi putaran (bukan dilewati)
+    }
+    await tunggu(50);
+  }
+  throw new GalatInfra(nama + ': halaman tidak tenang dalam ' + TENANG_BATAS_MS + ' ms (syarat: ' + TENANG_MS + ' ms tanpa navigasi/load dan tanpa SW memasang); SW=' + sw + '; jejak=' + ringkas(j));
+}
+async function pasangProbe(p) { const o = { hasil: null, hancur: false }; await p.exposeFunction('__laporProbe', (v) => { o.hasil = v; }); return o; }
+/** Satu kali probe fetch app.js?v=108. Mengembalikan 'galat' | 'ISI-V2-DARI-JARINGAN' | 'isi-lain'. */
+async function probeApp(p, j, o, nama) {
+  o.hasil = null; o.hancur = false;
+  try {
+    const v = await p.evaluate(() => fetch('app.js?v=108').then((x) => x.text()).then((t) => (/__rilis='v2'/.test(t) ? 'ISI-V2-DARI-JARINGAN' : 'isi-lain'), () => 'galat').then((v) => { try { window.__laporProbe(v).catch(() => {}); } catch (e) { /* binding tidak ada */ } return v; }));
+    if (o.hasil === null) o.hasil = v;
+  } catch (e) {
+    if (!/Execution context was destroyed/.test(String(e.message))) throw e;
+    o.hancur = true;
+    for (let i = 0; i < 40 && o.hasil === null; i++) await tunggu(25);   // jendela terbatas 1 dtk bagi binding yang masih dalam perjalanan
+  }
+  if (o.hasil === null) throw new GalatInfra(nama + ': hasil probe TIDAK teramati: konteks halaman hancur oleh navigasi sebelum hasil terkirim (bukan kegagalan assertion produk); jejak=' + ringkas(j));
+  return o.hasil;
+}
 async function halaman(ctx, base, errs) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push(String(e)));
@@ -175,11 +223,12 @@ async function halaman(ctx, base, errs) {
   // G1: app.js hilang. Tidak boleh ada campuran versi (index.html lama + app.js baru); pulih sendiri tanpa app.js.
   st.situs = bangunSitus('v1', swBaru); st.gagal.clear(); st.lambat.clear();
   ctx = await baru(); p = await halaman(ctx, st.base, errs);
-  const rk = rekam(p);
+  const rk = rekam(p), j1 = jejak(p), o1 = await pasangProbe(p);
   const dihapus = await hapusEntri(p, 'kaskita-uji-v1', /app\.js/);
+  await tungguTenang(p, j1, 'G1a');
   st.situs = bangunSitus('v2', swBaru);
-  const probe = await p.evaluate(() => fetch('app.js?v=108').then((x) => x.text()).then((t) => (/__rilis='v2'/.test(t) ? 'ISI-V2-DARI-JARINGAN' : 'isi-lain'), () => 'galat'));
-  cek('G1a berkas kritis yang hilang dari cache TIDAK diambil dari jaringan (tidak ada isi v2 yang bocor ke halaman v1)', dihapus === 1 && probe === 'galat', 'dihapus ' + dihapus + ', probe ' + probe);
+  const probe = await probeApp(p, j1, o1, 'G1a');
+  cek('G1a berkas kritis yang hilang dari cache TIDAK diambil dari jaringan (tidak ada isi v2 yang bocor ke halaman v1)', dihapus === 1 && probe === 'galat', 'dihapus ' + dihapus + ', probe ' + probe + (o1.hancur ? ' (konteks hancur oleh navigasi pemulihan; hasil via binding)' : ''));
   r = await tungguRilis(p, 'v2');
   cek('G1b online: pulih sendiri tanpa app.js; halaman berakhir utuh v2 (meta dan app.js sama-sama v2)', !!r && r.meta === 'v2' && r.js === 'v2', JSON.stringify(r));
   await tunggu(1500);
@@ -282,15 +331,16 @@ async function halaman(ctx, base, errs) {
   // ---- G6. Penanda hilang tetapi entri masih ada: jangan campur cache dan jaringan; pemulihan tetap berlaku ----
   st.situs = bangunSitus('v1', swBaru); st.gagal.clear();
   ctx = await baru(); p = await halaman(ctx, st.base, errs);
-  const rk6 = rekam(p);
+  const rk6 = rekam(p), j6 = jejak(p), o6 = await pasangProbe(p);
   await p.evaluate(async () => { const ch = await caches.open('kaskita-uji-v1'); await ch.delete('__lengkap'); });
   await p.reload(); await tunggu(500);
   r = await rilis(p);
   cek('G6a penanda hilang, semua berkas masih ada di cache: halaman tetap utuh v1 dari cache (tidak ada campuran)', r.meta === 'v1' && r.js === 'v1' && rk6.muat === 1, JSON.stringify(r) + ' muat ' + rk6.muat);
   await hapusEntri(p, 'kaskita-uji-v1', /app\.js/);
+  await tungguTenang(p, j6, 'G6b');
   st.situs = bangunSitus('v2', swBaru);
-  const probe6 = await p.evaluate(() => fetch('app.js?v=108').then((x) => x.text()).then((t) => (/__rilis='v2'/.test(t) ? 'ISI-V2-DARI-JARINGAN' : 'isi-lain'), () => 'galat'));
-  cek('G6b penanda hilang + app.js hilang + entri kritis lain masih ada: app.js TIDAK diambil dari jaringan (tidak ada campuran)', probe6 === 'galat', probe6);
+  const probe6 = await probeApp(p, j6, o6, 'G6b');
+  cek('G6b penanda hilang + app.js hilang + entri kritis lain masih ada: app.js TIDAK diambil dari jaringan (tidak ada campuran)', probe6 === 'galat', probe6 + (o6.hancur ? ' (konteks hancur oleh navigasi pemulihan; hasil via binding)' : ''));
   r = await tungguRilis(p, 'v2'); await tunggu(1200);
   cek('G6c pemulihan tetap berjalan: berakhir v2 utuh, tanpa campuran, tanpa putaran', !!r && r.meta === 'v2' && r.js === 'v2' && campuran(rk6).length === 0 && rk6.muat <= 4, JSON.stringify(r) + ' muat ' + rk6.muat);
   await ctx.close();
@@ -320,4 +370,11 @@ async function halaman(ctx, base, errs) {
   cek('X1 tanpa galat JavaScript tak tertangani di semua skenario', errs.length === 0, errs.join(' || '));
   await br.close(); st.server.close();
   selesai();
-})().catch((e) => { cek('X0 skenario terhenti: ' + e.message, false); selesai(); process.exit(1); });
+})().catch((e) => {
+  const pesan = String(e && e.message);
+  const tanda = e instanceof GalatInfra ? 'X0-INFRA harness (bukan assertion produk)'
+    : /Execution context was destroyed/.test(pesan) ? 'X0-INFRA konteks halaman hancur di langkah yang tidak dijaga (bukan assertion produk)'
+    : 'X0 skenario terhenti';
+  cek(tanda + ' setelah pemeriksaan "' + terakhir + '": ' + pesan + (jejakAktif && !(e instanceof GalatInfra) ? ' | jejak=' + ringkas(jejakAktif) : ''), false);
+  selesai(); process.exit(1);
+});
