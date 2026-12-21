@@ -64,13 +64,13 @@ const campuran = (o) => o.snap.filter((r) => r && r.meta && r.js && r.meta !== r
  * mengukur keadaan lain). Hasil dikirim lewat binding yang bertahan antarnavigasi; bila tetap tak teramati, tes GAGAL eksplisit (GalatInfra). */
 class GalatInfra extends Error {}
 let jejakAktif = null;
-function jejak(p) {   // mulai merekam SEBELUM probe
-  const j = { t0: Date.now(), ev: [] };
+function jejak(p, nama) {   // mulai merekam SEBELUM probe; nama = skenario pemilik jejak
+  const j = { nama, t0: Date.now(), ev: [] };
   p.on('framenavigated', (f) => { if (f === p.mainFrame()) j.ev.push({ t: Date.now(), e: 'nav' }); });
   p.on('load', () => j.ev.push({ t: Date.now(), e: 'load' }));
   jejakAktif = j; return j;
 }
-const ringkas = (j) => '[' + j.ev.map((x) => x.e + '@' + (x.t - j.t0) + 'ms').join(' ') + '] total ' + (Date.now() - j.t0) + ' ms';
+const ringkas = (j) => 'skenario ' + j.nama + ' [' + j.ev.map((x) => x.e + '@' + (x.t - j.t0) + 'ms').join(' ') + '] total ' + (Date.now() - j.t0) + ' ms';
 const TENANG_MS = 800, TENANG_BATAS_MS = 10000;
 /** Tunggu sampai TENANG_MS tanpa navigasi/load dan tanpa SW yang sedang memasang. Batas keras TENANG_BATAS_MS: lewat batas = GalatInfra (tidak pernah dilewati). */
 async function tungguTenang(p, j, nama) {
@@ -223,7 +223,7 @@ async function halaman(ctx, base, errs) {
   // G1: app.js hilang. Tidak boleh ada campuran versi (index.html lama + app.js baru); pulih sendiri tanpa app.js.
   st.situs = bangunSitus('v1', swBaru); st.gagal.clear(); st.lambat.clear();
   ctx = await baru(); p = await halaman(ctx, st.base, errs);
-  const rk = rekam(p), j1 = jejak(p), o1 = await pasangProbe(p);
+  const rk = rekam(p), j1 = jejak(p, 'G1'), o1 = await pasangProbe(p);
   const dihapus = await hapusEntri(p, 'kaskita-uji-v1', /app\.js/);
   await tungguTenang(p, j1, 'G1a');
   st.situs = bangunSitus('v2', swBaru);
@@ -236,6 +236,7 @@ async function halaman(ctx, base, errs) {
   let kunci = null; for (let i = 0; i < 60; i++) { try { ci = await cacheInfo(p); if (ci['kaskita-uji-v2'] && ci['kaskita-uji-v2'].lengkap && !ci['kaskita-uji-v1']) { kunci = ci; break; } } catch (e) { /* pindah halaman */ } await tunggu(100); }
   cek('G1d setelah pulih, versi baru terpasang lengkap dan cache lama (rusak) sudah tidak ada', !!kunci, JSON.stringify(kunci || ci));
   await ctx.close();
+  jejakAktif = null;   // jejak milik halaman yang sudah ditutup tidak boleh menempel ke kegagalan skenario lain
 
   // G2: pemulihan sesuai rancangan: offline tidak mengubah apa pun, online memulihkan, navigasi hilang pun pulih, dan ada pengaman putaran.
   st.situs = bangunSitus('v1', swBaru);
@@ -331,7 +332,7 @@ async function halaman(ctx, base, errs) {
   // ---- G6. Penanda hilang tetapi entri masih ada: jangan campur cache dan jaringan; pemulihan tetap berlaku ----
   st.situs = bangunSitus('v1', swBaru); st.gagal.clear();
   ctx = await baru(); p = await halaman(ctx, st.base, errs);
-  const rk6 = rekam(p), j6 = jejak(p), o6 = await pasangProbe(p);
+  const rk6 = rekam(p), j6 = jejak(p, 'G6'), o6 = await pasangProbe(p);
   await p.evaluate(async () => { const ch = await caches.open('kaskita-uji-v1'); await ch.delete('__lengkap'); });
   await p.reload(); await tunggu(500);
   r = await rilis(p);
@@ -344,6 +345,7 @@ async function halaman(ctx, base, errs) {
   r = await tungguRilis(p, 'v2'); await tunggu(1200);
   cek('G6c pemulihan tetap berjalan: berakhir v2 utuh, tanpa campuran, tanpa putaran', !!r && r.meta === 'v2' && r.js === 'v2' && campuran(rk6).length === 0 && rk6.muat <= 4, JSON.stringify(r) + ' muat ' + rk6.muat);
   await ctx.close();
+  jejakAktif = null;
 
   // ---- H. Pemasangan gagal: satu unduhan gagal cepat, yang lain lambat. Pembersihan menunggu semuanya selesai; tidak ada sisa ----
   st.situs = bangunSitus('v1', swBaru); st.gagal.clear(); st.lambat.clear();
