@@ -590,7 +590,7 @@
     try { var q = adaTautan ? baru.length : ambilKode(awal.slice(0, pos)).length; el.setSelectionRange(q, q); } catch (er) {}
   });
 
-  /** Isian kode room + tombol Tempel + petunjuk (dipakai layar sambutan dan halaman Room) */
+  /** Isian kode room + tombol Tempel + petunjuk (dipakai halaman Room dan Tambah room) */
   function kotakKode() {
     return '<div class="rk-row"><div class="rk-in">' +
         '<input id="rk" class="rk" placeholder="Contoh: KT7M4XR2" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Kode room" aria-describedby="rkh">' +
@@ -3454,28 +3454,28 @@
     }).join('') + '</div>';
   }
 
-  /** Layar sambutan: hanya untuk pengunjung yang benar-benar baru (tanpa room aktif, belum login, tanpa room tersimpan) */
+  /** Layar sambutan (halaman login pertama): pengenalan Kaskita + pintu masuk Google. Tampil bagi siapa pun yang belum login saat membuka halaman Room. */
   var LOGO_G = '<svg class="glogo" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';   // logo Google resmi (SVG), warna asli jangan diubah
   var authSiap = false;
   function layarSambut() {
     var v = $('#view');
     document.body.classList.add('sambut');   // sembunyikan header (sapaan, jabatan, room) selama layar ini tampil
+    var manfaat = [
+      ['<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', 'Pantau pemasukan &amp; pengeluaran secara transparan.'],
+      ['<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>', 'Gabung ke kelompok menggunakan kode atau tautan undangan.'],
+      ['<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="4"/><path d="M2.5 21v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1"/><path d="M19 8v6M22 11h-6"/></svg>', 'Buat dan kelola kas kelompok dalam satu tempat.']
+    ].map(function (m) { return '<li><span class="sambut-ikon">' + m[0] + '</span><span>' + m[1] + '</span></li>'; }).join('');
     v.innerHTML = '<div class="wrap sambut-isi">' +
-      '<div class="sambut-atas"><img src="' + encodeURI(MASKOT.tamu) + '" alt="" width="96" height="96" decoding="async" draggable="false">' +
-        '<h1>Kaskita</h1><p class="sm">Catat dan pantau kas bersama dengan transparan.</p></div>' +
-      '<div class="card" style="gap:12px">' +
-        '<h2>Masuk sebagai anggota</h2>' +
-        '<p class="sm" style="margin:0">Masukkan kode room dari bendaharamu.</p>' +
-        kotakKode() + '<p id="rmsg" class="sm" style="margin:0"></p></div>' +
-      '<div class="atau"><span>ATAU</span></div>' +
-      '<div class="card" style="gap:12px">' +
-        '<h2>Masuk sebagai pengurus</h2>' +
-        '<p class="sm" style="margin:0">Buat room baru atau kelola kas kelompokmu.</p>' +
-        '<button class="btn gbtn" type="button" id="sbPengurus">' + LOGO_G + '<span>Masuk dengan Google</span></button></div>' +
+      '<div class="sambut-atas"><img src="' + encodeURI(MASKOT.tamu) + '" alt="" width="128" height="128" decoding="async" draggable="false">' +
+        '<h1>Kaskita</h1><p>Catat dan pantau kas bersama dengan transparan.</p></div>' +
+      '<div class="card"><ul class="sambut-manfaat">' + manfaat + '</ul></div>' +
+      '<div class="card sambut-masuk">' +
+        '<button class="btn gbtn" type="button" id="sbGoogle">' + LOGO_G + '<span>Masuk dengan Google</span></button>' +
+        '<p class="sm">Gunakan akun Google untuk bergabung atau membuat room.</p></div>' +
+      '<p class="sm sambut-kaki">Kaskita • Ziana Labs</p>' +
       '</div>';
-    $('#rk').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); masukRoom(); } };
-    $('#sbPengurus').onclick = function () {
-      loginGoogle($('#sbPengurus'), function (m) { if (m) { bukaLogin(); $('#lgErr').textContent = m; } });
+    $('#sbGoogle').onclick = function () {
+      loginGoogle($('#sbGoogle'), function (m) { if (m) { bukaLogin(); $('#lgErr').textContent = m; } });
     };
   }
   function kartuKodeAnggota() {
@@ -3503,7 +3503,7 @@
     document.body.classList.remove('sambut');
     renderNav();
     if (!KODE && !(isDev && ['', 'semua', 'akun', 'tampilan', 'tentang'].indexOf(sub || '') >= 0)) sub = 'room';   // Dev tanpa room aktif tetap bisa ke menu (Semua room)
-    if (!KODE && sub === 'room' && !daftarRoom().length && !(auth && auth.currentUser)) {
+    if ((sub === 'room' || sub === 'tambah') && !(auth && auth.currentUser)) {   /* halaman Room hanya untuk akun yang sudah login */
       if (!authSiap) { $('#view').innerHTML = '<p class="sm">Memuat…</p>'; return; }   /* tunggu status login pasti, supaya tidak berkedip */
       layarSambut(); return;
     }
