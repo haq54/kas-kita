@@ -3249,8 +3249,6 @@
   var KELOLA_ISI = ['fitur', 'pengurus', 'tautan', 'bayar', 'anggota', 'iuran', 'data'];
   var TEMA = ['auto', 'light', 'dark', 'sage-light', 'sage-dark', 'hitam', 'biru', 'mawar', 'eukaliptus', 'nordik'];
   var TEMA_BAR = { light: '#F2F4F1', dark: '#0F1613', hitam: '#000000', biru: '#222F4C', mawar: '#F6E7E3', eukaliptus: '#EBF0EC', nordik: '#EDF1F4', 'sage-light': '#F1F6EA', 'sage-dark': '#0F1613' };
-  /* Tema Sage hanya ada di Material You; gaya lain memakai padanannya tanpa mengubah pilihan tersimpan */
-  var TEMA_SAGE = { 'sage-light': 'light', 'sage-dark': 'dark' };
   var UKURAN = ['75', '88', '100', '118'];
   var lsGet = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
   var lsSet = function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -3316,7 +3314,6 @@
     if (typeof pillSegarkan === 'function') pillSegarkan();
     var tm = lsGet('kk-tema');
     if (TEMA.indexOf(tm) === -1) tm = 'auto';
-    if (ui !== 'material-you' && TEMA_SAGE[tm]) tm = TEMA_SAGE[tm];
     var kunci = uiKunci(ui);
     if (tm === 'auto' || kunci) document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', tm);
@@ -3693,7 +3690,7 @@
                 }).join('') + '</div>' : '');
             }).join('') + '</div></div>' +
           '<div class="card"><p class="sm">Tema warna (berlaku di perangkat ini)</p><div class="themes' + (kunciUI ? ' kunci' : '') + '">' +
-            TEMA.filter(function (k) { return uiNow === 'material-you' || !TEMA_SAGE[k]; }).map(function (k) {
+            TEMA.map(function (k) {
               return '<button type="button" data-t="' + k + '" aria-pressed="' + (k === tm) + '"' + (kunciUI ? ' disabled' : '') + '><span class="sw" style="background:' + sw[k] + '"></span>' + nm[k] + '</button>';
             }).join('') + '</div>' +
           (kunciUI ? '<p class="sm">Palet warna otomatis mengikuti gaya UI ini.</p>' : '') +

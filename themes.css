@@ -29,13 +29,13 @@
 }
 /* mode gelap: latar sedikit diangkat agar bayangan gelap terlihat, sisi terang dipertegas */
 /* mode gelap: latar dinaikkan sedikit agar bayangan gelap terlihat, sisi terang dibuat halus supaya nyaman */
-:root[data-ui="neumorphism"][data-theme="dark"], :root[data-ui="neumorphism"][data-theme="hitam"], :root[data-ui="neumorphism"][data-theme="biru"] {
+:root[data-ui="neumorphism"][data-theme="dark"], :root[data-ui="neumorphism"][data-theme="hitam"], :root[data-ui="neumorphism"][data-theme="biru"], :root[data-ui="neumorphism"][data-theme="sage-dark"] {
   --nl: rgba(255, 255, 255, .085); --nd: rgba(0, 0, 0, .62); --bg-img: none;
   --sh: 8px 8px 16px var(--nd), -7px -7px 14px var(--nl);
   --shb: 5px 5px 10px var(--nd), -4px -4px 9px var(--nl);
   --shi: inset 4px 4px 9px var(--nd), inset -4px -4px 8px var(--nl);
 }
-:root[data-ui="neumorphism"][data-theme="dark"] { --bg: #232E29; }
+:root[data-ui="neumorphism"][data-theme="dark"], :root[data-ui="neumorphism"][data-theme="sage-dark"] { --bg: #232E29; }
 :root[data-ui="neumorphism"][data-theme="hitam"] { --bg: #1C1D1D; }
 :root[data-ui="neumorphism"][data-theme="biru"] { --bg: #26344F; }
 @media (prefers-color-scheme: dark) {
