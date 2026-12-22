@@ -70,6 +70,18 @@ function rekap(bayar, skrg, mulai) {
       else cek('S6 ' + lebar + 'px ' + ui + ': tetap tabel', m.blok === 'table', JSON.stringify(m));
     }
   }
+  // Lajur: tepi kanan garis "akan datang" sejajar dengan angka di muka yang sudah tiba, dan lebarnya sama
+  for (const lebar of [360, 800]) {
+    await p.setViewportSize({ width: lebar, height: 800 });
+    const g = await p.evaluate(([isi]) => {
+      document.documentElement.setAttribute('data-ui', 'flat-minimalis'); document.documentElement.style.fontSize = '100%';
+      document.querySelector('#view').innerHTML = '<div class="wrap">' + isi.replace(/123\.456\.789\.000/g, '10.000').replace(/width:17ch/g, 'width:8ch') + '</div>';
+      const r = (q) => document.querySelector(q).getBoundingClientRect();
+      const a = r('.n-muka.lalu'), b = r('.garis-muka');
+      return { kanan: Math.abs(a.right - b.right), lebar: Math.abs(a.width - b.width) };
+    }, [isi]);
+    cek('S8 ' + lebar + 'px: garis akan datang sejajar dan selebar angka di muka', g.kanan < 1.5 && g.lebar < 3, JSON.stringify(g));
+  }
   cek('tidak ada galat JavaScript', errs.length === 0, errs.join(' || '));
   await br.close();
   selesai();

@@ -36,14 +36,22 @@
 
     // Isi sel Masuk. Hanya penyajian: saldo tetap dihitung dari i - o (uang benar-benar diterima), bukan dari angka-angka ini.
     var angka = function (kelas, n, ket) { return '<span class="' + kelas + '"' + (ket ? ' title="' + ket + '" aria-label="' + ket + ' ' + rp(n) + '"' : '') + '>' + rp(n) + '</span>'; };
+    // Dua lajur tetap (kiri: di muka, kanan: hijau) selebar angka terpanjang, agar garis biru "akan datang" sejajar dengan angkanya kelak.
+    var lebar = { muka: 0, kini: 0 };
+    Object.keys(per).forEach(function (k) {
+      var o = per[k], tepat = o.i - o.fwd;
+      [o.muka, o.fwd].forEach(function (n) { if (n > 0) lebar.muka = Math.max(lebar.muka, rp(n).length); });
+      if (tepat || (k <= skrg && !o.muka && !o.fwd)) lebar.kini = Math.max(lebar.kini, rp(tepat).length);
+    });
     var selMasuk = function (o, depan) {
-      var tepat = o.i - o.fwd, a = [];
-      if (depan) {   // periode belum tiba: uangnya sudah tercatat di periode penerimaan, di sini cukup penanda
-        if (o.muka > 0) a.push('<span class="garis-muka" role="img" title="Sudah dibayar sebelumnya" aria-label="Sudah dibayar sebelumnya"></span>');
-      } else if (o.muka > 0) a.push(angka('n-muka lalu', o.muka, 'Sudah dibayar sebelumnya'));
-      if (o.fwd > 0) a.push(angka('n-muka', o.fwd, 'Diterima di muka'));
-      if (tepat || !a.length) a.push(angka('n-kini', tepat));
-      return '<span class="nm' + (a.length > 1 ? ' dua' : '') + '">' + a.join('') + '</span>';
+      var tepat = o.i - o.fwd, muka = [], kini = '';
+      if (depan) {   // periode belum tiba: uangnya sudah tercatat di periode penerimaan, di sini cukup penanda selebar nominalnya
+        if (o.muka > 0) muka.push('<span class="garis-muka" style="width:' + rp(o.muka).length + 'ch" role="img" title="Sudah dibayar sebelumnya" aria-label="Sudah dibayar sebelumnya"></span>');
+      } else if (o.muka > 0) muka.push(angka('n-muka lalu', o.muka, 'Sudah dibayar sebelumnya'));
+      if (o.fwd > 0) muka.push(angka('n-muka', o.fwd, 'Diterima di muka'));
+      if (tepat || (!depan && !muka.length)) kini = angka('n-kini', tepat);
+      return '<span class="nm">' + (lebar.muka ? '<span class="lj" style="min-width:' + lebar.muka + 'ch">' + muka.join('') + '</span>' : '') +
+        '<span class="lj" style="min-width:' + lebar.kini + 'ch">' + kini + '</span></span>';
     };
 
     var run = 0;
