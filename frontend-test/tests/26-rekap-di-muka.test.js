@@ -34,12 +34,21 @@ function rekap(bayar, skrg, mulai) {
   cek('S3 tepat waktu + di muka di minggu yang sama: hijau dan hitam', r[M1].kini === 'Rp10.000' && r[M1].fwd === 'Rp10.000' && r[M1].saldo === 'Rp20.000', JSON.stringify(r));
   cek('S4 periode tujuan belum tiba: hanya garis biru, tanpa nominal', r[M2].garis && !r[M2].kini && !r[M2].fwd && !r[M2].lalu, JSON.stringify(r[M2]));
   r = rekap([['a', M1, 20000], ['b', M2, 10000]], M2);
-  cek('S5 periode tujuan tiba, campur dengan pembayar lain: hijau saja, tanpa nominal lama', !r[M2].lalu && r[M2].kini === 'Rp10.000' && !r[M2].fwd && !r[M2].garis, JSON.stringify(r[M2]));
+  cek('S5 periode tujuan tiba, campur dengan pembayar lain: garis biru tetap ada di samping hijau, tanpa nominal lama', !r[M2].lalu && r[M2].kini === 'Rp10.000' && !r[M2].fwd && r[M2].garis, JSON.stringify(r[M2]));
   cek('S7 saldo tidak bertambah dua kali saat periode tujuan tiba', r[M1].saldo === 'Rp20.000' && r[M2].saldo === 'Rp30.000', r[M1].saldo + ' -> ' + r[M2].saldo);
   r = rekap([['a', M1, 30000]], M3);
   cek('S7b tiga minggu dari satu pembayaran: saldo tetap Rp30.000', [M1, M2, M3].every((k) => r[k].saldo === 'Rp30.000') && [M2, M3].every((k) => r[k].garis && !r[k].kini && !r[k].fwd && !r[k].lalu), JSON.stringify(r));
   r = rekap([['a', M1, 30000]], M1);
   cek('S7c Masuk yang tampil = tambahan saldo (hijau + hitam)', r[M1].kini === 'Rp10.000' && r[M1].fwd === 'Rp20.000' && r[M1].saldo === 'Rp30.000', JSON.stringify(r));
+
+  // S9 (regresi dari tampilan nyata): Rp30.000 di minggu 1 dengan iuran Rp5.000, lalu minggu 2 menerima uang hijau dan hitam dari orang lain
+  const c5 = { periode: cfg.periode, base: cfg.base };
+  cfg.base = 5000;
+  r = rekap([['a', M1, 30000], ['b', M2, 600000]], M2);
+  Object.assign(cfg, c5);
+  cek('S9 minggu 1: hijau Rp5.000 + hitam Rp25.000, tanpa garis', r[M1].kini === 'Rp5.000' && r[M1].fwd === 'Rp25.000' && !r[M1].garis, JSON.stringify(r[M1]));
+  cek('S9b minggu 2: garis biru tetap muncul walau ada hijau dan hitam', r[M2].garis && !!r[M2].kini && !!r[M2].fwd, JSON.stringify(r[M2]));
+  cek('S9c saldo tidak dihitung dua kali', r[M1].saldo === 'Rp30.000' && r[M2].saldo === 'Rp630.000', r[M1].saldo + ' -> ' + r[M2].saldo);
 
   // S6: nominal besar di aplikasi sungguhan, semua gaya dan ukuran teks "Besar"
   const { br, ctx } = await buka();
@@ -88,11 +97,14 @@ function rekap(bayar, skrg, mulai) {
         const kotak = (q) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect());
         const teks = [...document.querySelectorAll('.n-muka')].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
         const garis = kotak('.garis-muka');
-        return { n: garis.length, lebar: garis.map((r) => r.width), kanan: garis.map((r) => r.right), acuan: Math.max(...teks.map((r) => r.width)) };
+        // lajur: setiap garis ada di lajur pertama (tengah), tepi kanannya sama dengan angka hitam, dan kiri dari lajur hijau
+        const salah = [...document.querySelectorAll('.garis-muka')].filter((e) => e.parentNode !== e.closest('.nm').firstChild).length;
+        const hitam = kotak('.n-muka').map((r) => r.right);
+        return { salah, hitam, hijau: kotak('.n-kini').map((r) => r.right), n: garis.length, lebar: garis.map((r) => r.width), kanan: garis.map((r) => r.right), acuan: Math.max(...teks.map((r) => r.width)) };
       }, isiG);
       const sama = (a) => Math.max(...a) - Math.min(...a) < 1;
       cek('S8 ' + lebar + 'px, terpanjang tampil ' + (besar > 100000 ? 'jutaan' : 'ratusan ribu') + ': semua garis sama panjang, sejajar, selebar nominal hitam terpanjang',
-        g.n === 5 && sama(g.lebar) && sama(g.kanan) && Math.abs(g.lebar[0] - g.acuan) < 1.5, JSON.stringify(g));
+        g.n === 5 && g.salah === 0 && sama(g.lebar) && sama(g.kanan.concat(g.hitam)) && g.hijau.every((x) => x > g.kanan[0] + 20) && Math.abs(g.lebar[0] - g.acuan) < 1.5, JSON.stringify(g));
     }
   }
   cek('tidak ada galat JavaScript', errs.length === 0, errs.join(' || '));

@@ -36,23 +36,19 @@
 
     // Isi sel Masuk. Hanya penyajian: saldo tetap dihitung dari i - o (uang benar-benar diterima), bukan dari angka-angka ini.
     var angka = function (kelas, n, ket) { return '<span class="' + kelas + '"' + (ket ? ' title="' + ket + '" aria-label="' + ket + ' ' + rp(n) + '"' : '') + '>' + rp(n) + '</span>'; };
-    // Angka di Masuk = uang yang benar-benar diterima periode itu (hijau + hitam). Periode yang sudah lunas sebelumnya cukup bergaris biru, tanpa angka.
-    // Dua lajur tetap: kiri hitam (untuk periode depan), kanan hijau atau garis biru. Garis sepanjang nominal hitam terpanjang.
-    var lebar = { muka: 0, kini: 0 };
+    // Angka di Masuk = uang yang benar-benar diterima periode itu (hijau + hitam). Garis biru = periode ini punya pembayaran dari periode
+    // sebelumnya (o.muka > 0), tampil apa pun isi lain periodenya. Lajur tetap: tengah = hitam lalu garis di bawahnya, kanan = hijau.
+    var lebar = { muka: 0, kini: rp(0).length };
     Object.keys(per).forEach(function (k) {
-      if (per[k].fwd > 0) lebar.muka = Math.max(lebar.muka, rp(per[k].fwd).length);
-    });
-    Object.keys(per).forEach(function (k) {
-      var o = per[k], tepat = o.i - o.fwd;
-      if (tepat || (k <= skrg && !o.muka && !o.fwd)) lebar.kini = Math.max(lebar.kini, rp(tepat).length);
-      else if (o.muka > 0) lebar.kini = Math.max(lebar.kini, lebar.muka);
+      var o = per[k];
+      if (o.fwd > 0) lebar.muka = Math.max(lebar.muka, rp(o.fwd).length);
+      if (o.i - o.fwd) lebar.kini = Math.max(lebar.kini, rp(o.i - o.fwd).length);
     });
     var selMasuk = function (o, depan) {
       var tepat = o.i - o.fwd;
-      var muka = o.fwd > 0 ? angka('n-muka', o.fwd, 'Diterima di muka') : '', kini = '';
-      if (tepat) kini = angka('n-kini', tepat);
-      else if (o.muka > 0) kini = '<span class="garis-muka" style="width:' + lebar.muka + 'ch" role="img" title="Sudah dibayar sebelumnya" aria-label="Sudah dibayar sebelumnya"></span>';
-      else if (!depan && !o.fwd) kini = angka('n-kini', tepat);
+      var muka = (o.fwd > 0 ? angka('n-muka', o.fwd, 'Diterima di muka') : '') +
+        (o.muka > 0 ? '<span class="garis-muka" style="width:' + lebar.muka + 'ch" role="img" title="Sudah dibayar sebelumnya" aria-label="Sudah dibayar sebelumnya"></span>' : '');
+      var kini = tepat || (!depan && !o.muka && !o.fwd) ? angka('n-kini', tepat) : '';
       return '<span class="nm">' + (lebar.muka ? '<span class="lj" style="min-width:' + lebar.muka + 'ch">' + muka + '</span>' : '') +
         '<span class="lj" style="min-width:' + lebar.kini + 'ch">' + kini + '</span></span>';
     };
