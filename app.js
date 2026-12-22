@@ -745,7 +745,7 @@
       // Host pembuat menautkan dirinya ke anggota BARU yang dibuat di batch yang sama (keputusan C); dokumen roles sudah ada.
       var r = ruang(kodeBaru), b2 = fdb.batch(), ts = Date.now(), mref = r.collection('members').doc(), mid = mref.id;
       var namaHost = (u.displayName || (u.email || '').split('@')[0] || 'Host').trim().slice(0, 100) || 'Host';
-      var mulai = today().slice(0, 7), dm = { nama: namaHost, nim: '', mulai: mulai, aktif: true, ts: ts };
+      var mulai = periode === 'minggu' ? senin(today()) : today().slice(0, 7), dm = { nama: namaHost, nim: '', mulai: mulai, aktif: true, ts: ts };
       if (kelompok) dm = { nama: namaHost, nim: '', mulai: mulai, aktif: false, selesai: PENGELOLA_SELESAI, ts: ts };   // Host room kelompok = pengelola, bukan kelompok penagih
       b2.set(mref, dm);
       b2.set(r.doc('akun/' + u.uid), { uid: u.uid, status: 'terverifikasi', nim: '', namaAkun: namaHost, email: u.email, ts: ts, mid: mid, oleh: u.uid });
