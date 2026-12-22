@@ -60,6 +60,21 @@
   function tagihanPer(cfg, m, b) { return nominal(cfg, b) * jumlahPada(cfg, m, b); }
 
   /**
+   * 'mulai' yang dipakai menghitung. Room mingguan yang pernah menyimpan 'mulai' berformat bulan (anggota Host sebelum 2026-12-22)
+   * dibaca sebagai Senin dari minggu anggota itu dibuat (ts); bila ts tidak ada atau beda bulan, Senin pertama bulan itu.
+   * Hanya cara membaca: data tersimpan tidak diubah.
+   */
+  function mulaiEfektif(cfg, m) {
+    if (cfg.periode !== 'minggu' || !/^[0-9]{4}-[0-9]{2}$/.test(m.mulai || '')) return m.mulai;
+    var t = m.ts ? new Date(m.ts) : null;
+    var s = t ? t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()) : '';
+    var dibuat = s.slice(0, 7) === m.mulai;
+    if (!dibuat) s = m.mulai + '-01';
+    var hari = (tglUTC(s).getUTCDay() + 6) % 7;   // 0 = Senin
+    return tambahHari(s, dibuat ? -hari : (7 - hari) % 7);
+  }
+
+  /**
    * Hitung satu anggota. Setiap pembayaran (urut tanggal) mengisi periode paling lama dulu (FIFO):
    * tunggakan -> periode berjalan -> periode depan (baris fut). Sisa yang kurang dari satu periode
    * menjadi cicilan periode berikutnya. Anggota nonaktif tidak punya periode depan: lebihnya milik kas.
@@ -68,7 +83,8 @@
   function hitung(cfg, m, P, X, skrg) {
     var nonaktif = m.aktif === false;
     var akhir = (nonaktif && m.selesai && m.selesai < skrg) ? m.selesai : skrg;
-    var bulan = (m.mulai && m.mulai <= akhir) ? rentangBulan(m.mulai, akhir) : [];
+    var mulai = mulaiEfektif(cfg, m);
+    var bulan = (mulai && mulai <= akhir) ? rentangBulan(mulai, akhir) : [];
 
     var pays = P.filter(function (p) { return p.mid === m.id; }).sort(function (x, y) {
       return String(x.tgl || '').localeCompare(String(y.tgl || '')) || ((x.ts || 0) - (y.ts || 0));
@@ -79,7 +95,7 @@
     var rows = bulan.map(function (b) { return { b: b, n: tagihanPer(cfg, m, b), c: 0, tg: [], fut: false }; });
     if (!nonaktif) {
       var tot = sum(rows, function (r) { return r.n; });
-      var nb = rows.length ? nextKey(cfg, rows[rows.length - 1].b) : (m.mulai || skrg), guard = 600;
+      var nb = rows.length ? nextKey(cfg, rows[rows.length - 1].b) : (mulai || skrg), guard = 600;
       while (tot < bayar && guard-- > 0) {
         var r0 = { b: nb, n: tagihanPer(cfg, m, nb), c: 0, tg: [], fut: nb > skrg };
         rows.push(r0); tot += r0.n; nb = nextKey(cfg, nb);
@@ -121,6 +137,6 @@
   }
 
   var api = { pad2: pad2, tglUTC: tglUTC, strUTC: strUTC, tambahHari: tambahHari, sum: sum, nextKey: nextKey, rentangBulan: rentangBulan,
-              nominal: nominal, jumlahPada: jumlahPada, tagihanPer: tagihanPer, hitung: hitung };
+              nominal: nominal, jumlahPada: jumlahPada, tagihanPer: tagihanPer, mulaiEfektif: mulaiEfektif, hitung: hitung };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KaskitaIuran = api;
 })(typeof window !== 'undefined' ? window : this);

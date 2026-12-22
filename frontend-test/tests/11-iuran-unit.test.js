@@ -56,4 +56,17 @@ const s0 = JSON.stringify([P0, X0, mm, cfg0]);
 const a = IU.hitung(cfg0, mm, P0, X0, '2026-12'), b = IU.hitung(cfg0, mm, P0, X0, '2026-12');
 cek('M1 murni: masukan tidak berubah dan dua panggilan hasilnya sama', JSON.stringify([P0, X0, mm, cfg0]) === s0 && eq(a, b));
 cek('M2 iuran.js tidak butuh window (dimuat di Node)', typeof window === 'undefined' && typeof IU.hitung === 'function');
+// W: room mingguan dengan 'mulai' berformat bulan (data lama anggota Host)
+const mg = { periode: 'minggu', base: 5000 };
+const host = { id: 'h', mulai: '2026-12', aktif: true, ts: new Date(2026, 11, 9, 12).getTime() };   // dibuat Rabu 9 Des
+const hasil = (bayar, m) => IU.hitung(mg, m || host, bayar ? [{ mid: 'h', tgl: '2026-12-09', jumlah: bayar, ts: 1 }] : [], [], '2026-12-21');
+const beku = JSON.stringify(host);
+cek('W1 dibaca sebagai Senin minggu pembuatan', IU.mulaiEfektif(mg, host) === '2026-12-07');
+cek('W2 belum bayar: tiga minggu tertagih', hasil(0).tagih === 15000 && hasil(0).kurang === 15000);
+cek('W3 bayar 5.000: kurang 10.000', hasil(5000).kurang === 10000 && hasil(5000).paid === 5000);
+cek('W4 bayar 30.000: lunas, di muka 15.000, tidak ada kunci NaN', hasil(30000).kurang === 0 && hasil(30000).dimuka === 15000 && hasil(30000).rows.every((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.b)), JSON.stringify(hasil(30000).rows.map((r) => r.b)));
+cek('W5 data anggota tidak diubah', JSON.stringify(host) === beku);
+cek('W6 tanpa ts atau ts beda bulan: Senin pertama bulan itu', IU.mulaiEfektif(mg, { mulai: '2026-12' }) === '2026-12-07' && IU.mulaiEfektif(mg, { mulai: '2026-11', ts: host.ts }) === '2026-11-02' && IU.mulaiEfektif(mg, { mulai: '2027-02' }) === '2027-02-01');
+cek('W7 room bulanan dan mulai bertanggal tidak berubah', IU.mulaiEfektif({ periode: 'bulan' }, host) === '2026-12' && IU.mulaiEfektif({}, host) === '2026-12' && IU.mulaiEfektif(mg, { mulai: '2026-12-14' }) === '2026-12-14');
+
 selesai();
