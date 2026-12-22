@@ -401,6 +401,10 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 .hv { flex-wrap: wrap; }
 .acts { display: flex; gap: 6px; align-items: center; }
 .lb { display: flex; flex-direction: column; gap: 4px; }
+/* Form buat room: isian wajib yang belum diisi (select asli tersembunyi, bingkainya di tombol pemilih). !important agar berlaku di semua gaya UI. */
+input.salah, .selw select.salah + .selbtn { border-color: var(--out) !important; box-shadow: 0 0 0 1px var(--out) !important; }
+.per-orang { display: none; }
+.card:has(#rta option[value="kelompok"]:checked) .per-orang { display: inline; }
 p.sm:empty, p.err:empty { display: none; }   /* pesan kosong tidak ikut menambah jarak di kartu */
 .kv:last-child { padding-bottom: 0; }
 .ed { border-top: 1px solid var(--line); padding: 8px 0; display: flex; flex-direction: column; gap: 8px; }
@@ -481,13 +485,13 @@ body.sambut #view, .sambut-isi { flex: 1 0 auto; display: flex; flex-direction: 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="iuran.js?v=112"></script>
-<script defer src="kode.js?v=112"></script>
-<script defer src="login.js?v=112"></script>
-<script defer src="laporan.js?v=112"></script>
-<script defer src="catat.js?v=112"></script>
-<script defer src="app.js?v=112"></script>
-<script defer src="pemilih.js?v=112"></script>
+<script defer src="iuran.js?v=113"></script>
+<script defer src="kode.js?v=113"></script>
+<script defer src="login.js?v=113"></script>
+<script defer src="laporan.js?v=113"></script>
+<script defer src="catat.js?v=113"></script>
+<script defer src="app.js?v=113"></script>
+<script defer src="pemilih.js?v=113"></script>
 </head>
 
 <body>

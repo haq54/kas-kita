@@ -6,7 +6,7 @@ const { fs, BASE, cek, selesai, tenang, tungguTeks, buka, konteks } = require('.
   await p.addInitScript(() => { sessionStorage.setItem('__uid', 'uHost'); window.__clip = null;
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.__clip = t; return Promise.resolve(); } }, configurable: true }); });
   await p.goto(BASE + ''); await tenang(p);
-  await p.fill('#rn', 'Angkatan 26'); await p.selectOption('#rta', 'kelompok');
+  await p.fill('#rn', 'Angkatan 26'); await p.selectOption('#rta', 'kelompok'); await p.selectOption('#rp', 'bulan'); await p.fill('#rb', '10000');
   // Membuat room memicu muat ulang oleh aplikasi sendiri (pilihRoom -> muatUlang). Tunggu muat ulang itu, jangan memanggil p.reload() yang berbalapan dengannya (ERR_ABORTED).
   await Promise.all([p.waitForEvent('load'), p.click('button[data-a="br"]')]); await tenang(p);
   const st = () => p.evaluate(() => window.__store);

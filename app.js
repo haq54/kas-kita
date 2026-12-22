@@ -224,7 +224,7 @@
   /** Gambar ulang layar; untuk halaman berisi isian, ketikan dipertahankan. */
   function segarkan() {
     if (tab === 'set' && (sub === 'room' || sub === 'pengurus' || sub === 'tambah')) {
-      var ids = ['pu', 'pn', 'rk', 'rn'], v = {};
+      var ids = ['pu', 'pn', 'rk', 'rn', 'rp', 'rta', 'rb'], v = {};
       ids.forEach(function (i) { if ($('#' + i)) v[i] = $('#' + i).value; });
       fSet();
       ids.forEach(function (i) { if ($('#' + i) && v[i] != null) $('#' + i).value = v[i]; });
@@ -719,13 +719,18 @@
     var u = auth && auth.currentUser, msg = $('#rmsg');
     if (!u) { msg.className = 'err'; msg.textContent = 'Masuk atau daftar akun dulu.'; return; }
     var nama = $('#rn').value.trim().replace(/\s+/g, ' ').slice(0, 40);
-    if (nama.length < 3) { msg.className = 'err'; msg.textContent = 'Nama room minimal 3 huruf.'; return; }
-    var nomAwal = $('#rb') ? num($('#rb').value) : 0;
-    if ($('#rb') && $('#rb').value.trim() && (nomAwal < 1 || nomAwal >= 1000000000000)) { msg.className = 'err'; msg.textContent = 'Nominal kas harus lebih dari 0, atau kosongkan.'; return; }
+    var nomAwal = num($('#rb').value);
+    // Semua isian wajib: yang belum sah diberi bingkai merah sekaligus, pesannya menyebut apa saja yang kurang
+    var kurang = [['rn', nama.length < 3, 'nama room (minimal 3 huruf)'], ['rp', !$('#rp').value, 'periode kas'], ['rta', !$('#rta').value, 'jenis anggota'],
+      ['rb', !(nomAwal >= 1 && nomAwal < 1000000000000), 'nominal kas (lebih dari 0)']].filter(function (x) {
+      $('#' + x[0]).classList.toggle('salah', x[1]); return x[1];
+    });
+    $('#bmsg').textContent = kurang.length ? 'Lengkapi dulu: ' + kurang.map(function (x) { return x[2]; }).join(', ') + '.' : '';
+    if (kurang.length) { msg.textContent = ''; $('#' + kurang[0][0]).parentNode.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     msg.className = 'sm'; msg.textContent = 'Membuat room…';
     tombol.disabled = true;
-    var kelompok = !!$('#rta') && $('#rta').value === 'kelompok';
-    var kodeBaru, periode = ($('#rp') && $('#rp').value === 'minggu') ? 'minggu' : 'bulan';
+    var kelompok = $('#rta').value === 'kelompok';
+    var kodeBaru, periode = $('#rp').value;
     kodeBebas(5).then(function (kode) {
       kodeBaru = kode;
       var root = fdb.collection('groups').doc(kode), b = fdb.batch();
@@ -748,8 +753,8 @@
       return b2.commit();
     }).then(function () {
       var r = ruang(kodeBaru), b3 = fdb.batch();
-      b3.set(r.doc('cfg/main'), { base: nomAwal || (periode === 'minggu' ? 5000 : 10000), naik: [], periode: periode, tipeAnggota: kelompok ? 'kelompok' : 'individu' });
-      b3.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama + (nomAwal ? ' (nominal ' + rp(nomAwal) + ')' : ''), uid: u.uid });
+      b3.set(r.doc('cfg/main'), { base: nomAwal, naik: [], periode: periode, tipeAnggota: kelompok ? 'kelompok' : 'individu' });
+      b3.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama + ' (nominal ' + rp(nomAwal) + ')', uid: u.uid });
       return b3.commit();
     }).then(function () { pilihRoom(kodeBaru, nama); })
       .catch(function () {
@@ -3440,9 +3445,11 @@
         '<div class="card"><h2>Buat room baru</h2>' +
           (u2
             ? '<input id="rn" placeholder="Nama kelompok (mis. Kas Fisika A)" maxlength="40">' +
-              '<select id="rp" aria-label="Jenis kas"><option value="bulan">Kas bulanan</option><option value="minggu">Kas mingguan (mulai Senin)</option></select>' +
-              '<select id="rta" aria-label="Jenis anggota"><option value="individu">Anggota perorangan</option><option value="kelompok">Anggota berupa kelompok (nominal dihitung per orang)</option></select>' +
-              '<label class="sm lb">Nominal kas per periode (opsional)<input id="rb" inputmode="numeric" placeholder="Kosong = Rp5.000 (mingguan) atau Rp10.000 (bulanan)"></label>' +
+              '<select id="rp" aria-label="Periode kas" required><option value="" selected>Pilih periode kas</option><option value="bulan">Kas bulanan</option><option value="minggu">Kas mingguan (mulai Senin)</option></select>' +
+              '<select id="rta" aria-label="Jenis anggota" required><option value="" selected>Pilih jenis anggota</option><option value="individu">Anggota perorangan</option><option value="kelompok">Anggota berupa kelompok (nominal dihitung per orang)</option></select>' +
+              '<label class="sm lb"><span>Nominal kas<span class="per-orang"> per orang</span> per periode</span><input id="rb" inputmode="numeric" placeholder="Contoh: 10.000" required></label>' +
+              '<p class="sm">Nominal bisa diubah nanti di dalam room.</p>' +
+              '<p id="bmsg" class="err" role="alert"></p>' +
               '<button class="btn" type="button" data-a="br">Buat room</button>' +
               '<p class="sm">Kamu otomatis menjadi Host. Kode room dibuat otomatis.</p>'
             : '<p class="sm">Untuk membuat room kamu perlu akun.</p><button class="btn" type="button" data-a="in">Masuk atau daftar</button>') +
@@ -3709,7 +3716,12 @@
       '</h2>' + ((KODE || isDev) ? '<button class="lnk" type="button" data-a="sback">&larr; Kembali</button>' : '') + '</div>' + h + '</div>';
     if (sub === 'tampilan') pasangMaskotSet();
     if (sub === 'room') cekDataLama();
-    if ((sub === 'room' || sub === 'tambah') && $('#rb')) maskRupiah($('#rb'));
+    if ((sub === 'room' || sub === 'tambah') && $('#rb')) {
+      maskRupiah($('#rb'));
+      ['rn', 'rp', 'rta', 'rb'].forEach(function (id) {   // bingkai merah hilang begitu isian disentuh lagi
+        $('#' + id).oninput = function () { this.classList.remove('salah'); if (!$('#view .salah')) $('#bmsg').textContent = ''; };
+      });
+    }
     if (sub === 'semua') { dhKode = ''; dvBuka = ''; dvInfo = {}; dvPulih = null; muatSemuaRoom(); muatAudit(); if ($('#dvf')) $('#dvf').onchange = bacaCadangan; }
     if (sub === 'iuran') { maskRupiah($('#cn')); maskRupiah($('#cb')); updIuran(); }
   }

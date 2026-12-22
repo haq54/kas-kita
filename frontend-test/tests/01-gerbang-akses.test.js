@@ -83,6 +83,7 @@ const K = 'K1ROOMAA';
   let t2 = await p2.locator('body').innerText();
   cek('2a tanpa room aktif tetap bisa ke layar Room (login sudah ada)', /Buat room baru/.test(t2) || (await p2.locator('#rn').count()) === 1, t2.slice(0, 120).replace(/\n/g, ' | '));
   await p2.fill('#rn', 'Kas Fisika A');
+  await p2.selectOption('#rp', 'bulan'); await p2.selectOption('#rta', 'individu'); await p2.fill('#rb', '10000');
   await p2.click('button[data-a="br"]');
   await tenang(p2);
   const st = await p2.evaluate(() => ({ store: window.__store, batches: JSON.parse(sessionStorage.getItem('__b') || '[]') }));
