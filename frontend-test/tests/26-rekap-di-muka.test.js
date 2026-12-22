@@ -70,17 +70,28 @@ function rekap(bayar, skrg, mulai) {
       else cek('S6 ' + lebar + 'px ' + ui + ': tetap tabel', m.blok === 'table', JSON.stringify(m));
     }
   }
-  // Lajur: tepi kanan garis "akan datang" sejajar dengan angka di muka yang sudah tiba, dan lebarnya sama
-  for (const lebar of [360, 800]) {
-    await p.setViewportSize({ width: lebar, height: 800 });
-    const g = await p.evaluate(([isi]) => {
-      document.documentElement.setAttribute('data-ui', 'flat-minimalis'); document.documentElement.style.fontSize = '100%';
-      document.querySelector('#view').innerHTML = '<div class="wrap">' + isi.replace(/123\.456\.789\.000/g, '10.000').replace(/width:17ch/g, 'width:8ch') + '</div>';
-      const r = (q) => document.querySelector(q).getBoundingClientRect();
-      const a = r('.n-muka.lalu'), b = r('.garis-muka');
-      return { kanan: Math.abs(a.right - b.right), lebar: Math.abs(a.width - b.width) };
-    }, [isi]);
-    cek('S8 ' + lebar + 'px: garis akan datang sejajar dan selebar angka di muka', g.kanan < 1.5 && g.lebar < 3, JSON.stringify(g));
+  // Garis biru seragam: beberapa periode bernominal beda; acuannya nominal hitam terpanjang yang tampil
+  for (const [nama, besar] of [['Rp63.000', 63000], ['Rp1.250.000', 1250000]]) {
+    const isiG = await p.evaluate((besar) => {
+      const rp = (x) => 'Rp' + x.toLocaleString('id-ID'), M = ['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04'];
+      const al = (b, a) => ({ tgl: M[0], b, a });
+      return window.KaskitaLaporan.html({ P: [{ tgl: M[0], jumlah: 200000 + besar }], X: [], D: [{ alok: [al(M[1], 5000), al(M[2], 40000), al(M[3], besar), al(M[4], 5000)] }], LOG: [], lf: '',
+        skrg: M[2], minggu: true, satuan: 'minggu', kunci: (s) => s, bln: (k) => k, rp, sum: (a, f) => a.reduce((t, x) => t + f(x), 0), jml: (x) => x.jumlah, kategori: () => '', barisRiwayat: () => '' });
+    }, besar);
+    for (const lebar of [360, 800]) {
+      await p.setViewportSize({ width: lebar, height: 800 });
+      const g = await p.evaluate((isi) => {
+        document.documentElement.setAttribute('data-ui', 'flat-minimalis'); document.documentElement.style.fontSize = '100%';
+        document.querySelector('#view').innerHTML = '<div class="wrap">' + isi + '</div>';
+        const kotak = (q) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect());
+        const teks = [...document.querySelectorAll('.n-muka')].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
+        const garis = kotak('.garis-muka, .n-muka.lalu');
+        return { n: garis.length, lebar: garis.map((r) => r.width), kanan: garis.map((r) => r.right), acuan: Math.max(...teks.map((r) => r.width)) };
+      }, isiG);
+      const sama = (a) => Math.max(...a) - Math.min(...a) < 1;
+      cek('S8 ' + lebar + 'px, terpanjang tampil ' + (besar > 100000 ? 'jutaan' : 'ratusan ribu') + ': semua garis sama panjang, sejajar, selebar nominal hitam terpanjang',
+        g.n === 4 && sama(g.lebar) && sama(g.kanan) && Math.abs(g.lebar[0] - g.acuan) < 1.5, JSON.stringify(g));
+    }
   }
   cek('tidak ada galat JavaScript', errs.length === 0, errs.join(' || '));
   await br.close();
