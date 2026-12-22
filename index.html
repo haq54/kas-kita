@@ -401,6 +401,37 @@ table { width: 100%; border-collapse: collapse; font-size: calc(.88rem * var(--f
 th, td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--line); }
 th:first-child, td:first-child { text-align: left; }
 th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform: uppercase; border-top: 0; }
+/* Rekap kas: warna mengikuti token tema (--in hijau, --ink gelap/terang sesuai latar, --muka biru). */
+.rekap td { font-variant-numeric: tabular-nums; }
+/* hanya garis mendatar 1px yang samar antarperiode (mengikuti warna teks tema); tanpa garis tegak atau bingkai dari gaya UI mana pun */
+.rekap th, .rekap td { border-width: 1px 0 0 !important; border-style: solid !important; border-color: color-mix(in srgb, var(--ink) 12%, transparent) !important; box-shadow: none !important; }
+.rekap th { border-top: 0 !important; }
+.rekap td { padding-top: 10px; padding-bottom: 10px; }
+.rekap .nm { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 18px; }
+.rekap .nm { font-size: .92em; }
+.rekap .lj { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.rekap .nm > span { white-space: nowrap; }
+.n-kini { color: var(--in); }
+.n-muka { color: var(--ink); }
+.n-muka.lalu { border-bottom: 2px solid var(--muka); padding-bottom: 1px; }
+.garis-muka { display: inline-block; height: 2px; border-radius: 1px; background: var(--muka); vertical-align: middle; }
+.legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.legenda li { display: flex; align-items: center; gap: 8px; }
+.legenda .contoh { flex: 0 0 14px; height: 4px; border-radius: 2px; }
+.legenda .kini { background: var(--in); }
+.legenda .muka { background: var(--ink); }
+.legenda .lalu { background: var(--muka); }
+/* Layar sempit: tiap periode jadi blok bertumpuk supaya nominal besar tidak terpotong. */
+@media (max-width: 559px) {
+  .rekap, .rekap tbody, .rekap tr { display: block; }
+  .rekap tr.kepala, .rekap td.nihil { display: none; }
+  .rekap tr { padding: 14px 0; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+  .rekap tr.kepala + tr { border-top: 0; padding-top: 4px; }
+  .rekap td { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border: 0 !important; padding: 3px 0; }
+  .rekap td[data-l]::before { content: attr(data-l); color: var(--muted); font-family: var(--fb); text-align: left; }
+  .rekap td.per { justify-content: flex-start; gap: 8px; font-weight: 600; text-align: left; }
+  .rekap td.per .dm { font-weight: 500; }
+}
 .pv { font-size: calc(.85rem * var(--fz, 1)); border-top: 1px solid var(--line); padding: 4px 0; display: flex; gap: 8px; align-items: center; }
 .pv > :nth-last-child(1):not(:first-child) { margin-left: auto; }
 .pv.hs { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: start; padding: 6px 0; }
@@ -490,18 +521,18 @@ body.sambut #view, .sambut-isi { flex: 1 0 auto; display: flex; flex-direction: 
   #cetak .ct-ft { margin-top: 14pt; color: #666; font-size: 9pt; }
 }
 </style>
-<link rel="stylesheet" href="themes.css?v=81">
+<link rel="stylesheet" href="themes.css?v=82">
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="iuran.js?v=114"></script>
-<script defer src="kode.js?v=114"></script>
-<script defer src="login.js?v=114"></script>
-<script defer src="laporan.js?v=114"></script>
-<script defer src="catat.js?v=114"></script>
-<script defer src="app.js?v=114"></script>
-<script defer src="pemilih.js?v=114"></script>
+<script defer src="iuran.js?v=115"></script>
+<script defer src="kode.js?v=115"></script>
+<script defer src="login.js?v=115"></script>
+<script defer src="laporan.js?v=115"></script>
+<script defer src="catat.js?v=115"></script>
+<script defer src="app.js?v=115"></script>
+<script defer src="pemilih.js?v=115"></script>
 </head>
 
 <body>

@@ -72,13 +72,33 @@ kasus.push({ nama: 'bulanan/ramai/hari di awal data', d: ramai, cfg: {}, hari: '
 kasus.push({ nama: 'bulanan/ramai/hari lewat data (2027)', d: ramai, cfg: {}, hari: '2027-03-09', lf: '' });
 kasus.push({ nama: 'mingguan/ramai/lintas tahun', d: mingguan, cfg: { periode: 'minggu' }, hari: '2027-01-01', lf: '' });
 
+/* Tabel rekap periode sengaja diubah tampilannya (2026-12-22). Yang dijaga terhadap acuan: angka tiap baris (tepat waktu, di muka, keluar, saldo)
+ * tetap sama, dan kartu Rekap kas + Riwayat tetap identik. */
+const polos = (x) => x.replace(/<[^>]+>/g, '');
+const sisa = (h) => h.slice(h.indexOf('<div class="card"><h2>Rekap kas</h2>'));
+const baris = (h) => h.slice(0, h.indexOf('</table>')).split('<tr').slice(2).map((r) => r.split('<td').slice(1).map((c) => '<td' + c));
+const angkaLama = (r) => {
+  if (r.length < 4) return r.map(polos);
+  const muka = (r[1].match(/\+(-?Rp[\d.]+) \(di muka\)/) || [])[1] || '';
+  return [polos(r[1].split('<span')[0]), muka, polos(r[2]), polos(r[3])];
+};
+const angkaBaru = (r, lama) => {
+  if (r.length < 4) return r.map(polos);
+  const ambil = (re) => (r[1].match(re) || [])[1] || '';
+  const depan = /nihil/.test(r[2]), muka = ambil(/class="n-muka lalu"[^>]*>([^<]*)</);
+  const tepat = ambil(/class="n-kini"[^>]*>([^<]*)</) || '>Rp0';
+  // periode yang belum tiba tidak menampilkan nominal di muka (hanya garis); angkanya diambil dari acuan bila garisnya ada
+  return [tepat.replace('>', ''), depan && /garis-muka/.test(r[1]) ? lama[1] : muka, polos(r[2]), polos(r[3])];
+};
 let beda = [], panjang = 0;
 kasus.forEach((k) => {
   const a = lamaHtml(k.d, k.cfg, k.hari, k.lf), b = baruHtml(k.d, k.cfg, k.hari, k.lf);
   panjang += a.length;
-  if (a !== b) { let i = 0; while (a[i] === b[i]) i++; beda.push(k.nama + ' @' + i + ' lama=' + JSON.stringify(a.slice(i, i + 60)) + ' baru=' + JSON.stringify(b.slice(i, i + 60))); }
+  const la = baris(a).map(angkaLama), lb = baris(b).map((r, i) => angkaBaru(r, la[i]));
+  if (JSON.stringify(la) !== JSON.stringify(lb)) beda.push(k.nama + ' lama=' + JSON.stringify(la) + ' baru=' + JSON.stringify(lb));
+  if (sisa(a) !== sisa(b)) beda.push(k.nama + ': Rekap kas/Riwayat berbeda');
 });
-cek('G1 ' + kasus.length + ' kasus (bulanan/mingguan, kosong/ramai, 5 filter riwayat, di muka, pemasukan lain, tanggal kosong, lintas tahun): HTML baru = HTML lama persis', beda.length === 0 && panjang > 10000, beda.join(' || '));
+cek('G1 ' + kasus.length + ' kasus: angka rekap per periode sama dengan acuan, Rekap kas dan Riwayat identik', beda.length === 0 && panjang > 10000, beda.join(' || '));
 cek('G2 acuan tidak kosong dan memuat tiga kartu (Rekap, Rekap kas, Riwayat) sehingga perbandingan bermakna', /Rekap (bulanan|mingguan)/.test(lamaHtml(ramai, {}, '2026-12-19', '')) && /Rekap kas/.test(lamaHtml(ramai, {}, '2026-12-19', '')) && /Riwayat perubahan/.test(lamaHtml(ramai, {}, '2026-12-19', '')));
 
 // Kemurnian: tidak mengubah masukan, tanpa state antar-pemanggilan, deterministik, tidak butuh DOM (Node)
