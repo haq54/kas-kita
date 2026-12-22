@@ -85,10 +85,9 @@ const angkaLama = (r) => {
 const angkaBaru = (r, lama) => {
   if (r.length < 4) return r.map(polos);
   const ambil = (re) => (r[1].match(re) || [])[1] || '';
-  const depan = /nihil/.test(r[2]), muka = ambil(/class="n-muka lalu"[^>]*>([^<]*)</);
   const tepat = ambil(/class="n-kini"[^>]*>([^<]*)</) || '>Rp0';
-  // periode yang belum tiba tidak menampilkan nominal di muka (hanya garis); angkanya diambil dari acuan bila garisnya ada
-  return [tepat.replace('>', ''), depan && /garis-muka/.test(r[1]) ? lama[1] : muka, polos(r[2]), polos(r[3])];
+  // nominal yang sudah dibayar sebelumnya tidak ditampilkan lagi (hanya garis, atau tidak ada bila ada uang hijau); diambil dari acuan bila memang begitu
+  return [tepat.replace('>', ''), /garis-muka/.test(r[1]) ? lama[1] : '', polos(r[2]), polos(r[3])];
 };
 let beda = [], panjang = 0;
 kasus.forEach((k) => {
