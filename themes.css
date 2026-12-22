@@ -515,3 +515,7 @@
 /* 3) animasi masuk non-esensial dimatikan (kartu naik berurutan, geser halaman, progres tumbuh); gerak kapsul tab tetap */
 :root[data-hemat] #view.msk *, :root[data-hemat] #view.msk-f > *, :root[data-hemat] #view.msk-b > *, :root[data-hemat] #view.msk-k *,
 :root[data-hemat] #view.pg-f > *, :root[data-hemat] #view.pg-b > * { animation: none !important; }
+
+/* Penanda biru (--muka) di rekap: gaya berlatar terang tetap memakai biru tua walau HP bermode gelap; Glassmorphism memakai biru lebih muda. */
+:root[data-ui="skeuomorphism"], :root[data-ui="neobrutalism"], :root[data-ui="brutalist"], :root[data-ui="manga"], :root[data-ui="y2k-chrome"], :root[data-ui="bauhaus"], :root[data-ui="hand-drawn"] { --muka: #0B76B0; }
+:root[data-ui="glassmorphism"] { --muka: #BAE6FD; }

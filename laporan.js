@@ -34,26 +34,42 @@
     });
     if (Object.keys(per).length) at(skrg);
 
+    // Isi sel Masuk. Hanya penyajian: saldo tetap dihitung dari i - o (uang benar-benar diterima), bukan dari angka-angka ini.
+    var angka = function (kelas, n, ket) { return '<span class="' + kelas + '"' + (ket ? ' title="' + ket + '" aria-label="' + ket + ' ' + rp(n) + '"' : '') + '>' + rp(n) + '</span>'; };
+    var selMasuk = function (o, depan) {
+      var tepat = o.i - o.fwd, a = [];
+      if (depan) {   // periode belum tiba: uangnya sudah tercatat di periode penerimaan, di sini cukup penanda
+        if (o.muka > 0) a.push('<span class="garis-muka" role="img" title="Sudah dibayar sebelumnya" aria-label="Sudah dibayar sebelumnya"></span>');
+      } else if (o.muka > 0) a.push(angka('n-muka lalu', o.muka, 'Sudah dibayar sebelumnya'));
+      if (o.fwd > 0) a.push(angka('n-muka', o.fwd, 'Diterima di muka'));
+      if (tepat || !a.length) a.push(angka('n-kini', tepat));
+      return '<span class="nm' + (a.length > 1 ? ' dua' : '') + '">' + a.join('') + '</span>';
+    };
+
     var run = 0;
     var baris = Object.keys(per).sort().map(function (k) {
       var o = per[k], depan = k > skrg, kini = k === skrg;
       if (!depan) run += o.i - o.o;
-      return '<tr><td>' + bln(k) + (kini ? '<span class="dm" style="color:var(--muted)">berjalan</span>' : (depan ? '<span class="dm" style="color:var(--muted)">akan datang</span>' : '')) + '</td>' +
-        '<td class="mono in">' + rp(o.i - o.fwd) + (o.muka > 0 ? '<span class="dm">+' + rp(o.muka) + ' (di muka)</span>' : '') + '</td>' +
+      return '<tr><td class="per">' + bln(k) + (kini ? '<span class="dm" style="color:var(--muted)">berjalan</span>' : (depan ? '<span class="dm" style="color:var(--muted)">akan datang</span>' : '')) + '</td>' +
+        '<td class="mono" data-l="Masuk">' + selMasuk(o, depan) + '</td>' +
         (depan
-          ? '<td class="mono">-</td><td class="mono">-</td>'
-          : '<td class="mono out">' + rp(o.o) + '</td><td class="mono">' + rp(kini ? total : run) + '</td>') + '</tr>';
+          ? '<td class="mono nihil">-</td><td class="mono nihil">-</td>'
+          : '<td class="mono out" data-l="Keluar">' + rp(o.o) + '</td><td class="mono" data-l="Saldo">' + rp(kini ? total : run) + '</td>') + '</tr>';
     }).join('');
 
     var KAT = [['', 'Semua'], ['keuangan', 'Keuangan'], ['anggota', 'Anggota'], ['pengurus', 'Pengurus'], ['batal', 'Dibatalkan']];
     var riwayat = LOG.filter(function (l) { return !lf || (l.kat || kategori(l.aksi)) === lf; }).map(barisRiwayat).join('');
 
     var hasil =
-      '<div class="card"><h2>Rekap ' + (MINGGU() ? 'mingguan' : 'bulanan') + '</h2><div style="overflow-x:auto"><table>' +
-        '<tr><th>' + (MINGGU() ? 'Minggu' : 'Bulan') + '</th><th>Masuk</th><th>Keluar</th><th>Saldo</th></tr>' +
+      '<div class="card"><h2>Rekap ' + (MINGGU() ? 'mingguan' : 'bulanan') + '</h2><div style="overflow-x:auto"><table class="rekap">' +
+        '<tr class="kepala"><th>' + (MINGGU() ? 'Minggu' : 'Bulan') + '</th><th>Masuk</th><th>Keluar</th><th>Saldo</th></tr>' +
         (baris || '<tr><td colspan="4" class="sm">Belum ada data.</td></tr>') +
       '</table></div>' +
-      '<p class="sm">Masuk = uang yang dibayar pada ' + SATUAN() + ' itu; tulisan biru kecil = bagian yang sudah dibayar lebih awal untuk ' + SATUAN() + ' itu. Saldo ' + SATUAN() + ' berjalan = seluruh uang di tangan bendahara (termasuk bayar di muka).</p>' +
+      '<ul class="legenda sm">' +
+        '<li><span class="contoh kini"></span>Hijau: iuran ' + SATUAN() + ' ini.</li>' +
+        '<li><span class="contoh muka"></span>Hitam (putih di tema gelap): iuran dibayar di muka.</li>' +
+        '<li><span class="contoh lalu"></span>Biru: sudah dibayar sebelumnya.</li></ul>' +
+      '<p class="sm">Angka bergaris biru adalah uang yang sudah masuk lebih awal, jadi tidak menambah saldo lagi. Hijau juga memuat pelunasan tunggakan. Saldo ' + SATUAN() + ' berjalan = seluruh uang di tangan bendahara (termasuk bayar di muka).</p>' +
       (lainTotal > 0 ? '<p class="sm">Kolom Masuk sudah termasuk pemasukan lain (hadiah, donasi) sebesar ' + rp(lainTotal) + '.</p>' : '') +
       '</div>' +
       '<div class="card"><h2>Rekap kas</h2><p class="sm">Bagikan atau simpan status kas semua anggota.</p>' +
