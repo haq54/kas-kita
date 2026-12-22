@@ -35,24 +35,25 @@
     if (Object.keys(per).length) at(skrg);
 
     // Isi sel Masuk. Hanya penyajian: saldo tetap dihitung dari i - o (uang benar-benar diterima), bukan dari angka-angka ini.
-    var angka = function (kelas, n, ket, gaya) { return '<span class="' + kelas + '"' + (gaya || '') + (ket ? ' title="' + ket + '" aria-label="' + ket + ' ' + rp(n) + '"' : '') + '>' + rp(n) + '</span>'; };
-    // Dua lajur tetap (kiri: di muka, kanan: hijau) selebar angka terpanjang, agar garis biru "akan datang" sejajar dengan angkanya kelak.
+    var angka = function (kelas, n, ket) { return '<span class="' + kelas + '"' + (ket ? ' title="' + ket + '" aria-label="' + ket + ' ' + rp(n) + '"' : '') + '>' + rp(n) + '</span>'; };
+    // Angka di Masuk = uang yang benar-benar diterima periode itu (hijau + hitam). Periode yang sudah lunas sebelumnya cukup bergaris biru, tanpa angka.
+    // Dua lajur tetap: kiri hitam (untuk periode depan), kanan hijau atau garis biru. Garis sepanjang nominal hitam terpanjang.
     var lebar = { muka: 0, kini: 0 };
     Object.keys(per).forEach(function (k) {
-      var o = per[k], tepat = o.i - o.fwd;
-      [k <= skrg ? o.muka : 0, o.fwd].forEach(function (n) { if (n > 0) lebar.muka = Math.max(lebar.muka, rp(n).length); });
-      if (tepat || (k <= skrg && !o.muka && !o.fwd)) lebar.kini = Math.max(lebar.kini, rp(tepat).length);
+      if (per[k].fwd > 0) lebar.muka = Math.max(lebar.muka, rp(per[k].fwd).length);
     });
-    // Semua garis biru (penanda dan underline) sepanjang nominal hitam terpanjang yang tampil.
-    var garis = ' style="width:' + lebar.muka + 'ch"';
+    Object.keys(per).forEach(function (k) {
+      var o = per[k], tepat = o.i - o.fwd;
+      if (tepat || (k <= skrg && !o.muka && !o.fwd)) lebar.kini = Math.max(lebar.kini, rp(tepat).length);
+      else if (o.muka > 0) lebar.kini = Math.max(lebar.kini, lebar.muka);
+    });
     var selMasuk = function (o, depan) {
-      var tepat = o.i - o.fwd, muka = [], kini = '';
-      if (depan) {   // periode belum tiba: uangnya sudah tercatat di periode penerimaan, di sini cukup penanda selebar nominalnya
-        if (o.muka > 0) muka.push('<span class="garis-muka"' + garis + ' role="img" title="Sudah dibayar sebelumnya" aria-label="Sudah dibayar sebelumnya"></span>');
-      } else if (o.muka > 0) muka.push(angka('n-muka lalu', o.muka, 'Sudah dibayar sebelumnya', garis));
-      if (o.fwd > 0) muka.push(angka('n-muka', o.fwd, 'Diterima di muka'));
-      if (tepat || (!depan && !muka.length)) kini = angka('n-kini', tepat);
-      return '<span class="nm">' + (lebar.muka ? '<span class="lj" style="min-width:' + lebar.muka + 'ch">' + muka.join('') + '</span>' : '') +
+      var tepat = o.i - o.fwd;
+      var muka = o.fwd > 0 ? angka('n-muka', o.fwd, 'Diterima di muka') : '', kini = '';
+      if (tepat) kini = angka('n-kini', tepat);
+      else if (o.muka > 0) kini = '<span class="garis-muka" style="width:' + lebar.muka + 'ch" role="img" title="Sudah dibayar sebelumnya" aria-label="Sudah dibayar sebelumnya"></span>';
+      else if (!depan && !o.fwd) kini = angka('n-kini', tepat);
+      return '<span class="nm">' + (lebar.muka ? '<span class="lj" style="min-width:' + lebar.muka + 'ch">' + muka + '</span>' : '') +
         '<span class="lj" style="min-width:' + lebar.kini + 'ch">' + kini + '</span></span>';
     };
 
@@ -78,8 +79,8 @@
       '<ul class="legenda sm">' +
         '<li><span class="contoh kini"></span>Hijau: iuran ' + SATUAN() + ' ini.</li>' +
         '<li><span class="contoh muka"></span>Hitam (putih di tema gelap): iuran dibayar di muka.</li>' +
-        '<li><span class="contoh lalu"></span>Biru: sudah dibayar sebelumnya.</li></ul>' +
-      '<p class="sm">Angka bergaris biru adalah uang yang sudah masuk lebih awal, jadi tidak menambah saldo lagi. Hijau juga memuat pelunasan tunggakan. Saldo ' + SATUAN() + ' berjalan = seluruh uang di tangan bendahara (termasuk bayar di muka).</p>' +
+        '<li><span class="contoh lalu"></span>Garis biru: sudah dibayar sebelumnya.</li></ul>' +
+      '<p class="sm">Angka di kolom Masuk adalah uang yang benar-benar diterima, jadi sama dengan tambahan saldo. Hijau juga memuat pelunasan tunggakan. Saldo ' + SATUAN() + ' berjalan = seluruh uang di tangan bendahara (termasuk bayar di muka).</p>' +
       (lainTotal > 0 ? '<p class="sm">Kolom Masuk sudah termasuk pemasukan lain (hadiah, donasi) sebesar ' + rp(lainTotal) + '.</p>' : '') +
       '</div>' +
       '<div class="card"><h2>Rekap kas</h2><p class="sm">Bagikan atau simpan status kas semua anggota.</p>' +
