@@ -89,11 +89,11 @@ async function tungguTenang(p, j, nama) {
   throw new GalatInfra(nama + ': halaman tidak tenang dalam ' + TENANG_BATAS_MS + ' ms (syarat: ' + TENANG_MS + ' ms tanpa navigasi/load dan tanpa SW memasang); SW=' + sw + '; jejak=' + ringkas(j));
 }
 async function pasangProbe(p) { const o = { hasil: null, hancur: false }; await p.exposeFunction('__laporProbe', (v) => { o.hasil = v; }); return o; }
-/** Satu kali probe fetch app.js?v=124. Mengembalikan 'galat' | 'ISI-V2-DARI-JARINGAN' | 'isi-lain'. */
+/** Satu kali probe fetch app.js?v=128. Mengembalikan 'galat' | 'ISI-V2-DARI-JARINGAN' | 'isi-lain'. */
 async function probeApp(p, j, o, nama) {
   o.hasil = null; o.hancur = false;
   try {
-    const v = await p.evaluate(() => fetch('app.js?v=124').then((x) => x.text()).then((t) => (/__rilis='v2'/.test(t) ? 'ISI-V2-DARI-JARINGAN' : 'isi-lain'), () => 'galat').then((v) => { try { window.__laporProbe(v).catch(() => {}); } catch (e) { /* binding tidak ada */ } return v; }));
+    const v = await p.evaluate(() => fetch('app.js?v=128').then((x) => x.text()).then((t) => (/__rilis='v2'/.test(t) ? 'ISI-V2-DARI-JARINGAN' : 'isi-lain'), () => 'galat').then((v) => { try { window.__laporProbe(v).catch(() => {}); } catch (e) { /* binding tidak ada */ } return v; }));
     if (o.hasil === null) o.hasil = v;
   } catch (e) {
     if (!/Execution context was destroyed/.test(String(e.message))) throw e;
