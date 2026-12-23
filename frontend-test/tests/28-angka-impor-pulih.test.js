@@ -144,6 +144,18 @@ const KELOMPOK = seed({ base: 10000, naik: [], periode: 'bulan', tipeAnggota: 'k
     cek('D4 periode depan tersimpan tanpa peringatan', /"dari":"2027-02","n":5/.test(await jumlah()), await jumlah());
     await ctx.close();
   }
+  /* ---- E: tambah anggota manual di room mingguan: mulai selalu Senin (termasuk bila memilih hari Minggu) */
+  {
+    const { ctx, p } = await buka(MINGGUAN);
+    await p.click('#role'); await tenang(p);
+    await ev(p, '[data-go="kelola"]'); await ev(p, '[data-go="anggota"]');
+    for (const [nama, tgl, senin, tagih] of [['Dodi', '2026-12-23', '2026-12-21', 6000], ['Eka', '2026-12-13', '2026-12-07', 17000]]) {
+      await p.fill('#an', nama); await p.fill('#am', tgl); await ev(p, '[data-a="aok"]');
+      const h = (await angka(p, '2026-12-21'))[nama];
+      cek('E tambah manual ' + nama + ' (' + tgl + '): mulai Senin ' + senin, h && h.mulai === senin && h.tagih === tagih, JSON.stringify(h));
+    }
+    await ctx.close();
+  }
   cek('tidak ada galat JavaScript', errs.length === 0, errs.join(' || '));
   await br.close();
   selesai();
