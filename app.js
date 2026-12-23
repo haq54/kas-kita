@@ -1773,6 +1773,11 @@
     if (mid && mid === akuId() && !soloHostKini()) return 'Kas atas namamu sendiri tidak bisa dicatat, diubah, atau dihapus olehmu. Minta pengurus lain.';
     return '';
   }
+  /** Host tunggal tidak bisa menyetujui ajuan penautannya sendiri: beri tahu jalan keluarnya (aturan persetujuan tidak berubah). */
+  function panduanTunggal() {
+    return '<p class="sm">Kamu satu-satunya pengurus, jadi tidak ada yang bisa menyetujui ajuanmu sendiri. Angkat seorang Bendahara, lalu minta dia menyetujuinya di Kelola room &gt; Penautan akun. Anggota tujuanmu harus sudah punya NIM/kode.</p>' +
+      '<button class="btn ghost" type="button" data-go="pengurus">Angkat Bendahara</button>';
+  }
   function klaimSaya() { var id = akuId(); return id ? K.filter(function (x) { return x.id === id; })[0] : null; }
   function refKlaim(id) { return fdb.collection('groups').doc(KODE).collection('klaim').doc(id); }
 
@@ -1894,6 +1899,8 @@
   function kartuKlaim() {
     if (!canEdit || !K.length) return '';
     var me = auth.currentUser ? auth.currentUser.uid : '', solo = soloHostKini();
+    var tertaut = isDev || !!(AKUN && AKUN.status === 'terverifikasi');   // Rules: hanya pengurus tertaut yang bisa memutus klaim
+    var adaLain = AKUNS.some(function (a) { return a.id !== me && a.status === 'terverifikasi' && ROLES[a.id]; });
     var rows = K.slice().sort(function (a, b) { return a.ts - b.ts; }).map(function (x) {
       var m = M.filter(function (a) { return a.id === x.id; })[0];
       var terbuka = klBuka === x.id && kBukti[x.id];
@@ -1901,7 +1908,9 @@
         '<span class="acts"><button class="btn ghost sm2" type="button" data-a="klb" data-id="' + esc(x.id) + '">' + (klBuka === x.id ? 'Tutup' : 'Bukti') + '</button></span></div>' +
         (terbuka   /* Setujui dan Tolak baru muncul setelah bukti terbuka, di bawah gambarnya */
           ? '<img alt="Bukti transfer" src="' + kBukti[x.id] + '" style="max-width:100%;border-radius:8px;margin:6px 0">' +
-            ((x.uid === me && !solo && !isDev) ? '<p class="sm">Ini klaimmu sendiri. Pengurus lain yang harus menyetujui atau menolaknya.</p>' :
+            (!tertaut ? '<p class="sm">Akunmu belum tertaut ke data anggota, jadi kamu belum bisa menyetujui atau menolak klaim. Tautkan dulu di Pengaturan &gt; Akun.</p>' :
+            (x.uid === me && !solo && !isDev) ? '<p class="sm">Ini klaimmu sendiri. Pengurus lain yang harus menyetujui atau menolaknya.' +
+              (adaLain ? '' : ' Saat ini belum ada yang akunnya tertaut: minta mereka mengajukan penautan, lalu setujui di Kelola room &gt; Penautan akun.') + '</p>' :
             '<div class="row"><button class="btn" type="button" data-a="kset" data-id="' + esc(x.id) + '">Setujui</button>' +
             '<button class="btn ghost del" type="button" data-a="ktol" data-id="' + esc(x.id) + '">' + (armed === 'kt' + x.id ? 'Yakin?' : 'Tolak') + '</button></div>')
           : '');
@@ -3607,7 +3616,8 @@
               : '') + '</div>';
         }).join('');
       h = '<div class="card"><h2>Pengurus room</h2>' + baris +
-            '<p class="sm">Host dan bendahara bisa mengubah data kas. Hanya Host yang mengatur pengurus. Jadikan Host akan memindahkan jabatan Host kepadanya, dan kamu menjadi bendahara.</p></div>' +
+            '<p class="sm">Host dan bendahara bisa mengubah data kas. Hanya Host yang mengatur pengurus. Jadikan Host akan memindahkan jabatan Host kepadanya, dan kamu menjadi bendahara.</p>' +
+            (soloHostKini() ? '<p class="sm">Kamu satu-satunya pengurus: klaim dan catatan kas atas namamu boleh kamu proses sendiri (akunmu harus tertaut). Setelah ada Bendahara, keduanya harus diproses pengurus lain yang akunnya tertaut.</p>' : '') + '</div>' +
           '<div class="card"><h2>Tambah bendahara</h2>' +
             '<p class="sm">Calon bendahara mendaftar akun dulu, lalu menyalin Kode akun dari Pengaturan &gt; Akun dan mengirimkannya kepadamu.</p>' +
             '<input id="pu" placeholder="Kode akun calon bendahara" autocomplete="off">' +
@@ -4122,7 +4132,10 @@
       segarTautan();
     }, function () { TAUTS = {}; });
   }
-  function segarTautan() { if (tab === 'set' && (sub === 'tautan' || sub === 'kelola' || !sub)) fSet(); }
+  function segarTautan() {
+    if (tab === 'set' && (sub === 'tautan' || sub === 'kelola' || !sub)) fSet();
+    else if (tab === 'home' && K.length) fill();   // penjelasan di kartu klaim bergantung pada siapa yang sudah tertaut
+  }
   function jmlMenunggu() { return canEdit ? AKUNS.filter(function (a) { return a.status === 'menunggu'; }).length : 0; }
   function akunById(uid) { return AKUNS.filter(function (x) { return x.id === uid; })[0]; }
   function namaAnggota(mid) { var m = M.filter(function (x) { return x.id === mid; })[0]; return m ? m.nama : 'anggota dihapus'; }
@@ -4143,7 +4156,7 @@
       '<div class="card"><h2>Ajuan menunggu</h2>' + (menunggu.length ? menunggu.map(function (a) {
       var cocok = M.filter(function (m) { return m.nim === a.nim && !TAUTS[m.id]; });
       var aksi, dipakai = M.some(function (m) { return m.nim === a.nim && TAUTS[m.id]; });
-      if (a.uid === me) aksi = '<p class="sm">Ajuanmu sendiri harus disetujui pengurus lain (Host pembuat room tertaut otomatis saat room dibuat).</p>';
+      if (a.uid === me) aksi = soloHostKini() ? panduanTunggal() : '<p class="sm">Ajuanmu sendiri harus disetujui pengurus lain (Host pembuat room tertaut otomatis saat room dibuat).</p>';
       else if (cocok.length) aksi = '<div class="row">' + cocok.map(function (m) {
         return '<button class="btn sm2" type="button" data-a="tsetuju" data-id="' + esc(a.id) + '" data-m="' + esc(m.id) + '">' +
           (armed === 'ts' + a.id + m.id ? 'Yakin tautkan?' : 'Setujui sebagai ' + esc(m.nama)) + '</button>';
@@ -4218,8 +4231,9 @@
     if (!u || !KODE || !akunMuat || !pengurusKini() || (AKUN && AKUN.status === 'terverifikasi')) return '';
     var st = AKUN ? AKUN.status : '';
     if (st === 'menunggu') {
-      return '<div class="card"><h2>Penautan akun</h2><p class="sm">' + (akunTunda ? 'Ajuanmu belum terkirim: menunggu koneksi.' : 'Ajuanmu menunggu persetujuan pengurus lain.') +
+      return '<div class="card"><h2>Penautan akun</h2><p class="sm">' + (akunTunda ? 'Ajuanmu belum terkirim: menunggu koneksi.' : (soloHostKini() ? 'Ajuanmu sudah terkirim.' : 'Ajuanmu menunggu persetujuan pengurus lain.')) +
         (isDev ? '' : ' Sebelum disetujui, kamu belum bisa mencatat kas atau memutus klaim.') + '</p>' +
+        (soloHostKini() ? panduanTunggal() : '') +
         '<button class="btn ghost" type="button" data-a="ajb">Batalkan ajuan</button><p id="gmsg" class="sm"></p></div>';
     }
     return '<div class="card"><h2>Tautkan akunmu ke anggota</h2>' +
@@ -4228,7 +4242,8 @@
       ' Isi NIM atau kode anggota persis seperti di daftar anggota.</p>' +
       '<label class="sm" for="ajn">Namamu</label><input id="ajn" autocomplete="name" placeholder="Nama lengkap">' +
       '<label class="sm" for="aji">NIM</label><input id="aji" inputmode="text" autocomplete="off" placeholder="NIM">' +
-      '<button class="btn" type="button" data-a="ajuan">Ajukan penautan</button><p id="gmsg" class="sm"></p></div>';
+      '<button class="btn" type="button" data-a="ajuan">Ajukan penautan</button><p id="gmsg" class="sm"></p>' +
+      (soloHostKini() ? panduanTunggal() : '') + '</div>';
   }
 
   function batalAjuan() {
