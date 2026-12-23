@@ -1923,15 +1923,17 @@
       return isHost ? '<div class="card c-bayar"><h2>Metode pembayaran</h2><p class="sm">Belum diatur. Atur di Pengaturan &gt; Kelola room &gt; Metode pembayaran.</p></div>' : '';
     }
     var l = bayarLangkah, h = '<div class="card c-bayar"><h2>Metode pembayaran</h2>';
-    var info = '<p class="sm">Metode pembayaran: <b>' + esc(BAYAR.dompet) + '</b>' + (BAYAR.an ? ' \u00b7 a.n. ' + esc(BAYAR.an) : '') +
+    var info = '<p class="sm">Penyedia: <b>' + esc(BAYAR.dompet) + '</b>' + (BAYAR.an ? ' \u00b7 a.n. ' + esc(BAYAR.an) : '') +
       '<br>Terakhir diubah ' + esc(lalu(BAYAR.ts)) + '</p>';
     var kl = klaimSaya();
     if (kl && kl.tunda) h += '<div class="alert">Klaimmu belum terkonfirmasi server: <b>' + rp(kl.jumlah) + '</b> (tgl ' + esc(kl.tgl) + '). Sambungkan internet; akan terkirim sendiri, jangan kirim ulang.</div>';
     else if (kl) h += '<div class="alert">Menunggu konfirmasi bendahara: <b>' + rp(kl.jumlah) + '</b> (tgl ' + esc(kl.tgl) + '). Kasmu tercatat setelah disetujui.</div>';
+    var bisaKlaim = !kl && !akuPengelola() && !!akuAnggota();   /* tombol "Saya sudah bayar" tampil hanya untuk mereka */
     var LANGKAH = [
       ['Pastikan tujuannya benar', 'Cocokkan nama bank atau dompet digital dan nama pemilik dengan yang diumumkan bendahara. Kalau ada yang berbeda, jangan transfer dulu dan tanyakan langsung ke bendahara.'],
       ['Simpan bukti pembayaran', 'Setelah transfer, screenshot bukti pembayarannya dan simpan sampai kasmu tercatat di aplikasi.'],
-      ['Konfirmasi ke bendahara', 'Kirim atau tunjukkan bukti itu langsung ke bendahara. Kas baru tercatat setelah bendahara mengonfirmasi, jadi jangan menganggap sudah lunas sebelum itu.']
+      ['Konfirmasi ke bendahara', (bisaKlaim ? 'Setelah transfer, lampirkan bukti lalu tekan "Saya sudah bayar" di bawah nomor.' : (kl ? 'Konfirmasimu sudah dibuat, jadi tidak perlu dikirim ulang.' : 'Setelah transfer, tunjukkan bukti itu ke bendahara.')) +
+        ' Kas baru tercatat setelah bendahara menyetujui, jadi jangan menganggap sudah lunas sebelum itu.']
     ];
     if (l === 0) {
       h += info + '<button class="btn" type="button" data-a="byb">Lihat nomor</button><p class="sm">Ada tiga pengingat singkat sebelum nomor ditampilkan.</p>';
@@ -1944,7 +1946,7 @@
     } else {
       h += info + '<div class="kv"><span>Nomor ' + esc(BAYAR.dompet) + '</span><b class="mono" style="font-size: calc(1.15rem * var(--fz, 1));word-break:break-all">' + esc(BAYAR.nomor) + '</b></div>' +
         '<div class="row"><button class="btn" type="button" data-a="bys">Salin nomor</button><button class="btn ghost" type="button" data-a="byx">Sembunyikan</button></div>' +
-        '<p class="sm">Setelah transfer: simpan screenshot bukti dan konfirmasi langsung ke bendahara.</p>';
+        '<p class="sm">Setelah transfer: simpan screenshot bukti' + (bisaKlaim ? ', lalu kirim lewat "Saya sudah bayar" di bawah ini.' : (kl ? ' sampai kasmu tercatat.' : ' dan tunjukkan ke bendahara.')) + '</p>';
       if (!kl) {   /* anggota, bendahara, Host, dan Dev yang juga anggota: semua bisa mengirim klaim bayar */
         if (akuPengelola()) h += '<p class="sm">Host (Pengelola) tidak membayar iuran, jadi tidak ada klaim bayar.</p>';
         else if (!akuAnggota()) h += '<p class="sm">Klaim bayar hanya bisa dikirim setelah akunmu tertaut ke data anggota (disetujui pengurus).</p>';

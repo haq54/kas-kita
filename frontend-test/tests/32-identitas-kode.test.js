@@ -129,16 +129,24 @@ const seed = (cfg, extra) => Object.assign({
   for (const nama of ['GoPay', 'BCA']) {
     const z = await buka('uA', seed({}, { [R + 'cfg/bayar']: { dompet: nama, nomor: '1234567890', an: 'Joseph', ts: 1 } }));
     let k = await z.p.locator('.c-bayar').innerText();
-    cek('G1 ' + nama + ': kartu anggota netral', /Metode pembayaran: /.test(k) && k.indexOf(nama) > -1 && !/dompet|rekening/i.test(k), k);
+    cek('G1 ' + nama + ': kartu anggota netral', /Metode pembayaran/.test(k) && k.split('Metode pembayaran').length === 2 && k.indexOf('Penyedia: ' + nama) > -1 && !/dompet|rekening/i.test(k), k);
     await ev(z.p, '[data-a="byb"]');
     k = await z.p.locator('.c-bayar').innerText();
     cek('G2 ' + nama + ': pengingat pertama menyebut bank atau dompet digital', /nama bank atau dompet digital/.test(k), k);
     await ev(z.p, '[data-a="byn"]'); await ev(z.p, '[data-a="byn"]');
+    k = await z.p.locator('.c-bayar').innerText();
+    cek('G2b ' + nama + ': pengingat ketiga mengarahkan ke tombol "Saya sudah bayar"', /3 dari 3[^]*tekan "Saya sudah bayar"/.test(k) && !/langsung ke bendahara/.test(k), k);
     await z.p.check('#bysetuju'); await ev(z.p, '[data-a="byn"]');
     k = await z.p.locator('.c-bayar').innerText();
-    cek('G3 ' + nama + ': nomor tampil dengan nama penyedia', k.indexOf('Nomor ' + nama) > -1 && /1234567890/.test(k) && !/rekening/i.test(k), k);
+    cek('G3 ' + nama + ': nomor tampil dengan nama penyedia', k.indexOf('Nomor ' + nama) > -1 && /1234567890/.test(k) && !/rekening/i.test(k) && /kirim lewat "Saya sudah bayar"/.test(k) && (await z.p.locator('#kkirim').count()) === 1, k);
     await z.ctx.close();
   }
+  /* akun tanpa anggota tertaut (pengurus) tidak diarahkan ke tombol yang tidak ada */
+  const v = await buka('uB', seed({}, { [R + 'cfg/bayar']: { dompet: 'BCA', nomor: '1234567890', an: '', ts: 1 } }));
+  await ev(v.p, '[data-a="byb"]'); await ev(v.p, '[data-a="byn"]'); await ev(v.p, '[data-a="byn"]');
+  let kv = await v.p.locator('.c-bayar').innerText();
+  cek('G3b belum tertaut: pengingat ketiga mengarahkan ke bendahara', /tunjukkan bukti itu ke bendahara/.test(kv) && !/Saya sudah bayar/.test(kv), kv);
+  await v.ctx.close();
   const w = await buka('uHost', seed());
   await keSub(w.p, 'bayar');
   let st = await teks(w.p);
