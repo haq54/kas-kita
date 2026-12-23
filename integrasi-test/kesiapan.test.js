@@ -292,11 +292,13 @@ async function skenario(D, nama, fn) {
       proxy.blokir(true); proxy.putus(true);
       await catatBayar(pBen, 'Budi', 2000);
       await jeda(3000);
-      cek('D2 koneksi tulis putus: server belum menerima', (await jumlahDok('pay')) === 3);
+      const lihat = async () => JSON.stringify((await D.kol(R + 'pay')).map((x) => [x.id.slice(0, 8), x.jumlah])) + ' proxy ditolak=' + proxy.st.ditolakBlokir;
+      cek('D2 koneksi tulis putus: server belum menerima', (await jumlahDok('pay')) === 3, await lihat());
       const t = await pBen.locator('body').innerText();
       cek('D3 aplikasi tidak menyatakan berhasil; ada tanda belum terkonfirmasi', /belum|menunggu|memeriksa/i.test(t) && !/Pembayaran tersimpan/.test(t), t);
       proxy.blokir(false);
-      await tunggu(async () => (await jumlahDok('pay')) === 4, 'terkirim setelah tersambung', 60000);
+      try { await tunggu(async () => (await jumlahDok('pay')) >= 4, 'terkirim setelah tersambung', 60000); }
+      catch (e) { console.log('DIAG ' + (await lihat()) + ' | layar: ' + (await pBen.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900)); throw e; }
       await jeda(4000);
       const budi = (await D.kol(R + 'pay')).filter((x) => x.jumlah === 2000);
       cek('D4 setelah tersambung: tepat satu kali tersimpan (tidak dobel)', budi.length === 1 && (await jumlahDok('pay')) === 4, budi.length);
