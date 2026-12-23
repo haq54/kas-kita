@@ -97,7 +97,6 @@ async function klik(p, sel) {
 }
 const isi = async (p, sel, v) => { await p.waitForSelector(sel, { state: 'attached', timeout: 20000 }); await p.fill(sel, v); };
 const teks = (p) => p.locator('#view').innerText();
-const tungguTeks = (p, re, ket) => tunggu(async () => re.test(await p.locator('body').innerText()), ket || String(re));
 const tab = async (p, nama) => {
   for (let i = 0; i < 3 && !(await p.locator('#nav >> text=' + nama).isVisible()); i++) await klik(p, '[data-a="sback"]');
   await p.click('#nav >> text=' + nama); await jeda(400);
@@ -283,27 +282,29 @@ async function skenario(D, nama, fn) {
     const q = '?r=' + K;
     const pHost = await D.buka(HOST, q), pBen = await D.buka(BEN, q);
     try {
-      await tab(pHost, 'Beranda'); await tungguTeks(pHost, /Rp10\.000/);
+      const dibayar = async (nama) => (await rekap(pHost))[nama].dibayar;
+      cek('D0 sebelum mulai: Cici belum membayar di kedua sisi', (await dibayar('Cici')) === 0 && (await jumlahDok('pay')) === 2);
       await catatBayar(pBen, 'Cici', 5000);
-      await tunggu(async () => /Rp15\.000/.test(await teks(pHost)), 'Host menerima pembaruan');
-      cek('D1 perangkat lain menerima pembayaran tanpa dibuka ulang (saldo Rp15.000)', true);
+      await tunggu(async () => (await jumlahDok('pay')) === 3, 'server menerima pembayaran Cici', 40000);
+      await tunggu(async () => (await dibayar('Cici')) === 5000, 'Host menerima pembaruan');
+      cek('D1 perangkat lain menerima pembayaran tanpa dibuka ulang', true);
+      await tunggu(async () => (await pBen.evaluate(() => Object.keys(localStorage).filter((k) => k.indexOf('kk-op:') === 0).length)) === 0, 'operasi pertama selesai', 40000);
 
+      // Budi adalah Bendahara sendiri (tidak boleh mencatat kas atas namanya), jadi memakai Andi.
       const proxy = (await D.perangkat(BEN)).proxy;
       proxy.blokir(true); proxy.putus(true);
-      await catatBayar(pBen, 'Budi', 2000);
-      await jeda(3000);
-      const lihat = async () => JSON.stringify((await D.kol(R + 'pay')).map((x) => [x.id.slice(0, 8), x.jumlah])) + ' proxy ditolak=' + proxy.st.ditolakBlokir;
-      cek('D2 koneksi tulis putus: server belum menerima', (await jumlahDok('pay')) === 3, await lihat());
+      await catatBayar(pBen, 'Andi', 2000);
+      await jeda(4000);
+      cek('D2 koneksi tulis putus: server belum menerima', (await jumlahDok('pay')) === 3, await jumlahDok('pay'));
       const t = await pBen.locator('body').innerText();
       cek('D3 aplikasi tidak menyatakan berhasil; ada tanda belum terkonfirmasi', /belum|menunggu|memeriksa/i.test(t) && !/Pembayaran tersimpan/.test(t), t);
       proxy.blokir(false);
-      try { await tunggu(async () => (await jumlahDok('pay')) >= 4, 'terkirim setelah tersambung', 60000); }
-      catch (e) { console.log('DIAG ' + (await lihat()) + ' | layar: ' + (await pBen.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900)); throw e; }
-      await jeda(4000);
-      const budi = (await D.kol(R + 'pay')).filter((x) => x.jumlah === 2000);
-      cek('D4 setelah tersambung: tepat satu kali tersimpan (tidak dobel)', budi.length === 1 && (await jumlahDok('pay')) === 4, budi.length);
-      await tunggu(async () => /Rp17\.000/.test(await teks(pHost)), 'Host menerima pembaruan kedua');
-      cek('D5 kedua perangkat konsisten (saldo Rp17.000)', true);
+      await tunggu(async () => (await jumlahDok('pay')) >= 4, 'terkirim setelah tersambung', 60000);
+      await jeda(5000);
+      const dua = (await D.kol(R + 'pay')).filter((x) => x.jumlah === 2000);
+      cek('D4 setelah tersambung: tepat satu kali tersimpan (tidak dobel)', dua.length === 1 && (await jumlahDok('pay')) === 4, dua.length + ' / ' + (await jumlahDok('pay')));
+      await tunggu(async () => (await dibayar('Andi')) === 12000, 'Host menerima pembaruan kedua');
+      cek('D5 kedua perangkat konsisten (Andi 12.000)', true);
     } finally { await pHost.close(); await pBen.close(); }
   });
 
