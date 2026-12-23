@@ -1,5 +1,5 @@
 /* A3: siapa bisa melihat apa, dan penjelasan kode anggota di tiap kondisi identitas. Keamanan sebenarnya diuji di rules-test. */
-const { BASE, cek, selesai, tenang, konteks, chromium } = require('../helpers');
+const { fs, BASE, cek, selesai, tenang, konteks, chromium } = require('../helpers');
 const K = 'K1ROOMAA', R = 'groups/' + K + '/';
 const akun = (u, mid, nim) => ({ uid: u, status: 'terverifikasi', nim, namaAkun: 'N ' + u, email: u + '@mail.test', ts: 1, mid, oleh: 'uHost' });
 const seed = (cfg, extra) => Object.assign({
@@ -79,6 +79,66 @@ const seed = (cfg, extra) => Object.assign({
   await keSub(x.p, 'anggota');
   t = await teks(x.p);
   cek('D2 pengaturan label: menjelaskan tanpa kode anggota tidak bisa menautkan akun', /tidak bisa menautkan akun/.test(t), t);
+  await x.ctx.close();
+
+
+  /* E: alur penautan bagi yang belum tertaut tidak menganggap NIM wajib (label room belum bisa dibaca: pakai label netral) */
+  const tanpaNim = (s) => !/NIM/.test(s);
+  const attr = (p) => p.evaluate(() => { const e = document.querySelector('#aji'); return e ? e.getAttribute('placeholder') + '|' + e.getAttribute('aria-label') : ''; });
+  x = await buka('uBaru', seed({ kodeLabel: 'No. Absen' }));
+  t = await teks(x.p);
+  cek('E1 form awal: label netral, tanpa NIM di teks maupun placeholder', tanpaNim(t) && /Isi Kode Anggota persis/.test(t) && (await attr(x.p)) === 'Kode Anggota|Kode Anggota', t + ' ' + (await attr(x.p)));
+  await x.p.fill('#ajn', 'Baru'); await ev(x.p, '[data-a="ajuan"]');
+  t = await x.p.locator('#gmsg').innerText();
+  cek('E2 pesan kosong memakai label', t === 'Isi Kode Anggota.', t);
+  await x.p.evaluate(() => { const i = document.querySelector('#aji'); i.removeAttribute('maxlength'); i.value = 'x'.repeat(31); }); await ev(x.p, '[data-a="ajuan"]');
+  t = await x.p.locator('#gmsg').innerText();
+  cek('E3 pesan terlalu panjang memakai label', t === 'Kode Anggota maksimal 30 karakter.', t);
+  await x.p.fill('#aji', '55'); await ev(x.p, '[data-a="ajuan"]');
+  t = await teks(x.p);
+  cek('E4 layar menunggu memakai label', tanpaNim(t) && /Kode Anggota yang kamu isi/.test(t), t);
+  await x.ctx.close();
+  for (const st of ['ditolak', 'perlu-ulang']) {
+    x = await buka('uT', seed({}, { [R + 'akun/uT']: { uid: 'uT', status: st, nim: '5', namaAkun: 'Tono', email: 't@mail.test', ts: 3 } }));
+    t = await teks(x.p);
+    cek('E5 ' + st + ': tanpa NIM', tanpaNim(t) && /Kode Anggota/.test(t), t);
+    await x.ctx.close();
+  }
+  x = await buka('uHost', seed({ kodeLabel: 'No. Absen' }, { [R + 'akses/roles']: { uHost: 'host', label: {} }, [R + 'akun/uHost']: { uid: 'uHost', status: 'menunggu', nim: '1001', namaAkun: 'Hostina', email: 'h@mail.test', ts: 1 }, [R + 'tautMid/mHost']: undefined }));
+  await x.p.click('#role'); await tenang(x.p); await ev(x.p, '[data-go="akun"]');
+  t = await teks(x.p);
+  cek('E6 petunjuk pengurus tunggal memakai label room', tanpaNim(t) && /harus sudah punya No\. Absen/.test(t), t);
+  await x.ctx.close();
+
+  /* F: yang keluar dari aplikasi tanpa kode anggota; tampilan internal pengurus tetap memuatnya */
+  const iur = { [R + 'iur/i1']: { nama: 'Kaos', per: 50000, tenggat: '', tutup: false, ts: 1 }, [R + 'ipay/p1']: { iid: 'i1', mid: 'm1', jumlah: 20000, tgl: '2026-12-01', ts: 1 } };
+  x = await buka('uHost', seed({ kodeLabel: 'NIM' }, iur));
+  const kode = /1001|1003|NIM/;
+  await x.p.click('[data-t="home"]'); await tenang(x.p);
+  await ev(x.p, '[data-a="rem"]');
+  const rt = await x.p.locator('#rt').inputValue();
+  const wa = decodeURIComponent((await x.p.locator('a[href^="https://wa.me/"]').getAttribute('href')).split('text=')[1]);
+  cek('F1 pengingat (salin dan WhatsApp): nama dan tunggakan ada, kode tidak', /Andini - kurang Rp/.test(rt) && /Zulfikar - kurang/.test(rt) && !kode.test(rt) && wa === rt, rt);
+  const unduh = async (aksi, id) => {
+    const [dl] = await Promise.all([x.p.waitForEvent('download', { timeout: 4000 }), x.p.evaluate(([a, id]) => { const b = document.createElement('button'); b.dataset.a = a; if (id) b.dataset.id = id; document.querySelector('#view').appendChild(b); b.click(); b.remove(); }, [aksi, id])]);
+    return fs.readFileSync(await dl.path(), 'utf8');
+  };
+  let c = await unduh('xc');
+  cek('F2 CSV rekap kas: nama dan kurang ada, kode tidak', /Andini/.test(c) && /"Kurang"/.test(c) && !/"1003"|"1001"|NIM/.test(c), c);
+  c = await unduh('ibu', 'i1');
+  cek('F3 CSV iuran: nama dan kurang ada, kode tidak', /"Andini","Kurang","20000","30000"/.test(c) && !/"1003"|"1001"|NIM/.test(c), c);
+  await x.p.evaluate(() => { window.print = () => { window.__cetak = document.querySelector('#cetak').textContent; }; });
+  await x.p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'xp'; document.querySelector('#view').appendChild(b); b.click(); b.remove(); }); await x.p.waitForFunction(() => window.__cetak, null, { timeout: 4000 }).catch(() => {});
+  c = await x.p.evaluate(() => window.__cetak || '');
+  cek('F4 cetak/PDF: nama ada, kode tidak', /Andini/.test(c) && !kode.test(c), c);
+  await x.p.click('[data-t="anggota"]'); await tenang(x.p);
+  t = await teks(x.p);
+  cek('F5 daftar anggota pengurus tetap menampilkan kode', /1001/.test(t) && /1003/.test(t), t);
+  await keSub(x.p, 'anggota');
+  await x.p.evaluate(() => { navigator.clipboard.writeText = (s) => { window.__salin = s; return Promise.resolve(); }; });
+  await ev(x.p, '[data-a="ksalin"]');
+  c = await x.p.evaluate(() => window.__salin || '');
+  cek('F6 "Salin daftar kode" (alat distribusi kode pengurus) tetap memuat kode', /Andini: 1003/.test(c), c);
   await x.ctx.close();
 
   cek('Z tanpa error halaman', !errs.length, errs.join(' | '));
