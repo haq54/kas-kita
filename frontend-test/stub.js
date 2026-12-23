@@ -121,8 +121,9 @@
         }
         return Promise.resolve(sDoc(p));
       },
-      set: function (d) { store[p] = clone(d); srv[p] = clone(d); saveS(); later(notify); return Promise.resolve(); },
-      delete: function () { delete store[p]; delete srv[p]; saveS(); later(notify); return Promise.resolve(); },
+      // Offline: seperti SDK asli, tulisan tunggal diterapkan lokal, menunggu di antrean, dan baru selesai setelah server menerimanya.
+      set: function (d) { if (!opt.net) { var b = fs.batch(); b.set({ path: p }, d); return b.commit(); } store[p] = clone(d); srv[p] = clone(d); saveS(); later(notify); return Promise.resolve(); },
+      delete: function () { if (!opt.net) { var b = fs.batch(); b.delete({ path: p }); return b.commit(); } delete store[p]; delete srv[p]; saveS(); later(notify); return Promise.resolve(); },
       onSnapshot: function (a, b) {
         var cb = typeof a === 'function' ? a : b; window.__subs.push(p);
         var w = { path: p, kind: 'doc', cb: cb }; watchers.push(w);
