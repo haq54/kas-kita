@@ -123,7 +123,7 @@ const seed = (cfg, extra) => Object.assign({
   const y = await buka('uHost', seed({}, { [R + 'cfg/bayar']: { dompet: 'GoPay', nomor: '0812000111', an: 'Joseph', ts: 1 } }));
   await ev(y.p, '[data-a="rem"]');
   const rt2 = await y.p.locator('#rt').inputValue();
-  cek('F1c ada metode bayar: cara tunai dan transfer, nomor tidak ikut tersalin', /• Tunai: Serahkan pembayaran langsung kepada Bendahara\./.test(rt2) && /• Transfer: [^\n]*"Metode bayar"[^\n]*"Saya sudah bayar"/.test(rt2) && !/0812000111/.test(rt2), rt2);
+  cek('F1c ada metode bayar: cara tunai dan transfer, nomor tidak ikut tersalin', /• Tunai: Serahkan pembayaran langsung kepada Bendahara\./.test(rt2) && /• Transfer: [^\n]*lihat detail pembayaran pada bagian "Metode bayar"[^\n]*"Saya sudah bayar"/.test(rt2) && !/0812000111/.test(rt2), rt2);
   await y.ctx.close();
   const unduh = async (aksi, id) => {
     const [dl] = await Promise.all([x.p.waitForEvent('download', { timeout: 4000 }), x.p.evaluate(([a, id]) => { const b = document.createElement('button'); b.dataset.a = a; if (id) b.dataset.id = id; document.querySelector('#view').appendChild(b); b.click(); b.remove(); }, [aksi, id])]);

@@ -2412,7 +2412,7 @@
         belum.map(function (m, i) {
           return (i + 1) + '. ' + m.nama + ' - kurang ' + rp(m.kurang);
         }).join('\n') + (BAYAR && BAYAR.nomor
-          ? '\n\nPembayaran dapat dilakukan dengan dua cara:\n\n• Tunai: Serahkan pembayaran langsung kepada Bendahara.\n\n• Transfer: Buka aplikasi, lihat nomor rekening pada bagian "Metode bayar", lalu lakukan pembayaran. Setelah itu, tekan "Saya sudah bayar" dan sertakan bukti pembayaran.'
+          ? '\n\nPembayaran dapat dilakukan dengan dua cara:\n\n• Tunai: Serahkan pembayaran langsung kepada Bendahara.\n\n• Transfer: Buka aplikasi, lihat detail pembayaran pada bagian "Metode bayar", lalu lakukan pembayaran. Setelah itu, tekan "Saya sudah bayar" dan sertakan bukti pembayaran.'
           : '\n\nSilakan serahkan pembayaran langsung kepada Bendahara.') + '\n\nTerima kasih.'
       : 'Semua anggota sudah lunas.';
   }
