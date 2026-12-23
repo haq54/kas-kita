@@ -77,7 +77,7 @@
   var isDev = false, devEdit = false, devKuasa = false;
   var KODE = '', RNAMA = '', pesanRoom = '', ROLES = {}, isHost = false, fdb = null, unsubRoles = null;
   // Gerbang akses: dokumen akun/{uid} milik pengguna (status penautan ke anggota) dan penanda pemuatan
-  var AKUN = null, akunMuat = false, rolesMuat = false, unsubAkun = null, uidSebelum = null;
+  var AKUN = null, akunTunda = false, akunMuat = false, rolesMuat = false, unsubAkun = null, uidSebelum = null;
   var roomMulai = false, dataMulai = false, mulaiData = null, mulaiRoomDoc = null;
   var AKUNS = [], TAUTS = {}, unsubAkuns = null, unsubTaut = null;   // pengurus: semua ajuan/akun di room dan peta anggota -> UID yang tertaut
   var ALFABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // tanpa I, O (mirip 1, 0)
@@ -4058,9 +4058,11 @@
       return true;
     }
     if (s === 'menunggu') {
-      v.innerHTML = '<div class="wrap"><div class="card"><h2>Menunggu persetujuan</h2>' +
-        '<p class="sm">Ajuanmu ke room ' + nm + ' sudah terkirim. Pengurus akan memeriksa datamu lalu menautkan akunmu ke daftar anggota. Halaman ini berubah sendiri setelah disetujui.</p>' +
+      v.innerHTML = '<div class="wrap"><div class="card"><h2>' + (akunTunda ? 'Belum terkirim' : 'Menunggu persetujuan') + '</h2>' +
+        '<p class="sm">' + (akunTunda ? 'Ajuanmu ke room ' + nm + ' masih tersimpan di perangkat ini dan menunggu koneksi. Sambungkan internet; halaman ini berubah sendiri setelah terkirim.'
+          : 'Ajuanmu ke room ' + nm + ' sudah terkirim. Pengurus akan memeriksa datamu lalu menautkan akunmu ke daftar anggota. Halaman ini berubah sendiri setelah disetujui.') + '</p>' +
         '<p class="sm">Kode yang kamu isi: <b class="mono">' + esc(AKUN.nim) + '</b></p>' +
+        '<p class="sm">Ajuan tidak bisa disetujui bila kode tidak cocok dengan daftar anggota atau sudah dipakai akun lain. Pastikan kodemu ke pengurus; bila salah, batalkan lalu ajukan ulang.</p>' +
         '<button class="btn ghost" type="button" data-a="ajb">Batalkan ajuan</button>' +
         '<p id="gmsg" class="err"></p></div></div>';
       return true;
@@ -4121,15 +4123,18 @@
     var aktif = AKUNS.filter(function (a) { return a.status === 'terverifikasi'; }).sort(cmp);
     var lain = AKUNS.filter(function (a) { return a.status === 'ditolak' || a.status === 'perlu-ulang'; }).sort(cmp);
     var info = function (a) { return '<b>' + esc(a.namaAkun) + (a.uid === me ? ' (kamu)' : '') + '</b><br><small class="sm">' + esc(a.email) + '</small>'; };
-    var h = '<div class="card"><h2>Ajuan menunggu</h2>' + (menunggu.length ? menunggu.map(function (a) {
+    var sendiri = pengurusKini() && akunMuat && !(AKUN && (AKUN.status === 'terverifikasi' || AKUN.status === 'menunggu'));
+    var h = (sendiri ? '<div class="card"><p class="sm">Akunmu sendiri belum tertaut ke anggota.</p><button class="btn ghost" type="button" data-go="akun">Tautkan akunku</button></div>' : '') +
+      '<div class="card"><h2>Ajuan menunggu</h2>' + (menunggu.length ? menunggu.map(function (a) {
       var cocok = M.filter(function (m) { return m.nim === a.nim && !TAUTS[m.id]; });
-      var aksi;
+      var aksi, dipakai = M.some(function (m) { return m.nim === a.nim && TAUTS[m.id]; });
       if (a.uid === me) aksi = '<p class="sm">Ajuanmu sendiri harus disetujui pengurus lain (Host pembuat room tertaut otomatis saat room dibuat).</p>';
       else if (cocok.length) aksi = '<div class="row">' + cocok.map(function (m) {
         return '<button class="btn sm2" type="button" data-a="tsetuju" data-id="' + esc(a.id) + '" data-m="' + esc(m.id) + '">' +
           (armed === 'ts' + a.id + m.id ? 'Yakin tautkan?' : 'Setujui sebagai ' + esc(m.nama)) + '</button>';
       }).join('') + '</div>';
-      else aksi = '<p class="sm">Tidak ada anggota ber-NIM <b class="mono">' + esc(a.nim) + '</b> yang belum tertaut. Periksa daftar anggota, atau tolak agar pengguna memperbaiki NIM dan mengajukan ulang.</p>';
+      else if (dipakai) aksi = '<p class="sm">Anggota ber-NIM <b class="mono">' + esc(a.nim) + '</b> sudah tertaut ke akun lain. Periksa daftar akun tertaut di bawah, atau tolak ajuan ini.</p>';
+      else aksi = '<p class="sm">Tidak ada anggota ber-NIM <b class="mono">' + esc(a.nim) + '</b>. Periksa daftar anggota, atau tolak agar pengguna memperbaiki NIM dan mengajukan ulang.</p>';
       return '<div class="kv"><span>' + info(a) + '<br><small class="sm">NIM diajukan: <span class="mono">' + esc(a.nim) + '</span></small></span>' +
         (a.uid === me ? '' : '<span class="acts"><button class="btn ghost sm2 del" type="button" data-a="ttolak" data-id="' + esc(a.id) + '">' + (armed === 'tt' + a.id ? 'Yakin?' : 'Tolak') + '</button></span>') +
         '</div>' + aksi;
@@ -4195,15 +4200,17 @@
    *  dan memutus klaim, jadi ajuannya diajukan dari sini. Memakai id #ajn, #aji, #gmsg dan aksi 'ajuan'/'ajb' yang sama dengan gerbang. */
   function kartuTautSaya() {
     var u = auth && auth.currentUser;
-    if (!u || !KODE || isDev || !pengurusKini() || (AKUN && AKUN.status === 'terverifikasi')) return '';
+    if (!u || !KODE || !akunMuat || !pengurusKini() || (AKUN && AKUN.status === 'terverifikasi')) return '';
     var st = AKUN ? AKUN.status : '';
     if (st === 'menunggu') {
-      return '<div class="card"><h2>Penautan akun</h2><p class="sm">Ajuanmu menunggu persetujuan pengurus lain. Sebelum disetujui, kamu belum bisa mencatat kas atau memutus klaim.</p>' +
+      return '<div class="card"><h2>Penautan akun</h2><p class="sm">' + (akunTunda ? 'Ajuanmu belum terkirim: menunggu koneksi.' : 'Ajuanmu menunggu persetujuan pengurus lain.') +
+        (isDev ? '' : ' Sebelum disetujui, kamu belum bisa mencatat kas atau memutus klaim.') + '</p>' +
         '<button class="btn ghost" type="button" data-a="ajb">Batalkan ajuan</button><p id="gmsg" class="sm"></p></div>';
     }
     return '<div class="card"><h2>Tautkan akunmu ke anggota</h2>' +
       '<p class="sm">' + (st === 'ditolak' ? 'Ajuanmu ditolak. Periksa nama dan NIM, lalu ajukan lagi. ' : (st === 'perlu-ulang' ? 'Tautanmu dicabut. Ajukan lagi. ' : '')) +
-      'Akunmu belum tertaut ke data anggota di room ini, jadi kamu belum bisa mencatat kas atau memutus klaim. NIM harus sama dengan NIM di daftar anggota.</p>' +
+      'Akunmu belum tertaut ke data anggota di room ini' + (isDev ? '. Sebagai Dev kamu tetap bisa mencatat; tautan membuat akunmu dikenali sebagai anggota itu.' : ', jadi kamu belum bisa mencatat kas atau memutus klaim.') +
+      ' Isi NIM atau kode anggota persis seperti di daftar anggota.</p>' +
       '<label class="sm" for="ajn">Namamu</label><input id="ajn" autocomplete="name" placeholder="Nama lengkap">' +
       '<label class="sm" for="aji">NIM</label><input id="aji" inputmode="text" autocomplete="off" placeholder="NIM">' +
       '<button class="btn" type="button" data-a="ajuan">Ajukan penautan</button><p id="gmsg" class="sm"></p></div>';
@@ -4317,17 +4324,21 @@
       uidSebelum = uidBaru;
       if (unsubRoles) { unsubRoles(); unsubRoles = null; }
       if (unsubAkun) { unsubAkun(); unsubAkun = null; }
-      ROLES = {}; AKUN = null; akunMuat = false; rolesMuat = false;
+      ROLES = {}; AKUN = null; akunTunda = false; akunMuat = false; rolesMuat = false;
       if (u && db) {
         if (mulaiRoomDoc) mulaiRoomDoc();
         unsubRoles = db.doc('akses/roles').onSnapshot(function (s) {
           ROLES = s.exists ? s.data() : {}; rolesMuat = true;
           terapkanPeran();
         }, function () { ROLES = {}; rolesMuat = true; terapkanPeran(); });   // bukan anggota/pengurus: tidak boleh membaca peran
-        unsubAkun = db.doc('akun/' + u.uid).onSnapshot(function (s) {
-          AKUN = s.exists ? s.data() : null; akunMuat = true;
+        // includeMetadataChanges: ajuan yang masih tertahan di perangkat tidak boleh tampil sebagai "sudah terkirim"
+        var akunLama = null;
+        unsubAkun = db.doc('akun/' + u.uid).onSnapshot({ includeMetadataChanges: true }, function (s) {
+          var d = s.exists ? s.data() : null, tunda = !!(d && s.metadata.hasPendingWrites), tanda = JSON.stringify([d, tunda]);
+          if (akunMuat && tanda === akunLama) return;
+          akunLama = tanda; AKUN = d; akunTunda = tunda; akunMuat = true;
           terapkanPeran();
-        }, function () { AKUN = null; akunMuat = true; terapkanPeran(); });
+        }, function () { AKUN = null; akunTunda = false; akunMuat = true; terapkanPeran(); });
       }
       terapkanPeran();
     });
