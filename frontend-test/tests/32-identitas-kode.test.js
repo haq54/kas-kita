@@ -119,6 +119,12 @@ const seed = (cfg, extra) => Object.assign({
   const rt = await x.p.locator('#rt').inputValue();
   const wa = decodeURIComponent((await x.p.locator('a[href^="https://wa.me/"]').getAttribute('href')).split('text=')[1]);
   cek('F1 pengingat (salin dan WhatsApp): nama dan tunggakan ada, kode tidak', /Andini - kurang Rp/.test(rt) && /Zulfikar - kurang/.test(rt) && !kode.test(rt) && wa === rt, rt);
+  cek('F1b tanpa metode bayar: hanya ajakan bayar tunai, tanpa tombol transfer', /\n\nSilakan serahkan pembayaran langsung kepada Bendahara\.\n\nTerima kasih\.$/.test(rt) && !/Transfer|Saya sudah bayar/.test(rt), rt);
+  const y = await buka('uHost', seed({}, { [R + 'cfg/bayar']: { dompet: 'GoPay', nomor: '0812000111', an: 'Joseph', ts: 1 } }));
+  await ev(y.p, '[data-a="rem"]');
+  const rt2 = await y.p.locator('#rt').inputValue();
+  cek('F1c ada metode bayar: cara tunai dan transfer, nomor tidak ikut tersalin', /• Tunai: Serahkan pembayaran langsung kepada Bendahara\./.test(rt2) && /• Transfer: [^\n]*"Metode bayar"[^\n]*"Saya sudah bayar"/.test(rt2) && !/0812000111/.test(rt2), rt2);
+  await y.ctx.close();
   const unduh = async (aksi, id) => {
     const [dl] = await Promise.all([x.p.waitForEvent('download', { timeout: 4000 }), x.p.evaluate(([a, id]) => { const b = document.createElement('button'); b.dataset.a = a; if (id) b.dataset.id = id; document.querySelector('#view').appendChild(b); b.click(); b.remove(); }, [aksi, id])]);
     return fs.readFileSync(await dl.path(), 'utf8');

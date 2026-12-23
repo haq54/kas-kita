@@ -2411,7 +2411,9 @@
       ? 'Pengingat kas (' + bln(cur()) + '). Yang belum lunas:\n' +
         belum.map(function (m, i) {
           return (i + 1) + '. ' + m.nama + ' - kurang ' + rp(m.kurang);
-        }).join('\n') + (BAYAR && BAYAR.nomor ? '\nMetode bayar: lihat di aplikasi, lalu konfirmasi ke bendahara dengan bukti transfer.' : '') + '\nTerima kasih.'
+        }).join('\n') + (BAYAR && BAYAR.nomor
+          ? '\n\nPembayaran dapat dilakukan dengan dua cara:\n\n• Tunai: Serahkan pembayaran langsung kepada Bendahara.\n\n• Transfer: Buka aplikasi, lihat nomor rekening pada bagian "Metode bayar", lalu lakukan pembayaran. Setelah itu, tekan "Saya sudah bayar" dan sertakan bukti pembayaran.'
+          : '\n\nSilakan serahkan pembayaran langsung kepada Bendahara.') + '\n\nTerima kasih.'
       : 'Semua anggota sudah lunas.';
   }
 
