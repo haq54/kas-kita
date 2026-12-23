@@ -36,7 +36,7 @@ const K = 'K1ROOMAA', R = 'groups/' + K + '/';
   t = await teks();
   cek('3c daftar ajuan: nama, email, NIM', /Citra Lestari/.test(t) && /uNew@mail.test/.test(t) && /Orang Asing/.test(t));
   cek('3c NIM cocok: tombol "Setujui sebagai Citra"', /Setujui sebagai Citra/.test(t));
-  cek('3c NIM tidak cocok: pesan tidak ada anggota ber-NIM 999', /Tidak ada anggota ber-NIM\s+999/.test(t));
+  cek('3c NIM tidak cocok: pesan tidak ada anggota dengan kode 999', /Tidak ada anggota dengan Kode Anggota\s+999/.test(t));
   cek('3c tidak ada tombol setujui untuk NIM 999 maupun anggota yang sudah tertaut (Host)', (await page.locator('[data-a="tsetuju"]').count()) === 1);
 
   await dua('[data-a="tsetuju"]');

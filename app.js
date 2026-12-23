@@ -3518,7 +3518,7 @@
     return '<div class="card"><h2>Label identitas anggota</h2>' +
       '<p class="sm">Nama untuk nomor atau kode tiap anggota di room ini. Bila dikosongkan, dipakai "Kode Anggota".</p>' +
       '<input id="kl" maxlength="20" placeholder="Contoh: NIM, No. Kamar, No. Absen" aria-label="Nama label" autocomplete="off" value="' + esc(isi) + '">' +
-      '<label class="sm" style="display:flex;gap:10px;align-items:flex-start"><input id="kt" type="checkbox" style="width:auto;min-height:0;margin-top:3px"' + (kodeTampil() ? ' checked' : '') + '><span><b>Tampilkan kolom kode anggota</b><br>Matikan untuk kelompok tanpa nomor induk. Kode yang sudah tersimpan tidak dihapus.</span></label>' +
+      '<label class="sm" style="display:flex;gap:10px;align-items:flex-start"><input id="kt" type="checkbox" style="width:auto;min-height:0;margin-top:3px"' + (kodeTampil() ? ' checked' : '') + '><span><b>Tampilkan kolom kode anggota</b><br>Matikan untuk menyembunyikan kode. Kode yang sudah tersimpan tidak dihapus, tetapi anggota yang belum punya kode tidak bisa menautkan akun untuk melihat kas.</span></label>' +
       '<label class="sm">Jumlah digit kode (opsional)<input id="kd" type="number" inputmode="numeric" min="1" max="30" step="1" placeholder="Kosong = tidak diperiksa" value="' + (kodeDigit() || '') + '"></label>' +
       '<label class="sm">Jenis kode<select id="kj">' + [['angka', 'Angka saja'], ['huruf-angka', 'Huruf dan angka'], ['huruf', 'Huruf saja']].map(function (o) {
         return '<option value="' + o[0] + '"' + (kodeJenis() === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -3580,7 +3580,7 @@
       h = (pesanRoom ? '<div class="alert red">' + esc(pesanRoom) + '</div>' : '') +
         (KODE
           ? '<div class="card"><h2>' + esc(RNAMA || 'Room') + '</h2>' +
-              '<p class="sm">Kode room (bagikan ke anggota supaya bisa melihat kas)</p>' +
+              '<p class="sm">Kode room (bagikan ke anggota; mereka perlu menautkan akun untuk melihat kas)</p>' +
               '<p class="big mono">' + esc(KODE) + '</p>' +
               '<div class="row"><button class="btn ghost" type="button" data-a="ckd">Salin kode</button>' +
               '<button class="btn ghost" type="button" data-a="ctl">Salin tautan</button></div>' +
@@ -3732,7 +3732,7 @@
             (hm === 'auto' ? ' Otomatis: saat ini ' + (hematAuto() ? 'aktif' : 'nonaktif') + ' (RAM ' + (navigator.deviceMemory || '?') + ' GB, ' + (navigator.hardwareConcurrency || '?') + ' inti).' : '') + '</p></div>' + kartuMaskotSet();
     } else if (sub === 'tentang') {
       h = '<div class="card"><p><b>Kaskita</b> &middot; versi 5.3</p>' +
-          '<p class="sm">Catatan kas disimpan di server dan bisa dilihat siapa saja yang tahu kode room: nama anggota, ' + (kodeTampil() || M.some(function (m) { return m.nim; }) ? esc(labelKode()) + ', ' : '') + 'dan status bayar. Hanya Host dan bendahara yang bisa mengubahnya. Jaga kode room, dan jangan membagikannya di tempat umum.</p></div>';
+          '<p class="sm">Catatan kas disimpan di server. Nama anggota, ' + (kodeTampil() || M.some(function (m) { return m.nim; }) ? esc(labelKode()) + ', ' : '') + 'dan status bayar hanya bisa dibaca pengurus, anggota yang akunnya sudah tertaut, dan pengelola aplikasi. Yang baru punya kode room hanya bisa melihat nama room. Kas dicatat oleh Host dan bendahara. Tetap bagikan kode room hanya ke kelompokmu.</p></div>';
     }
     $('#view').innerHTML = '<div class="wrap"><div class="shead"><h2>' + (sub ? SET_JUDUL[sub] : 'Pengaturan') +
       '</h2>' + ((KODE || isDev) ? '<button class="lnk" type="button" data-a="sback">&larr; Kembali</button>' : '') + '</div>' + h + '</div>';
@@ -4093,11 +4093,11 @@
       return true;
     }
     // ajukan | ditolak | ulang
-    var info = s === 'ditolak' ? '<div class="alert red">Ajuanmu ditolak. Periksa NIM dan namamu, lalu ajukan ulang.</div>'
+    var info = s === 'ditolak' ? '<div class="alert red">Ajuanmu ditolak. Periksa kode (NIM) dan namamu, lalu ajukan ulang.</div>'
       : s === 'ulang' ? '<div class="alert red">Tautan akunmu ke anggota dicabut pengurus. Ajukan ulang bila perlu.</div>' : '';
     var nim0 = AKUN ? (AKUN.nim || '') : '', nama0 = AKUN ? (AKUN.namaAkun || '') : ((u && u.displayName) || '');
     v.innerHTML = '<div class="wrap">' + info + '<div class="card"><h2>' + nm + '</h2>' +
-      '<p class="sm">Kamu masuk sebagai <b>' + esc((u && u.email) || '') + '</b>. Untuk melihat kas, tautkan akunmu ke datamu di daftar anggota. Isi NIM (atau kode anggota) persis seperti yang didaftarkan pengurus.</p>' +
+      '<p class="sm">Kamu masuk sebagai <b>' + esc((u && u.email) || '') + '</b>. Untuk melihat kas, tautkan akunmu ke datamu di daftar anggota. Isi NIM (atau kode anggota) persis seperti yang didaftarkan pengurus. Belum punya atau belum tahu kodenya? Minta ke pengurus.</p>' +
       '<input id="ajn" placeholder="Nama lengkap" maxlength="100" autocomplete="name" value="' + esc(nama0) + '">' +
       '<input id="aji" placeholder="NIM / kode anggota" maxlength="30" autocomplete="off" value="' + esc(nim0) + '">' +
       '<button class="btn" type="button" data-a="ajuan">Ajukan penautan</button><p id="gmsg" class="err"></p></div></div>';
@@ -4144,6 +4144,14 @@
     db.collection('log').doc().set({ ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: 'anggota', uid: auth.currentUser.uid }).catch(function () {});
     if (isDev) audit(KODE, RNAMA, aksi, ket);
   }
+  /** Kenapa sebagian anggota belum bisa menautkan akun: belum punya kode, atau kolom kodenya disembunyikan. */
+  function catatanKode() {
+    var n = M.filter(function (m) { return m.aktif !== false && !m.nim && !TAUTS[m.id]; }).length;
+    var t = (n ? n + ' anggota belum punya ' + esc(labelKode()) + ', jadi belum bisa menautkan akun. ' : '') +
+      (!kodeTampil() ? 'Kolom kode anggota sedang disembunyikan. Untuk melihat atau mengisi kode, nyalakan lewat Kelola anggota &gt; Label identitas anggota.'
+        : (n ? 'Isi lewat Kelola anggota &gt; Kode anggota, lalu bagikan ke mereka.' : ''));
+    return t ? '<div class="card"><p class="sm">' + t + '</p></div>' : '';
+  }
   function halamanTautan() {
     var me = auth.currentUser ? auth.currentUser.uid : '';
     var cmp = function (x, y) { return String(x.namaAkun || '').localeCompare(String(y.namaAkun || ''), 'id'); };
@@ -4152,7 +4160,7 @@
     var lain = AKUNS.filter(function (a) { return a.status === 'ditolak' || a.status === 'perlu-ulang'; }).sort(cmp);
     var info = function (a) { return '<b>' + esc(a.namaAkun) + (a.uid === me ? ' (kamu)' : '') + '</b><br><small class="sm">' + esc(a.email) + '</small>'; };
     var sendiri = pengurusKini() && akunMuat && !(AKUN && (AKUN.status === 'terverifikasi' || AKUN.status === 'menunggu'));
-    var h = (sendiri ? '<div class="card"><p class="sm">Akunmu sendiri belum tertaut ke anggota.</p><button class="btn ghost" type="button" data-go="akun">Tautkan akunku</button></div>' : '') +
+    var h = (sendiri ? '<div class="card"><p class="sm">Akunmu sendiri belum tertaut ke anggota.</p><button class="btn ghost" type="button" data-go="akun">Tautkan akunku</button></div>' : '') + catatanKode() +
       '<div class="card"><h2>Ajuan menunggu</h2>' + (menunggu.length ? menunggu.map(function (a) {
       var cocok = M.filter(function (m) { return m.nim === a.nim && !TAUTS[m.id]; });
       var aksi, dipakai = M.some(function (m) { return m.nim === a.nim && TAUTS[m.id]; });
@@ -4161,20 +4169,20 @@
         return '<button class="btn sm2" type="button" data-a="tsetuju" data-id="' + esc(a.id) + '" data-m="' + esc(m.id) + '">' +
           (armed === 'ts' + a.id + m.id ? 'Yakin tautkan?' : 'Setujui sebagai ' + esc(m.nama)) + '</button>';
       }).join('') + '</div>';
-      else if (dipakai) aksi = '<p class="sm">Anggota ber-NIM <b class="mono">' + esc(a.nim) + '</b> sudah tertaut ke akun lain. Periksa daftar akun tertaut di bawah, atau tolak ajuan ini.</p>';
-      else aksi = '<p class="sm">Tidak ada anggota ber-NIM <b class="mono">' + esc(a.nim) + '</b>. Periksa daftar anggota, atau tolak agar pengguna memperbaiki NIM dan mengajukan ulang.</p>';
-      return '<div class="kv"><span>' + info(a) + '<br><small class="sm">NIM diajukan: <span class="mono">' + esc(a.nim) + '</span></small></span>' +
+      else if (dipakai) aksi = '<p class="sm">Anggota dengan ' + esc(labelKode()) + ' <b class="mono">' + esc(a.nim) + '</b> sudah tertaut ke akun lain. Periksa daftar akun tertaut di bawah, atau tolak ajuan ini.</p>';
+      else aksi = '<p class="sm">Tidak ada anggota dengan ' + esc(labelKode()) + ' <b class="mono">' + esc(a.nim) + '</b>. Periksa daftar anggota, atau tolak agar pengguna memperbaikinya dan mengajukan ulang.</p>';
+      return '<div class="kv"><span>' + info(a) + '<br><small class="sm">' + esc(labelKode()) + ' diajukan: <span class="mono">' + esc(a.nim) + '</span></small></span>' +
         (a.uid === me ? '' : '<span class="acts"><button class="btn ghost sm2 del" type="button" data-a="ttolak" data-id="' + esc(a.id) + '">' + (armed === 'tt' + a.id ? 'Yakin?' : 'Tolak') + '</button></span>') +
         '</div>' + aksi;
     }).join('') : '<p class="sm">Tidak ada ajuan yang menunggu.</p>') +
-      '<p class="sm">NIM yang diajukan harus sama persis dengan NIM anggota yang dipilih. Bila salah ketik, tolak ajuannya: pengguna memperbaiki lalu mengajukan ulang.</p></div>';
+      '<p class="sm">' + esc(labelKode()) + ' yang diajukan harus sama persis dengan milik anggota yang dipilih. Bila salah ketik, tolak ajuannya: pengguna memperbaiki lalu mengajukan ulang.</p></div>';
     h += '<div class="card"><h2>Akun tertaut</h2>' + (aktif.length ? aktif.map(function (a) {
       return '<div class="kv"><span>' + info(a) + '<br><small class="sm">Anggota: ' + esc(namaAnggota(a.mid)) + '</small></span>' +
         (a.uid === me ? '' : '<span class="acts"><button class="btn ghost sm2 del" type="button" data-a="tcabut" data-id="' + esc(a.id) + '">' + (armed === 'tc' + a.id ? 'Yakin cabut?' : 'Cabut') + '</button></span>') + '</div>';
     }).join('') : '<p class="sm">Belum ada akun yang tertaut.</p>') +
       '<p class="sm">Mencabut tautan membuat akun itu kehilangan akses sampai mengajukan ulang dan disetujui.</p></div>';
     if (lain.length) h += '<div class="card"><h2>Ditolak atau dicabut</h2>' + lain.map(function (a) {
-      return '<div class="kv"><span>' + info(a) + '<br><small class="sm">' + (a.status === 'ditolak' ? 'Ditolak' : 'Dicabut') + ' &middot; NIM ' + esc(a.nim) + '</small></span>' +
+      return '<div class="kv"><span>' + info(a) + '<br><small class="sm">' + (a.status === 'ditolak' ? 'Ditolak' : 'Dicabut') + ' &middot; ' + esc(labelKode()) + ' ' + esc(a.nim) + '</small></span>' +
         '<span class="acts"><button class="btn ghost sm2 del" type="button" data-a="thapus" data-id="' + esc(a.id) + '">' + (armed === 'th2' + a.id ? 'Yakin?' : 'Hapus') + '</button></span></div>';
     }).join('') + '</div>';
     return h + '<p id="tmsg" class="err"></p>';
@@ -4184,7 +4192,7 @@
   function setujuiAjuan(uid, mid) {
     var me = auth.currentUser.uid, a = akunById(uid), m = M.filter(function (x) { return x.id === mid; })[0];
     if (!a || !m || a.status !== 'menunggu' || uid === me) return;
-    if (m.nim !== a.nim) { pesanTautan('NIM anggota tidak sama dengan NIM ajuan.'); return; }
+    if (m.nim !== a.nim) { pesanTautan(labelKode() + ' anggota tidak sama dengan yang diajukan.'); return; }
     if (TAUTS[mid]) { pesanTautan('Anggota itu sudah tertaut ke akun lain.'); return; }
     var b = db.batch();
     b.set(db.doc('akun/' + uid), { uid: a.uid, status: 'terverifikasi', nim: a.nim, namaAkun: a.namaAkun, email: a.email, ts: a.ts, mid: mid, oleh: me });
@@ -4237,11 +4245,11 @@
         '<button class="btn ghost" type="button" data-a="ajb">Batalkan ajuan</button><p id="gmsg" class="sm"></p></div>';
     }
     return '<div class="card"><h2>Tautkan akunmu ke anggota</h2>' +
-      '<p class="sm">' + (st === 'ditolak' ? 'Ajuanmu ditolak. Periksa nama dan NIM, lalu ajukan lagi. ' : (st === 'perlu-ulang' ? 'Tautanmu dicabut. Ajukan lagi. ' : '')) +
+      '<p class="sm">' + (st === 'ditolak' ? 'Ajuanmu ditolak. Periksa nama dan ' + esc(labelKode()) + ', lalu ajukan lagi. ' : (st === 'perlu-ulang' ? 'Tautanmu dicabut. Ajukan lagi. ' : '')) +
       'Akunmu belum tertaut ke data anggota di room ini' + (isDev ? '. Sebagai Dev kamu tetap bisa mencatat; tautan membuat akunmu dikenali sebagai anggota itu.' : ', jadi kamu belum bisa mencatat kas atau memutus klaim.') +
-      ' Isi NIM atau kode anggota persis seperti di daftar anggota.</p>' +
+      ' Isi ' + esc(labelKode()) + ' persis seperti di daftar anggota.</p>' +
       '<label class="sm" for="ajn">Namamu</label><input id="ajn" autocomplete="name" placeholder="Nama lengkap">' +
-      '<label class="sm" for="aji">NIM</label><input id="aji" inputmode="text" autocomplete="off" placeholder="NIM">' +
+      '<label class="sm" for="aji">' + esc(labelKode()) + '</label><input id="aji" inputmode="' + (kodeAngka() ? 'numeric' : 'text') + '" autocomplete="off" maxlength="30" placeholder="' + esc(labelKode()) + '">' +
       '<button class="btn" type="button" data-a="ajuan">Ajukan penautan</button><p id="gmsg" class="sm"></p>' +
       (soloHostKini() ? panduanTunggal() : '') + '</div>';
   }
