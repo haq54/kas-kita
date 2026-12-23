@@ -104,6 +104,17 @@ test('menunggu verifikasi (uP): hanya bisa baca akunnya sendiri', async () => {
   await assertFails(db.collection(P('members')).get());
 });
 
+test('A3: kode room atau kode anggota yang benar saja tidak membuka NIM atau data siapa pun', async () => {
+  // uU hanya tahu kode room; uP sudah mengajukan penautan tetapi belum disetujui
+  for (const uid of ['uU', 'uP']) {
+    const db = ctx(uid);
+    await assertFails(db.collection(P('members')).where('nim', '==', '1').get());
+    for (const col of ['iur', 'ipay', 'iexp', 'exp', 'klaim', 'klaimArsip', 'tautMid']) await assertFails(db.collection(P(col)).get());
+    await assertFails(db.doc(P('akun/uA')).get());
+    await assertFails(db.collection(P('akun')).get());
+  }
+});
+
 test('anggota terverifikasi: baca anggota+NIM, pembayaran semua anggota, cfg, log, peran (keputusan A dan B)', async () => {
   const db = ctx('uA');
   await assertSucceeds(db.collection(P('members')).get());

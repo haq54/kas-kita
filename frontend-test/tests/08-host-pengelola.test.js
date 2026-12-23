@@ -73,7 +73,7 @@ const { fs, BASE, cek, selesai, tenang, tungguTeks, buka, konteks } = require('.
   const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 4000 }).catch(() => null), p.evaluate(() => document.querySelector('[data-a="xc"]').click())]);
   const csv = dl ? fs.readFileSync(await dl.path(), 'utf8') : '';
   const hb = csv.split(/\r?\n/).filter(Boolean).find((x) => /Pengelola/.test(x)) || '';
-  cek('E2 CSV: Host berstatus "Host (Pengelola)", Total ditagih 0, Kurang 0', hb && /^"Budi Santoso",(""|"[^"]*"),"Host \(Pengelola\)","",/.test(hb) && /,"0","0","0","0"/.test(hb), hb);
+  cek('E2 CSV: Host berstatus "Host (Pengelola)", Total ditagih 0, Kurang 0', hb && /^"Budi Santoso","Host \(Pengelola\)","",/.test(hb) && /,"0","0","0","0"/.test(hb), hb);
   cek('E3 CSV: tidak ada "Nonaktif" dan tidak ada "undefined/0000"', !/Nonaktif|undefined|0000-00/.test(csv), csv.slice(0, 300));
   cek('E4 baris CSV: 1 header + 4 baris data (Host + 3)', csv.split(/\r?\n/).filter(Boolean).length === 5);
 

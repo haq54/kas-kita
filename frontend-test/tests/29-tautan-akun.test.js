@@ -85,8 +85,8 @@ const seed = (roles) => ({
   x = await buka('uBen', s);
   await x.p.click('#role'); await tenang(x.p); await ev(x.p, '[data-go="kelola"]'); await ev(x.p, '[data-go="tautan"]');
   t = await teks(x.p);
-  cek('D1 kode tidak ditemukan dibedakan', /Tidak ada anggota ber-NIM 999/.test(t), t);
-  cek('D2 kode sudah tertaut dibedakan', /ber-NIM 3 sudah tertaut ke akun lain/.test(t), t);
+  cek('D1 kode tidak ditemukan dibedakan', /Tidak ada anggota dengan Kode Anggota 999/.test(t), t);
+  cek('D2 kode sudah tertaut dibedakan', /dengan Kode Anggota 3 sudah tertaut ke akun lain/.test(t), t);
   cek('D3 pengurus belum tertaut diarahkan ke form dari halaman Penautan', (await ev(x.p, '#view [data-go="akun"]')) && (await x.p.locator('#aji').count()) === 1);
   await x.ctx.close();
 
