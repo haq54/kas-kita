@@ -1201,3 +1201,25 @@ test('idempotensi: batas ID: 64 karakter diterima, 65 karakter dan karakter di l
   await assertFails(buat('p-' + 'd'.repeat(10) + ':x', 'l-' + 'd'.repeat(10)));   // karakter ':' tidak diizinkan idSah
   await assertSucceeds(buat('p-' + OP, 'l-' + OP));                             // bentuk yang dipakai aplikasi (34 karakter)
 });
+
+// ---------------------------------------------------------------- A2: jalan keluar Host tunggal yang belum tertaut
+test('A2: Host tunggal belum tertaut mengangkat Bendahara, lalu Bendahara menyetujui ajuan Host', async () => {
+  await seed(async (db) => {
+    await db.doc(P('akses/roles')).set({ uHost: 'host', label: {} });
+    await db.doc(P('akun/uHost')).delete();
+    await db.doc(P('tautMid/mHost')).delete();
+    await db.doc(P('akun/uBen')).delete();
+    await db.doc(P('tautMid/mBen')).delete();
+  });
+  const host = ctx('uHost');
+  await assertSucceeds(host.doc(P('akun/uHost')).set(akunMenunggu('uHost', '1')));
+  const setuju = (db, oleh) => {
+    const b = db.batch();
+    b.set(db.doc(P('akun/uHost')), Object.assign(akunMenunggu('uHost', '1'), { status: 'terverifikasi', mid: 'mHost', oleh }));
+    b.set(db.doc(P('tautMid/mHost')), { uid: 'uHost', ts: 1, oleh });
+    return b.commit();
+  };
+  await assertFails(setuju(host, 'uHost'));   // sendirian: tidak bisa menyetujui ajuan sendiri
+  await assertSucceeds(host.doc(P('akses/roles')).set({ uHost: 'host', uBen: 'bendahara', label: {} }));
+  await assertSucceeds(setuju(ctx('uBen'), 'uBen'));
+});
