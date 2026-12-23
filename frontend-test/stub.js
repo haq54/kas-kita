@@ -43,7 +43,8 @@
     return { exists: d !== undefined, data: function () { return d; }, id: p.split('/').pop(), metadata: { fromCache: false, hasPendingWrites: false } };
   }
   function keys(p) { var pre = p + '/'; return Object.keys(store).filter(function (k) { return k.indexOf(pre) === 0 && k.slice(pre.length).indexOf('/') < 0; }); }
-  function sCol(p) { var ks = keys(p); return { docs: ks.map(function (k) { return { id: k.split('/').pop(), data: function () { return store[k]; }, ref: { path: k } }; }), empty: !ks.length, size: ks.length, metadata: { fromCache: !opt.net }, docChanges: function () { return ks.length ? [1] : []; } }; }
+  function colPend(p) { return queue.some(function (b) { return b.ops.some(function (o) { return o[1].indexOf(p + '/') === 0 && o[1].slice(p.length + 1).indexOf('/') < 0; }); }); }
+  function sCol(p) { var ks = keys(p); return { docs: ks.map(function (k) { return { id: k.split('/').pop(), data: function () { return store[k]; }, ref: { path: k }, metadata: { hasPendingWrites: pend(k) } }; }), empty: !ks.length, size: ks.length, metadata: { fromCache: !opt.net, hasPendingWrites: colPend(p) }, docChanges: function () { return ks.length ? [1] : []; } }; }
   function notify() { watchers.slice().forEach(function (w) { w.cb(w.kind === 'doc' ? sDoc(w.path) : sCol(w.path)); }); }
   window.__notify = notify;
   function terapkan(map, o, ketat) {
@@ -156,7 +157,7 @@
         set: function (r, d) { ops.push(['s', r.path, d]); }, update: function (r, d) { ops.push(['u', r.path, d]); }, delete: function (r) { ops.push(['d', r.path]); },
         commit: function () {
           try { var bb = JSON.parse(sessionStorage.getItem('__b') || '[]'); bb.push(ops.map(function (o) { return o[0] + ' ' + o[1]; })); sessionStorage.setItem('__b', JSON.stringify(bb)); } catch (e) {}
-          if (opt.tolak) return Promise.reject(Object.assign(new Error('permission-denied'), { code: 'permission-denied' }));
+          if (opt.tolak || (opt.tolakPath && ops.some(function (o) { return o[1].indexOf(opt.tolakPath) >= 0; }))) return Promise.reject(Object.assign(new Error('permission-denied'), { code: 'permission-denied' }));
           var b = { id: 'b' + (++seq) + '-' + Date.now(), ops: ops.slice(), macet: false };
           ops.forEach(function (o) { terapkan(store, o, true); });
           queue.push(b);

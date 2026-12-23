@@ -109,7 +109,7 @@
   var lf = '';                       // filter riwayat di tab Laporan
   var filt = '';                     // filter status di tab Anggota
   var tertunda = 0;                  // jumlah penyimpanan yang belum dikonfirmasi server
-  var dariCache = {}, staleTimer = null;
+  var dariCache = {}, tundaKol = {}, staleTimer = null;
 
   /* =========================================================
    * BAGIAN 3 · UTIL
@@ -731,9 +731,20 @@
     tombol.disabled = true;
     var kelompok = $('#rta').value === 'kelompok';
     var kodeBaru, periode = $('#rp').value;
-    kodeBebas(5).then(function (kode) {
+    // Percobaan yang terputus (isian sama, < 24 jam) DILANJUTKAN dengan kode yang sama, agar mengulang tidak membuat room kedua.
+    var ingat = 'kk-buat:' + u.uid, tanda = JSON.stringify([nama, periode, kelompok]), lama = null;
+    try { lama = JSON.parse(lsGet(ingat) || 'null'); } catch (e) {}
+    var lanjut = !!lama && lama.tanda === tanda && Date.now() - lama.ts < 86400000;
+    /** true bila langkah itu sudah tercatat di server; percobaan baru tidak perlu memeriksa. */
+    var sudah = function (ref) { return lanjut ? ref.get({ source: 'server' }).then(function (s) { return s.exists; }) : Promise.resolve(false); };
+    var lambat = setTimeout(function () { msg.textContent = 'Masih menunggu server. Bila aplikasi ditutup, isi data yang sama lagi: room tidak akan dobel.'; }, 8000);
+    (lanjut ? Promise.resolve(lama.kode) : kodeBebas(5)).then(function (kode) {
       kodeBaru = kode;
-      var root = fdb.collection('groups').doc(kode), b = fdb.batch();
+      lsSet(ingat, JSON.stringify({ kode: kode, tanda: tanda, ts: lanjut ? lama.ts : Date.now() }));
+      return sudah(fdb.collection('groups').doc(kode));
+    }).then(function (ada) {
+      if (ada) return;
+      var root = fdb.collection('groups').doc(kodeBaru), b = fdb.batch();
       var roles = { label: {} };
       roles[u.uid] = 'host';
       roles.label[u.uid] = u.email || 'Host';
@@ -741,7 +752,8 @@
       b.set(root.collection('akses').doc('pembuat'), { uid: u.uid });        // UID pembuat: hanya terbaca pengurus
       b.set(root.collection('akses').doc('roles'), roles);
       return b.commit();
-    }).then(function () {
+    }).then(function () { return sudah(ruang(kodeBaru).doc('akun/' + u.uid)); }).then(function (ada) {
+      if (ada) return;
       // Host pembuat menautkan dirinya ke anggota BARU yang dibuat di batch yang sama (keputusan C); dokumen roles sudah ada.
       var r = ruang(kodeBaru), b2 = fdb.batch(), ts = Date.now(), mref = r.collection('members').doc(), mid = mref.id;
       var namaHost = (u.displayName || (u.email || '').split('@')[0] || 'Host').trim().slice(0, 100) || 'Host';
@@ -751,13 +763,15 @@
       b2.set(r.doc('akun/' + u.uid), { uid: u.uid, status: 'terverifikasi', nim: '', namaAkun: namaHost, email: u.email, ts: ts, mid: mid, oleh: u.uid });
       b2.set(r.doc('tautMid/' + mid), { uid: u.uid, ts: ts, oleh: u.uid });
       return b2.commit();
-    }).then(function () {
+    }).then(function () { return sudah(ruang(kodeBaru).doc('cfg/main')); }).then(function (ada) {
+      if (ada) return;
       var r = ruang(kodeBaru), b3 = fdb.batch();
       b3.set(r.doc('cfg/main'), { base: nomAwal, naik: [], periode: periode, tipeAnggota: kelompok ? 'kelompok' : 'individu' });
       b3.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama + ' (nominal ' + rp(nomAwal) + ')', uid: u.uid });
       return b3.commit();
-    }).then(function () { pilihRoom(kodeBaru, nama); })
+    }).then(function () { clearTimeout(lambat); lsSet(ingat, ''); pilihRoom(kodeBaru, nama); })
       .catch(function () {
+        clearTimeout(lambat);
         tombol.disabled = false;
         msg.className = 'err';
         msg.textContent = 'Gagal membuat room. Cek internet dan coba lagi.';
@@ -1904,7 +1918,8 @@
     var info = '<p class="sm">Dompet digital: <b>' + esc(BAYAR.dompet) + '</b>' + (BAYAR.an ? ' \u00b7 a.n. ' + esc(BAYAR.an) : '') +
       '<br>Terakhir diubah ' + esc(lalu(BAYAR.ts)) + '</p>';
     var kl = klaimSaya();
-    if (kl) h += '<div class="alert">Menunggu konfirmasi bendahara: <b>' + rp(kl.jumlah) + '</b> (tgl ' + esc(kl.tgl) + '). Kasmu tercatat setelah disetujui.</div>';
+    if (kl && kl.tunda) h += '<div class="alert">Klaimmu belum terkonfirmasi server: <b>' + rp(kl.jumlah) + '</b> (tgl ' + esc(kl.tgl) + '). Sambungkan internet; akan terkirim sendiri, jangan kirim ulang.</div>';
+    else if (kl) h += '<div class="alert">Menunggu konfirmasi bendahara: <b>' + rp(kl.jumlah) + '</b> (tgl ' + esc(kl.tgl) + '). Kasmu tercatat setelah disetujui.</div>';
     var LANGKAH = [
       ['Pastikan tujuannya benar', 'Cocokkan nama dompet dan nama pemilik dengan yang diumumkan bendahara. Kalau ada yang berbeda, jangan transfer dulu dan tanyakan langsung ke bendahara.'],
       ['Simpan bukti pembayaran', 'Setelah transfer, screenshot bukti pembayarannya dan simpan sampai kasmu tercatat di aplikasi.'],
@@ -4259,10 +4274,14 @@
     }
   }
 
-  /** Tampilkan peringatan bila data yang terlihat masih dari simpanan HP dan server belum terjangkau. */
+  /** Tampilkan peringatan bila data yang terlihat masih dari simpanan HP, atau ada perubahan yang belum diterima server. */
   function cekStale() {
     var dariHP = Object.keys(dariCache).some(function (k) { return dariCache[k]; });
-    if (!dariHP) { clearTimeout(staleTimer); staleTimer = null; $('#stale').hidden = true; return; }
+    var tunda = Object.keys(tundaKol).some(function (k) { return tundaKol[k]; });
+    if (!dariHP && !tunda) { clearTimeout(staleTimer); staleTimer = null; $('#stale').hidden = true; return; }
+    var teks = tunda ? 'Ada perubahan yang belum terkonfirmasi server. Jangan input ulang; akan terkirim sendiri saat tersambung.'
+      : 'Menampilkan data yang tersimpan di HP. Belum tersambung ke server, jadi angkanya mungkin belum yang terbaru.';
+    if ($('#stale').textContent !== teks) $('#stale').textContent = teks;
     if ($('#stale').hidden && !staleTimer) staleTimer = setTimeout(function () { staleTimer = null; $('#stale').hidden = false; }, 4000);
   }
 
@@ -4271,6 +4290,7 @@
     var pertama = true;
     (query || db.collection(koleksi)).onSnapshot({ includeMetadataChanges: true }, function (s) {
       dariCache[koleksi] = !!s.metadata.fromCache;
+      tundaKol[koleksi] = !!s.metadata.hasPendingWrites;
       cekStale();
       var ambil = function () { simpanData(s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })); };
       if (pertama) { pertama = false; ambil(); tandaiMuat(); return; }
@@ -4406,10 +4426,15 @@
     var klaimPertama = true;
     // Rules: hanya pengurus/Dev yang boleh membaca semua klaim; anggota hanya klaim miliknya (query wajib difilter uid)
     var qKlaim = (pengurusKini() || isDev) ? db.collection('klaim') : db.collection('klaim').where('uid', '==', auth.currentUser.uid);
-    qKlaim.onSnapshot(function (sn) {
-      K = sn.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (x) { return x.status === 'pending'; });
+    var klaimLama = '';
+    // includeMetadataChanges: klaim yang masih tertahan di perangkat tidak boleh tampil sebagai sudah sampai ke bendahara
+    qKlaim.onSnapshot({ includeMetadataChanges: true }, function (sn) {
+      K = sn.docs.map(function (d) { return Object.assign({ id: d.id }, d.data(), { tunda: !!(d.metadata && d.metadata.hasPendingWrites) }); })
+        .filter(function (x) { return x.status === 'pending'; });
+      var tanda = K.map(function (x) { return x.id + x.ts + x.tunda; }).join('|'), sama = tanda === klaimLama;
+      klaimLama = tanda;
       if (klaimPertama) { klaimPertama = false; if (tab === 'home') fill(); return; }
-      if (!sn.docChanges().length) return;
+      if (sama && !sn.docChanges().length) return;
       if (tab === 'home') fill();
     }, function () { K = []; });   // aturan lama belum mengenal koleksi ini: tampil kosong
     if (pengurusKini() || isDev) fdb.collection('groups').doc(KODE).collection('klaimArsip').orderBy('putus', 'desc').limit(100).onSnapshot(function (sn) {
