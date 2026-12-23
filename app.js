@@ -957,7 +957,7 @@
   function hitung(m) { return IU.hitung(CFG, m, P, X, cur()); }   // rumus di iuran.js
 
   function derive() {
-    D = M.map(function (m) { return Object.assign({}, m, hitung(m)); });
+    D = M.map(function (m) { return Object.assign({}, m, { mulai: IU.mulaiEfektif(CFG, m) }, hitung(m)); });
   }
 
   /* =========================================================

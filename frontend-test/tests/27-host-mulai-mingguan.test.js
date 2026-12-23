@@ -38,6 +38,17 @@ async function buat(br, periode, jenis) {
   const baris = await x.p.locator('.rekap tr:not(.kepala)').count();
   cek('3 Laporan: enam minggu, tanpa NaN/undefined', baris === 6 && !/NaN|undefined/.test(lap), baris + ' | ' + lap.replace(/\n+/g, ' | ').slice(0, 300));
   cek('4 tanpa galat JavaScript', x.errs.length === 0, x.errs.join(' || '));
+  // 7: room lama (mulai tersimpan 'YYYY-MM') dibaca benar tanpa menulis ulang data
+  await x.p.evaluate((d) => {
+    const s = JSON.parse(sessionStorage.getItem('__st'));
+    s['groups/' + d.kode + '/members/' + d.mid].mulai = d.bulan;
+    sessionStorage.setItem('__st', JSON.stringify(s));
+  }, x.d);
+  await x.p.reload(); await tenang(x.p);
+  await x.p.click('text=Laporan'); await tenang(x.p);
+  const lama = await x.p.locator('.rekap').innerText();
+  const simpan = await x.p.evaluate((d) => window.__store['groups/' + d.kode + '/members/' + d.mid].mulai, x.d);
+  cek('7 data lama: tanpa NaN, data tersimpan tetap YYYY-MM', !/NaN|undefined/.test(lama) && simpan === x.d.bulan, simpan + ' | ' + lama.replace(/\n+/g, ' | ').slice(0, 200));
   await x.ctx.close();
 
   x = await buat(br, 'bulan', 'individu');
