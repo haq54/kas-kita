@@ -1757,7 +1757,7 @@
       '</div>';
   }
 
-  /** Kartu "Metode bayar": nomor baru tampil setelah tiga lapis pengingat. */
+  /** Kartu "Metode pembayaran": nomor baru tampil setelah tiga lapis pengingat. */
   /* ----- BAGIAN 7.2 · KLAIM BAYAR: anggota mengirim "Saya sudah bayar" + bukti; pengurus menyetujui atau menolak ----- */
   /** Host yang menjadi satu-satunya pengurus (boleh memutuskan klaim dan mencatat pembayarannya sendiri, keputusan D). */
   function soloHostKini() {
@@ -1920,16 +1920,16 @@
 
   function kartuBayar() {
     if (!BAYAR || !BAYAR.nomor) {
-      return isHost ? '<div class="card c-bayar"><h2>Metode bayar</h2><p class="sm">Belum diatur. Atur di Pengaturan &gt; Kelola room &gt; Metode bayar.</p></div>' : '';
+      return isHost ? '<div class="card c-bayar"><h2>Metode pembayaran</h2><p class="sm">Belum diatur. Atur di Pengaturan &gt; Kelola room &gt; Metode pembayaran.</p></div>' : '';
     }
-    var l = bayarLangkah, h = '<div class="card c-bayar"><h2>Metode bayar</h2>';
-    var info = '<p class="sm">Dompet digital: <b>' + esc(BAYAR.dompet) + '</b>' + (BAYAR.an ? ' \u00b7 a.n. ' + esc(BAYAR.an) : '') +
+    var l = bayarLangkah, h = '<div class="card c-bayar"><h2>Metode pembayaran</h2>';
+    var info = '<p class="sm">Metode pembayaran: <b>' + esc(BAYAR.dompet) + '</b>' + (BAYAR.an ? ' \u00b7 a.n. ' + esc(BAYAR.an) : '') +
       '<br>Terakhir diubah ' + esc(lalu(BAYAR.ts)) + '</p>';
     var kl = klaimSaya();
     if (kl && kl.tunda) h += '<div class="alert">Klaimmu belum terkonfirmasi server: <b>' + rp(kl.jumlah) + '</b> (tgl ' + esc(kl.tgl) + '). Sambungkan internet; akan terkirim sendiri, jangan kirim ulang.</div>';
     else if (kl) h += '<div class="alert">Menunggu konfirmasi bendahara: <b>' + rp(kl.jumlah) + '</b> (tgl ' + esc(kl.tgl) + '). Kasmu tercatat setelah disetujui.</div>';
     var LANGKAH = [
-      ['Pastikan tujuannya benar', 'Cocokkan nama dompet dan nama pemilik dengan yang diumumkan bendahara. Kalau ada yang berbeda, jangan transfer dulu dan tanyakan langsung ke bendahara.'],
+      ['Pastikan tujuannya benar', 'Cocokkan nama bank atau dompet digital dan nama pemilik dengan yang diumumkan bendahara. Kalau ada yang berbeda, jangan transfer dulu dan tanyakan langsung ke bendahara.'],
       ['Simpan bukti pembayaran', 'Setelah transfer, screenshot bukti pembayarannya dan simpan sampai kasmu tercatat di aplikasi.'],
       ['Konfirmasi ke bendahara', 'Kirim atau tunjukkan bukti itu langsung ke bendahara. Kas baru tercatat setelah bendahara mengonfirmasi, jadi jangan menganggap sudah lunas sebelum itu.']
     ];
@@ -2309,19 +2309,19 @@
   function samar(n) { n = String(n || ''); return '…' + n.slice(-3); }   // nomor tidak boleh bocor ke Riwayat
   function simpanBayar() {
     var d = ($('#bd').value || '').trim(), n = ($('#bn').value || '').replace(/\D/g, ''), an = ($('#ba').value || '').trim(), msg = $('#bmsg');
-    if (!d || n.length < 5) { msg.textContent = 'Isi nama dompet dan nomor (minimal 5 angka).'; return; }
+    if (!d || n.length < 5) { msg.textContent = 'Isi nama bank atau dompet digital dan nomor pembayaran (minimal 5 angka).'; return; }
     if (BAYAR && BAYAR.dompet === d && BAYAR.nomor === n && (BAYAR.an || '') === an) { msg.textContent = 'Tidak ada yang berubah.'; return; }
     msg.textContent = '';
     var lama = BAYAR && BAYAR.nomor ? BAYAR.dompet + ' ' + samar(BAYAR.nomor) + ' menjadi ' : '';
     bayarLangkah = 0;
     simpan(function (b) { b.set(db.doc('cfg/bayar'), { dompet: d, nomor: n, an: an, ts: Date.now() }); },
-      lama ? 'Ubah metode bayar' : 'Atur metode bayar', lama + d + ' ' + samar(n));
+      lama ? 'Ubah metode pembayaran' : 'Atur metode pembayaran', lama + d + ' ' + samar(n));
   }
   function hapusBayar() {
     if (!BAYAR || !arm('bhap')) return;
     var d = BAYAR.dompet;
     bayarLangkah = 0;
-    simpan(function (b) { b.delete(db.doc('cfg/bayar')); }, 'Hapus metode bayar', d);
+    simpan(function (b) { b.delete(db.doc('cfg/bayar')); }, 'Hapus metode pembayaran', d);
   }
 
   /** Anggota yang tadinya lunas (termasuk bayar di muka) pada suatu periode, tetapi jadi kurang bila daftar kenaikan diganti menjadi naikBaru. */
@@ -2412,7 +2412,7 @@
         belum.map(function (m, i) {
           return (i + 1) + '. ' + m.nama + ' - kurang ' + rp(m.kurang);
         }).join('\n') + (BAYAR && BAYAR.nomor
-          ? '\n\nPembayaran dapat dilakukan dengan dua cara:\n\n• Tunai: Serahkan pembayaran langsung kepada Bendahara.\n\n• Transfer: Buka aplikasi, lihat detail pembayaran pada bagian "Metode bayar", lalu lakukan pembayaran. Setelah itu, tekan "Saya sudah bayar" dan sertakan bukti pembayaran.'
+          ? '\n\nPembayaran dapat dilakukan dengan dua cara:\n\n• Tunai: Serahkan pembayaran langsung kepada Bendahara.\n\n• Transfer: Buka aplikasi, lihat detail pembayaran pada bagian "Metode pembayaran", lalu lakukan pembayaran. Setelah itu, tekan "Saya sudah bayar" dan sertakan bukti pembayaran.'
           : '\n\nSilakan serahkan pembayaran langsung kepada Bendahara.') + '\n\nTerima kasih.'
       : 'Semua anggota sudah lunas.';
   }
@@ -3268,7 +3268,7 @@
    * Sub-bagian: 13.1 gaya UI, 13.2 mode hemat.
    * Catatan: layar Pengaturan itu sendiri (fSet) ada di BAGIAN 14.
    * ========================================================= */
-  var SET_JUDUL = { tautan: 'Penautan akun', akun: 'Akun', room: 'Room', pengurus: 'Pengurus', anggota: 'Kelola anggota', iuran: 'Nominal kas', data: 'Cadangan data', tampilan: 'Tampilan', tentang: 'Tentang', semua: 'Semua room', bayar: 'Metode bayar', fitur: 'Fitur room', kelola: 'Kelola room', tambah: 'Tambah room' };
+  var SET_JUDUL = { tautan: 'Penautan akun', akun: 'Akun', room: 'Room', pengurus: 'Pengurus', anggota: 'Kelola anggota', iuran: 'Nominal kas', data: 'Cadangan data', tampilan: 'Tampilan', tentang: 'Tentang', semua: 'Semua room', bayar: 'Metode pembayaran', fitur: 'Fitur room', kelola: 'Kelola room', tambah: 'Tambah room' };
   /* halaman yang dibuka dari folder "Kelola room" (tombol Kembali menuju folder itu) */
   var KELOLA_ISI = ['fitur', 'pengurus', 'tautan', 'bayar', 'anggota', 'iuran', 'data'];
   var TEMA = ['auto', 'light', 'dark', 'sage-light', 'sage-dark', 'hitam', 'biru', 'mawar', 'eukaliptus', 'nordik'];
@@ -3542,7 +3542,7 @@
       var it = [['akun', 'Akun', u0 ? esc(u0.email || 'Sudah masuk') : 'Belum masuk'],
                 ['room', 'Room', KODE ? ((RNAMA || '') + ' · ' + KODE) : 'Masuk atau buat room']];
       if (isDev) it.push(['semua', 'Semua room', 'Khusus Dev: lihat dan masuk ke room mana pun']);
-      if (isHost || canEdit) it.push(['kelola', 'Kelola room', jmlMenunggu() ? jmlMenunggu() + ' ajuan penautan menunggu' : (isHost ? 'Fitur, pengurus, penautan akun, metode bayar, dan anggota' : 'Penautan akun, anggota, dan nominal kas')]);
+      if (isHost || canEdit) it.push(['kelola', 'Kelola room', jmlMenunggu() ? jmlMenunggu() + ' ajuan penautan menunggu' : (isHost ? 'Fitur, pengurus, penautan akun, metode pembayaran, dan anggota' : 'Penautan akun, anggota, dan nominal kas')]);
       it.push(['tampilan', 'Tampilan', 'Gaya UI, tema warna, ukuran teks, dan mode hemat']);
       it.push(['tentang', 'Tentang', 'Versi dan privasi']);
       h = menuSet(it);
@@ -3551,7 +3551,7 @@
       if (isHost) ik.push(['fitur', 'Fitur room', ff.kas && ff.iuran ? 'Kas dan ' + NAMA_IB : (ff.iuran ? NAMA_IB : 'Kas')]);
       if (isHost) ik.push(['pengurus', 'Pengurus', 'Bendahara dan Host']);
       if (canEdit) ik.push(['tautan', 'Penautan akun', jmlMenunggu() ? jmlMenunggu() + ' ajuan menunggu persetujuan' : 'Setujui akun yang mengajukan diri sebagai anggota']);
-      if (isHost) ik.push(['bayar', 'Metode bayar', BAYAR && BAYAR.nomor ? BAYAR.dompet + ' \u00b7 sudah diatur' : 'Nomor dompet digital untuk kas']);
+      if (isHost) ik.push(['bayar', 'Metode pembayaran', BAYAR && BAYAR.nomor ? BAYAR.dompet + ' \u00b7 sudah diatur' : 'Bank atau dompet digital untuk kas']);
       if (canEdit) {
         ik.push(['anggota', 'Kelola anggota', 'Tambah dan impor anggota']);
         if (ff.kas) ik.push(['iuran', 'Nominal kas', 'Sekarang ' + rp(nominal(cur())) + (KELOMPOK() ? ' per orang' : '') + ' per ' + SATUAN()]);
@@ -3634,11 +3634,11 @@
             '<button class="btn" type="button" data-a="fsim">Simpan</button><p id="fmsg" class="err"></p></div>';
     } else if (sub === 'bayar') {
       var B = BAYAR || {};
-      h = '<div class="card"><h2>Metode bayar</h2>' +
-            '<p class="sm">Nomor dompet digital tempat anggota membayar. Sebaiknya satu dompet khusus kas, bukan nomor HP utama. Anggota baru melihat nomornya setelah membaca tiga pengingat. Nomor tidak dicantumkan di Riwayat. Hanya Host yang bisa mengubah.</p>' +
-            '<input id="bd" list="bdl" placeholder="Nama dompet digital (mis. Dana)" maxlength="30" autocomplete="off" value="' + esc(B.dompet || '') + '">' +
-            '<datalist id="bdl"><option value="Dana"><option value="OVO"><option value="GoPay"><option value="ShopeePay"><option value="LinkAja"></datalist>' +
-            '<input id="bn" inputmode="numeric" placeholder="Nomor" maxlength="30" autocomplete="off" value="' + esc(B.nomor || '') + '">' +
+      h = '<div class="card"><h2>Metode pembayaran</h2>' +
+            '<p class="sm">Nomor pembayaran (bank atau dompet digital) tempat anggota membayar. Sebaiknya yang khusus untuk kas, bukan milik pribadi sehari-hari. Anggota baru melihat nomornya setelah membaca tiga pengingat. Nomor tidak dicantumkan di Riwayat. Hanya Host yang bisa mengubah.</p>' +
+            '<input id="bd" list="bdl" placeholder="Nama bank atau dompet digital (mis. BCA, Dana)" maxlength="30" autocomplete="off" value="' + esc(B.dompet || '') + '">' +
+            '<datalist id="bdl"><option value="BCA"><option value="BRI"><option value="BNI"><option value="Mandiri"><option value="Dana"><option value="OVO"><option value="GoPay"><option value="ShopeePay"><option value="LinkAja"></datalist>' +
+            '<input id="bn" inputmode="numeric" placeholder="Nomor pembayaran" maxlength="30" autocomplete="off" value="' + esc(B.nomor || '') + '">' +
             '<input id="ba" placeholder="Atas nama (disarankan, supaya anggota bisa mencocokkan)" maxlength="60" autocomplete="off" value="' + esc(B.an || '') + '">' +
             '<div class="row"><button class="btn" type="button" data-a="bsim">Simpan</button>' +
             (BAYAR ? '<button class="btn ghost del" type="button" data-a="bhap">' + (armed === 'bhap' ? 'Yakin hapus?' : 'Hapus') + '</button>' : '') + '</div>' +

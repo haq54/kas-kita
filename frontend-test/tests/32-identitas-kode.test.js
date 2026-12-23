@@ -123,8 +123,34 @@ const seed = (cfg, extra) => Object.assign({
   const y = await buka('uHost', seed({}, { [R + 'cfg/bayar']: { dompet: 'GoPay', nomor: '0812000111', an: 'Joseph', ts: 1 } }));
   await ev(y.p, '[data-a="rem"]');
   const rt2 = await y.p.locator('#rt').inputValue();
-  cek('F1c ada metode bayar: cara tunai dan transfer, nomor tidak ikut tersalin', /• Tunai: Serahkan pembayaran langsung kepada Bendahara\./.test(rt2) && /• Transfer: [^\n]*lihat detail pembayaran pada bagian "Metode bayar"[^\n]*"Saya sudah bayar"/.test(rt2) && !/0812000111/.test(rt2), rt2);
+  cek('F1c ada metode bayar: cara tunai dan transfer, nomor tidak ikut tersalin', /• Tunai: Serahkan pembayaran langsung kepada Bendahara\./.test(rt2) && /• Transfer: [^\n]*lihat detail pembayaran pada bagian "Metode pembayaran"[^\n]*"Saya sudah bayar"/.test(rt2) && !/0812000111/.test(rt2), rt2);
   await y.ctx.close();
+  /* G: bank dan dompet digital sama-sama tampil, tanpa istilah yang mengunci ke dompet */
+  for (const nama of ['GoPay', 'BCA']) {
+    const z = await buka('uA', seed({}, { [R + 'cfg/bayar']: { dompet: nama, nomor: '1234567890', an: 'Joseph', ts: 1 } }));
+    let k = await z.p.locator('.c-bayar').innerText();
+    cek('G1 ' + nama + ': kartu anggota netral', /Metode pembayaran: /.test(k) && k.indexOf(nama) > -1 && !/dompet|rekening/i.test(k), k);
+    await ev(z.p, '[data-a="byb"]');
+    k = await z.p.locator('.c-bayar').innerText();
+    cek('G2 ' + nama + ': pengingat pertama menyebut bank atau dompet digital', /nama bank atau dompet digital/.test(k), k);
+    await ev(z.p, '[data-a="byn"]'); await ev(z.p, '[data-a="byn"]');
+    await z.p.check('#bysetuju'); await ev(z.p, '[data-a="byn"]');
+    k = await z.p.locator('.c-bayar').innerText();
+    cek('G3 ' + nama + ': nomor tampil dengan nama penyedia', k.indexOf('Nomor ' + nama) > -1 && /1234567890/.test(k) && !/rekening/i.test(k), k);
+    await z.ctx.close();
+  }
+  const w = await buka('uHost', seed());
+  await keSub(w.p, 'bayar');
+  let st = await teks(w.p);
+  cek('G4 pengaturan: keterangan dan isian mendukung bank dan dompet digital',
+    /Metode pembayaran/.test(st) && /bank atau dompet digital/.test(st) && (await w.p.locator('#bd').getAttribute('placeholder')).indexOf('bank atau dompet digital') > -1 && (await w.p.locator('#bn').getAttribute('placeholder')) === 'Nomor pembayaran', st);
+  await ev(w.p, '[data-a="bsim"]');
+  st = await w.p.locator('#bmsg').innerText();
+  cek('G5 pesan isian kosong netral', st === 'Isi nama bank atau dompet digital dan nomor pembayaran (minimal 5 angka).', st);
+  await w.p.fill('#bd', 'BCA'); await w.p.fill('#bn', '1234567890'); await ev(w.p, '[data-a="bsim"]');
+  const simpanan = await w.p.evaluate((k) => window.__store[k], R + 'cfg/bayar');
+  cek('G6 bank tersimpan dengan struktur data yang sama', !!simpanan && Object.keys(simpanan).sort().join() === 'an,dompet,nomor,ts' && simpanan.dompet === 'BCA', JSON.stringify(simpanan));
+  await w.ctx.close();
   const unduh = async (aksi, id) => {
     const [dl] = await Promise.all([x.p.waitForEvent('download', { timeout: 4000 }), x.p.evaluate(([a, id]) => { const b = document.createElement('button'); b.dataset.a = a; if (id) b.dataset.id = id; document.querySelector('#view').appendChild(b); b.click(); b.remove(); }, [aksi, id])]);
     return fs.readFileSync(await dl.path(), 'utf8');
