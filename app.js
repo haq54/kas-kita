@@ -2758,7 +2758,7 @@
       var h0 = hitung(m), h1 = hitung(Object.assign({}, m, { jumlah: baru }));
       if (h0.tagih !== h1.tagih) {
         sjTunda = kk;
-        msg.textContent = 'Ini mengubah tagihan periode yang sudah berjalan: total ' + rp(h0.tagih) + ' menjadi ' + rp(h1.tagih) + '. Ketuk Simpan jumlah sekali lagi untuk melanjutkan.';
+        msg.textContent = 'Ini mengubah tagihan periode yang sudah berjalan: total ' + rp(h0.tagih) + ' menjadi ' + rp(h1.tagih) + '. Status lunas, uang di muka, dan rekap periode sebelumnya ikut dihitung ulang. Uang tercatat dan saldo tidak berubah. Ketuk Simpan jumlah sekali lagi untuk melanjutkan.';
         return;
       }
     }
