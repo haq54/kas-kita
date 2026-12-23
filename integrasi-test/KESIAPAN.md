@@ -12,3 +12,9 @@
 Tidak tercakup: login Google sungguhan, HP sungguhan (Chrome Android, Safari iOS), jaringan seluler, data produksi.
 
 `STUB=1 node kesiapan.test.js` (server statis di port 8765) hanya untuk memeriksa langkah UI tanpa Emulator; Rules tidak ditegakkan.
+
+## Hutang tes
+
+| Sejak | Yang belum diuji | Catatan |
+|---|---|---|
+| 2026-12-23 | Safari di iPhone (masuk Google, tautkan akun, catat pembayaran) | Pemilik menyatakan tes lain di HP sudah aman; belum ada hasil untuk iPhone |
