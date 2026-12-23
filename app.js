@@ -512,8 +512,8 @@
   function cocokCari(m, f) {
     return !f || m.nama.toLowerCase().indexOf(f) > -1 || (kodeTampil() && String(m.nim || '').toLowerCase().indexOf(f) > -1);
   }
-  function subKode(m) { return kodeTampil() ? '<small>' + esc(m.nim || 'tanpa ' + labelKode()) + '</small>' : ''; }
-  function phCari() { return esc(kodeTampil() ? 'Cari nama atau ' + labelKode() : 'Cari nama'); }
+  function subKode(m) { return kodeTampil() ? '<small>' + esc(m.nim ? labelKode() + ' ' + m.nim : 'tanpa ' + labelKode()) + '</small>' : ''; }
+  function phCari() { return esc(kodeTampil() ? 'Cari nama / ' + (labelKode().length > 8 ? 'kode' : labelKode()) : 'Cari nama'); }   /* label panjang terpotong di HP */
   function opsiUrutKode() { return kodeTampil() ? '<option value="nim">' + esc('Urut ' + labelKode()) + '</option>' : ''; }
   function urutDipakai() { return sortBy === 'nim' && !kodeTampil() ? 'nama' : sortBy; }
 
@@ -1172,7 +1172,7 @@
   }
 
   /* ----- BAGIAN 6.2 · Kotak sapaan (header) ----- */
-  function labelPeran() { return isDev ? 'Dev' : isHost ? 'Host' : canEdit ? 'Bendahara' : 'Tamu'; }
+  function labelPeran() { return isDev ? 'Dev' : isHost ? 'Host' : canEdit ? 'Bendahara' : akuId() ? 'Anggota' : 'Tamu'; }
   /** Identitas anggota = hasil penautan yang disetujui pengurus (dokumen akun/{uid} di server), BUKAN pilihan di LocalStorage. */
   function akuId() { return AKUN && AKUN.status === 'terverifikasi' ? (AKUN.mid || '') : ''; }
   function nickAku() { return KODE ? (lsGet('kk-nick-' + KODE) || '') : ''; }
@@ -1731,7 +1731,7 @@
           '<div><span class="lab out">Keluar</span><div class="mono">' + rp(keluar) + '</div></div>' +
         '</div>' +
       '</div>';
-    $('#sum').innerHTML = bantu + (tamu ? kartuSaya() : '') + kartuSaldo +
+    $('#sum').innerHTML = bantu + (tamu ? kartuSaya() : '') + kartuAwal() + kartuSaldo +
       (tamu ? '' : belum.length
         ? '<div class="alert red tung">' + belum.length + ' anggota belum lunas &middot; total tunggakan ' + rp(tunggakan) + '. Lihat tab Anggota.</div>'
         : '<div class="alert green">Semua anggota aktif sudah lunas sampai ' + bln(cur()) + '.</div>') +
@@ -1755,6 +1755,18 @@
       '<div class="card"><h2>Pengeluaran terakhir</h2>' +
         (pengeluaran || '<p class="sm">Belum ada pengeluaran.</p>') +
       '</div>';
+  }
+
+  /** Room yang belum punya anggota selain pengurus itu sendiri: tunjukkan apa yang dilakukan lebih dulu. */
+  function kartuAwal() {
+    if (!canEdit || isDev || !D.length) return '';
+    var lain = D.filter(function (m) { return m.id !== akuId() && !isPengelola(m); });
+    if (lain.length) return '';
+    return '<div class="card c-awal"><h2>Langkah awal</h2>' +
+      '<p class="sm">1. Tambahkan anggota beserta ' + esc(labelKode()) + ' mereka.<br>' +
+      '2. Bagikan kode room <b class="mono">' + esc(KODE) + '</b> ke anggota supaya mereka menautkan akun.<br>' +
+      '3. Setujui ajuan mereka di Pengaturan &gt; Kelola room &gt; Penautan akun.</p>' +
+      '<button class="btn" type="button" data-a="kel">Tambah anggota</button></div>';
   }
 
   /** Kartu "Metode pembayaran": nomor baru tampil setelah tiga lapis pengingat. */
@@ -1920,7 +1932,7 @@
 
   function kartuBayar() {
     if (!BAYAR || !BAYAR.nomor) {
-      return isHost ? '<div class="card c-bayar"><h2>Metode pembayaran</h2><p class="sm">Belum diatur. Atur di Pengaturan &gt; Kelola room &gt; Metode pembayaran.</p></div>' : '';
+      return isHost ? '<div class="card c-bayar"><h2>Metode pembayaran</h2><p class="sm">Belum diatur.</p><button class="btn ghost" type="button" data-a="kby">Atur metode pembayaran</button></div>' : '';
     }
     var l = bayarLangkah, h = '<div class="card c-bayar"><h2>Metode pembayaran</h2>';
     var info = '<p class="sm">Penyedia: <b>' + esc(BAYAR.dompet) + '</b>' + (BAYAR.an ? ' \u00b7 a.n. ' + esc(BAYAR.an) : '') +
@@ -2168,6 +2180,7 @@
     var m = D.find(function (x) { return x.id === id; });
 
     if (a === 'kel') { openSet('anggota'); return; }
+    if (a === 'kby') { openSet('bayar'); return; }
     if (a === 'more') { histN += 20; fill(); return; }
     if (a === 'rem') { pengingat = teksPengingat(); fHome(); return; }
     if (a === 'rcp') {
