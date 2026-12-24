@@ -2039,7 +2039,7 @@
     var bayar = P.filter(function (p) { return p.mid === m.id; }).sort(terbaru);
 
     var tabel = isPengelola(m) ? '' : '<div style="overflow-x:auto"><table><tr><th>' + (MINGGU() ? 'Minggu' : 'Bulan') + '</th><th>Tagihan</th><th>Terbayar</th><th>Tgl bayar</th></tr>' +
-      m.rows.slice().reverse().map(function (r) {
+      m.rows.map(function (r) {   // lama di atas, terbaru di bawah (urutan dari iuran.js, searah Laporan)
         var muka = r.tg.some(function (t) { return kunci(t) < r.b; });
         return '<tr><td>' + bln(r.b) + '</td><td class="mono">' + rp(r.n) + '</td>' +
                '<td class="mono ' + (r.c >= r.n ? 'in' : 'out') + '">' + rp(r.c) +
