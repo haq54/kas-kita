@@ -1014,6 +1014,7 @@
     });
     if (l.parentNode !== el) el.appendChild(l);
     if (key === 'nav' && ui !== 'material-you' && P.o && P.o.parentNode) P.o.parentNode.removeChild(P.o);   /* lapisan luar hanya untuk Material You */
+    if (key === 'nav') { warnaNav(el, b); ikutiNav(el); }
     if (key === 'nav' && ui === 'material-you') { geserNav(el, l, b, baru || snap); return; }
     /* salin gaya tab aktif dari tema (tema kaca punya gaya kapsul sendiri di CSS) */
     var bs = el.querySelectorAll('button'), k;
@@ -1048,28 +1049,43 @@
       } else l.style.transform = '';
     });
   }
-  /** Warna teks/ikon tab mengikuti posisi kapsul (bukan status tab), supaya tab yang belum tertutup kapsul tetap terbaca. */
-  var warnaT = 0;
-  function warnaSekali(el, l) {
-    var bs = el.querySelectorAll('button'), r = l.getBoundingClientRect(), k;
-    var basis = 'color-mix(in srgb, var(--ink) 40%, var(--muted))';
-    for (k = 0; k < bs.length; k++) {
-      var br = bs[k].getBoundingClientRect();
-      var o = Math.max(0, Math.min(r.right, br.right) - Math.max(r.left, br.left)) / (br.width || 1);
-      var p = Math.max(0, Math.min(1, (o - .35) / .3)); p = p * p * (3 - 2 * p);
-      bs[k].style.transition = 'none';
-      bs[k].style.color = 'color-mix(in srgb, var(--accent-ink) ' + (p * 100).toFixed(0) + '%, ' + basis + ')';
+  /** Warna lapisan bawah (tab tidak aktif) dan atas (tertutup indikator) diambil dari gaya UI yang sedang dipakai. */
+  var gelapDipantau = false;
+  function warnaNav(el, b) {
+    if (!gelapDipantau && window.matchMedia) {   /* mode gelap HP berubah saat aplikasi terbuka: warna diambil ulang */
+      gelapDipantau = true;
+      var mq = matchMedia('(prefers-color-scheme: dark)');
+      if (mq.addEventListener) mq.addEventListener('change', pillSegarkan);
     }
+    var lain = el.querySelector('button[aria-pressed="false"]');
+    if (!lain) return;
+    el.classList.remove('pill');
+    b.style.transition = lain.style.transition = 'none';
+    el.style.setProperty('--nav-aktif', getComputedStyle(b).color);
+    el.style.setProperty('--nav-mati', getComputedStyle(lain).color);
+    el.classList.add('pill');
+    b.style.transition = lain.style.transition = '';
   }
-  function warnaNav(el, l) {
-    cancelAnimationFrame(warnaT);
+  /** Potong lapisan atas tiap tab sesuai bentuk dan posisi indikator saat ini (termasuk saat bergerak atau ditarik jari). */
+  function potongNav(el) {
+    var l = PILL.nav && PILL.nav.l;
+    if (!l || l.parentNode !== el) return;
+    var r = l.getBoundingClientRect(), cs = getComputedStyle(l);
+    var sudut = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map(function (k) { return cs[k].split(' '); });
+    var bulat = ' round ' + sudut.map(function (s) { return s[0]; }).join(' ') + ' / ' + sudut.map(function (s) { return s[1] || s[0]; }).join(' ');
+    Array.prototype.forEach.call(el.querySelectorAll('.ni-on'), function (n) {
+      var q = n.getBoundingClientRect();
+      n.style.clipPath = n.style.webkitClipPath = 'inset(' + (r.top - q.top) + 'px ' + (q.right - r.right) + 'px ' + (q.bottom - r.bottom) + 'px ' + (r.left - q.left) + 'px' + bulat + ')';
+    });
+  }
+  var potongT = 0;
+  function ikutiNav(el) {
+    cancelAnimationFrame(potongT);
     var t0 = performance.now();
-    (function f(now) {
-      warnaSekali(el, l);
-      if (now - t0 < 850) { warnaT = requestAnimationFrame(f); return; }
-      var bs = el.querySelectorAll('button'), k;
-      for (k = 0; k < bs.length; k++) { bs[k].style.color = ''; bs[k].style.transition = ''; }
-    })(t0);
+    (function f() {
+      potongNav(el);
+      if (performance.now() - t0 < 900) potongT = requestAnimationFrame(f);
+    })();
   }
   /** Navigasi Material You: kapsul simetris (.lens) digeser lewat translate; lapisan luar (.lens-o) menyusul sedikit di belakang.
       Keduanya meregang ringan searah gerakan (sisi belakang jadi poros), lalu kembali rapi di tab tujuan. */
@@ -1100,7 +1116,6 @@
       o.animate([{ scale: '1 1', opacity: .3 }, { scale: (sx + .05).toFixed(3) + ' ' + (sy - .01).toFixed(3), opacity: 1, offset: .45 }, { scale: '1 1', opacity: .3 }],
         { duration: 520, delay: 40, easing: 'ease-out' });
     }
-    warnaNav(el, l);
   }
   function lensKan(key, el) { pillKan(key, el, false); }
   /** Posisi horizontal kapsul saat ini (px, dari translate; nilai tampak, termasuk bila sedang bergerak). */
@@ -1130,7 +1145,7 @@
         st.l.style.translate = px;
         var lo = PILL[key] && PILL[key].o;
         if (lo && lo.parentNode === el) { lo.style.transition = 'translate .16s ease-out'; lo.style.translate = px; lo.style.opacity = '1'; }
-        if (key === 'nav' && lo && lo.parentNode === el) warnaSekali(el, st.l);
+        if (key === 'nav') potongNav(el);
         st.v = (e.clientX - st.xl) / Math.max(1, e.timeStamp - (st.tl || st.t0)); st.xl = e.clientX; st.tl = e.timeStamp;
         if (pillCair()) st.l.style.transform = 'scale(' + (1.06 + Math.min(.14, Math.abs(st.v) * .08)).toFixed(3) + ', 1.14)';
       }
@@ -1448,12 +1463,13 @@
     if (!canEdit) t.splice(2, 1);
     var el = $('#nav');
     el.hidden = tab === 'set';
-    el.style.gridTemplateColumns = 'repeat(' + t.length + ', 1fr)';
+    el.style.gridTemplateColumns = 'repeat(' + t.length + ', minmax(0, 1fr))';
     var susunan = t.map(function (x) { return x[0]; }).join();
     if (el.getAttribute('data-susunan') !== susunan) {
       el.setAttribute('data-susunan', susunan);
       el.innerHTML = t.map(function (x) {
-        return '<button data-t="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + '</button>';
+        return '<button data-t="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '"><i class="nik" aria-hidden="true"></i><span>' + x[1] + '</span>' +
+          '<i class="ni-on" aria-hidden="true"><i class="nik"></i><i class="nl" data-l="' + x[1] + '"></i></i></button>';
       }).join('');
     } else {   /* tombol dipertahankan supaya warna ikon dan label bisa bertransisi */
       Array.prototype.forEach.call(el.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-t') === tab)); });
