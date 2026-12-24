@@ -431,7 +431,7 @@ th:first-child, td:first-child { text-align: left; }
 th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform: uppercase; border-top: 0; }
 /* Rekap kas: warna mengikuti token tema (--in hijau, --ink gelap/terang sesuai latar, --muka biru). */
 .rekap td { font-variant-numeric: tabular-nums; }
-/* Rekap: paling banyak 5 periode terlihat (tinggi diatur app.js: aturRekap), sisanya digulir di dalam kotaknya. */
+/* Rekap: paling banyak 3 periode terlihat (tinggi diatur app.js: aturRekap), sisanya digulir di dalam kotaknya. */
 .rk-gulir { overflow: auto; position: relative; overflow-anchor: none; }
 .rekap tr:not(.kepala) { height: var(--rk-baris, auto); box-sizing: border-box; }
 .rekap tr.kepala th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
@@ -453,20 +453,15 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 .legenda .kini { background: var(--rk-kini, var(--in)); }
 .legenda .muka { background: var(--rk-muka, var(--ink)); }
 .legenda .lalu { background: var(--muka); }
-/* Layar sempit: tiap periode satu blok ringkas (judul, lalu Masuk | Keluar | Saldo berdampingan) supaya 5 periode muat di layar.
-   Kalau nominal atau ukuran teks terlalu besar, kolomnya turun ke bawah, tidak terpotong. */
+/* Layar sempit: tiap periode jadi blok bertumpuk supaya nominal besar tidak terpotong. */
 @media (max-width: 559px) {
-  .rekap, .rekap tbody { display: block; }
-  .rekap tr { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; column-gap: 8px; padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+  .rekap, .rekap tbody, .rekap tr { display: block; }
   .rekap tr.kepala, .rekap td.nihil { display: none; }
-  .rekap tr.kepala + tr { border-top: 0; padding-top: 2px; }
-  .rekap td { display: flex; flex-direction: column; flex: 1 1 0; min-width: max-content; gap: 2px; border: 0 !important; padding: 0; align-items: flex-start; text-align: left; }
-  .rekap td[data-l="Keluar"] { align-items: center; }
-  .rekap td[data-l="Saldo"] { align-items: flex-end; }
-  .rekap td[data-l]::before { content: attr(data-l); color: var(--muted); font-family: var(--fb); font-size: .85em; }
-  .rekap td[data-l="Masuk"] { flex: 2 1 auto; min-width: 0; }
-  .rekap .nm { justify-content: flex-start; gap: 4px 12px; }
-  .rekap td.per { flex: 0 0 100%; min-width: 0; flex-wrap: wrap; flex-direction: row; align-items: baseline; gap: 8px; font-weight: 600; margin-bottom: 4px; }
+  .rekap tr { padding: 14px 0; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+  .rekap tr.kepala + tr { border-top: 0; padding-top: 4px; }
+  .rekap td { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border: 0 !important; padding: 3px 0; }
+  .rekap td[data-l]::before { content: attr(data-l); color: var(--muted); font-family: var(--fb); text-align: left; }
+  .rekap td.per { justify-content: flex-start; gap: 8px; font-weight: 600; text-align: left; }
   .rekap td.per .dm { font-weight: 500; }
 }
 .pv { font-size: calc(.85rem * var(--fz, 1)); border-top: 1px solid var(--line); padding: 4px 0; display: flex; gap: 8px; align-items: center; }

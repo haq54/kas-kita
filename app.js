@@ -1550,7 +1550,7 @@
       $('#fx').onsubmit = tambahPengeluaran;
     }
     if (tab === 'laporan') {
-      v.innerHTML = '<div id="rep" class="wrap"></div>';
+      if (!$('#rep')) v.innerHTML = '<div id="rep" class="wrap"></div>';   // gambar ulang karena data: kotak gulir rekap dipertahankan
     }
     fill();
   }
@@ -2730,9 +2730,12 @@
    * saat digulir ke periode lama kotaknya meninggi sampai REKAP_MAKS baris, sesudah itu digulir di dalam kotak.
    * lama = posisi sebelum digambar ulang (data masuk saat halaman terbuka), supaya tidak melompat.
    */
-  var REKAP_MAKS = 5, rekapPosisi = null;   // posisi bertahan selama tab Laporan terbuka; dikosongkan show()
+  var REKAP_MAKS = 3, rekapPosisi = null;   // posisi bertahan selama tab Laporan terbuka; dikosongkan show()
   function aturRekap(el, lama) {
-    var tabel = el && el.querySelector('table.rekap'), kini = tabel && tabel.querySelector('tr.kini');
+    if (!el) return;
+    el.onscroll = null; el.style.height = ''; el._rk = null;
+    if (el._ro) el._ro.disconnect();
+    var tabel = el.querySelector('table.rekap'), kini = tabel && tabel.querySelector('tr.kini');
     if (!kini) return;
     var semua = Array.prototype.slice.call(tabel.querySelectorAll('tr:not(.kepala)')), idx = semua.indexOf(kini);
     el.style.removeProperty('--rk-baris');
@@ -2745,24 +2748,53 @@
     el.style.height = (kepala + n * baris) + 'px';
     el.scrollTop = lama ? (idx + lama.geser) * baris : jangkar;
     // geser dihitung dari periode berjalan, jadi tetap pas walau ada periode lama baru masuk
-    el._rk = rekapPosisi = { n: n, geser: el.scrollTop / baris - idx, lebar: el.clientWidth };
+    el._rk = rekapPosisi = { n: n, geser: el.scrollTop / baris - idx, lebar: el.clientWidth, baris: baris, idx: idx };
     el.onscroll = function () {
       var mau = Math.min(maks, awal + (jangkar - el.scrollTop) / baris);
       if (mau > el._rk.n) { el._rk.n = mau; el.style.height = (kepala + mau * baris) + 'px'; }
       el._rk.geser = el.scrollTop / baris - idx;
     };
-    if (window.ResizeObserver) new ResizeObserver(function (e, ro) {   // layar diputar atau ukuran teks berubah: hitung ulang
-      if (!el.isConnected) { ro.disconnect(); return; }
-      if (el.clientWidth && el.clientWidth !== el._rk.lebar) { ro.disconnect(); aturRekap(el, el._rk); }
-    }).observe(el);
+    if (window.ResizeObserver) {   // layar diputar atau lebar berubah: hitung ulang
+      el._ro = new ResizeObserver(function () {
+        if (el.isConnected && el._rk && el.clientWidth && el.clientWidth !== el._rk.lebar) aturRekap(el, el._rk);
+      });
+      el._ro.observe(el);
+    }
+  }
+
+  /**
+   * Pasang HTML laporan tanpa melepas kotak gulir rekap dari halaman: kalau kotaknya diganti,
+   * gulir yang sedang berjalan terputus. Isi tabel yang tidak berubah tidak disentuh sama sekali.
+   */
+  function pasangLaporan(rep, html) {
+    var wadah = document.createElement('div'); wadah.innerHTML = html;
+    var baru = wadah.querySelector('.rk-gulir'), el = rep.querySelector('.rk-gulir'), isi = baru.innerHTML;
+    if (!el) {
+      rep.innerHTML = html;
+      el = rep.querySelector('.rk-gulir'); el._isi = isi;
+      aturRekap(el, rekapPosisi);
+      if (document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(function () { if (el.isConnected) aturRekap(el, el._rk); });
+      return;
+    }
+    var kartu = el.parentNode, kartuBaru = baru.parentNode;
+    while (el.previousSibling) kartu.removeChild(el.previousSibling);
+    while (el.nextSibling) kartu.removeChild(el.nextSibling);
+    while (kartuBaru.firstChild !== baru) kartu.insertBefore(kartuBaru.firstChild, el);
+    while (baru.nextSibling) kartu.appendChild(baru.nextSibling);
+    while (kartu.nextSibling) rep.removeChild(kartu.nextSibling);
+    while (kartuBaru.nextSibling) rep.appendChild(kartuBaru.nextSibling);
+    if (el._isi === isi) return;
+    var r = el._rk;   // posisi dibaca langsung: kejadian scroll terakhir bisa belum sampai
+    var posisi = r ? { n: r.n, geser: el.scrollTop / r.baris - r.idx } : rekapPosisi;
+    el.innerHTML = el._isi = isi;
+    aturRekap(el, posisi);
   }
 
   function fLaporan() {
-    $('#rep').innerHTML = LP.html({
+    pasangLaporan($('#rep'), LP.html({
       P: P, X: X, D: D, LOG: LOG, lf: lf, skrg: cur(), minggu: MINGGU(), satuan: SATUAN(),
       kunci: kunci, bln: bln, rp: rp, sum: sum, jml: jml, kategori: kategori, barisRiwayat: barisRiwayat
-    });
-    aturRekap($('#rep .rk-gulir'), rekapPosisi);
+    }));
   }
 
   /* =========================================================
