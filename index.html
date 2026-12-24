@@ -213,6 +213,14 @@ nav button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 #nav .nl::before { content: attr(data-l); }
 #nav.pill .ni-on { display: flex; color: var(--nav-aktif); }
 #nav.pill button { color: var(--nav-mati) !important; transition: none; }
+/* Sub-navigasi Kas / Iuran bersama: cara yang sama. Kedua lapisan ditata identik (padding ikut tombol) supaya huruf menumpuk pas. */
+#modebar button { position: relative; min-width: 0; display: flex; align-items: center; justify-content: center; text-align: center; }
+#modebar button > * { pointer-events: none; }
+#modebar .ni-on { position: absolute; inset: 0; box-sizing: border-box; padding: inherit; display: none; align-items: center; justify-content: center; font-style: inherit; -webkit-clip-path: inset(50%); clip-path: inset(50%); }
+#modebar .nl { font-style: inherit; }
+#modebar .nl::before { content: attr(data-l); }
+#modebar.pill .ni-on { display: flex; color: var(--nav-aktif); }
+#modebar.pill button { color: var(--nav-mati) !important; transition: none; }
 
 /* Jarak area atas: hero -> nav -> bilah mode -> konten = 10 / 8 / 10 px (gap bawaan 14px dikurangi margin negatif) */
 nav { margin-bottom: calc(8px - var(--g, 14px)); }
