@@ -152,16 +152,22 @@ h2 { font: 600 calc(1.05rem * var(--fz, 1))/1.3 var(--fd); margin: 0; }
 .hn-row .hnama { min-width: 0; flex: 0 1 auto; }
 .hedit { flex: none; width: 28px; height: 28px; margin: -4px 0 -4px 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; box-shadow: none; color: inherit; opacity: .8; cursor: pointer; transition: transform .14s ease-out; }
 .hedit[hidden] { display: none; }
+/* area sentuh sekitar 44px tanpa membesarkan tampilan (pensil melebar ke kiri, kapsul ke atas-bawah, supaya tidak saling tumpang) */
+.hedit, .hero #rpill, .hero #role { position: relative; }
+.hedit::after, .hero #rpill::after, .hero #role::after { content: ''; position: absolute; }
+.hedit::after { inset: -8px 0 -8px -16px; }
+.hero #rpill::after { inset: -9px 0 -9px -8px; }
+.hero #role::after { inset: -9px -4px -9px 0; }
 .hedit svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .hero .hedit.tekan { transform: var(--hero-btn-tekan, scale(.93)); }
 .hnama { font: 700 calc(1.02rem * var(--fz, 1))/1.25 var(--fd); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hsub { font-size: calc(.68rem * var(--fz, 1)); opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hero-r { flex: none; display: inline-flex; align-items: stretch; max-width: 46%; border: 1px solid color-mix(in srgb, var(--accent-ink) 35%, transparent); border-radius: 99px; background: color-mix(in srgb, var(--accent-ink) 13%, transparent); overflow: hidden; }
+.hero-r { flex: none; display: inline-flex; align-items: stretch; max-width: 46%; border: 1px solid color-mix(in srgb, var(--accent-ink) 35%, transparent); border-radius: 99px; background: color-mix(in srgb, var(--accent-ink) 13%, transparent); }
 .hero #rpill, .hero #role { background: none; border: 0; border-radius: 0; box-shadow: none; color: inherit; font-weight: 600; cursor: pointer; }
 .hero #rpill { display: inline-flex; align-items: center; justify-content: center; padding: 5px 9px 5px 11px; font-size: calc(.76rem * var(--fz, 1)); }   /* nama room tidak ditampilkan: ada di daftar yang terbuka saat diketuk */
 .hero #rpill svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .hero #role { padding: 5px 10px 5px 8px; font-size: calc(.72rem * var(--fz, 1)); border-left: 1px solid color-mix(in srgb, var(--accent-ink) 35%, transparent); }
-@media (max-width: 370px) { .hero { gap: 8px; } .hero #rpill { padding-left: 9px; } .hero #role { padding: 5px 8px 5px 6px; } }
+@media (max-width: 370px) { .hero { gap: 8px; } .hero #role { padding: 5px 8px 5px 6px; } }
 .grip { pointer-events: none; position: absolute; left: 50%; bottom: 5px; width: 32px; height: 3px; margin-left: -16px; border-radius: 3px; background: var(--accent-ink); opacity: .35; }
 .dvc { padding: 0; gap: 0; overflow: hidden; margin-top: 8px; }
 .dvr { display: flex; align-items: stretch; }
@@ -410,14 +416,15 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 .rekap .nm { font-size: .92em; }
 .rekap .lj { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .rekap .nm > span { white-space: nowrap; }
-.n-kini { color: var(--in); }
-.n-muka { color: var(--ink); }
+/* --rk-kini / --rk-muka: diisi gaya UI yang warna --in atau --ink-nya tidak sesuai keterangan "hijau / hitam (putih)". */
+.n-kini { color: var(--rk-kini, var(--in)); }
+.n-muka { color: var(--rk-muka, var(--ink)); }
 .garis-muka { display: inline-block; height: 2px; border-radius: 1px; background: var(--muka); vertical-align: middle; }
 .legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .legenda li { display: flex; align-items: center; gap: 8px; }
 .legenda .contoh { flex: 0 0 14px; height: 4px; border-radius: 2px; }
-.legenda .kini { background: var(--in); }
-.legenda .muka { background: var(--ink); }
+.legenda .kini { background: var(--rk-kini, var(--in)); }
+.legenda .muka { background: var(--rk-muka, var(--ink)); }
 .legenda .lalu { background: var(--muka); }
 /* Layar sempit: tiap periode jadi blok bertumpuk supaya nominal besar tidak terpotong. */
 @media (max-width: 559px) {
@@ -524,13 +531,13 @@ body.sambut #view, .sambut-isi { flex: 1 0 auto; display: flex; flex-direction: 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="iuran.js?v=131"></script>
-<script defer src="kode.js?v=131"></script>
-<script defer src="login.js?v=131"></script>
-<script defer src="laporan.js?v=131"></script>
-<script defer src="catat.js?v=131"></script>
-<script defer src="app.js?v=131"></script>
-<script defer src="pemilih.js?v=131"></script>
+<script defer src="iuran.js?v=133"></script>
+<script defer src="kode.js?v=133"></script>
+<script defer src="login.js?v=133"></script>
+<script defer src="laporan.js?v=133"></script>
+<script defer src="catat.js?v=133"></script>
+<script defer src="app.js?v=133"></script>
+<script defer src="pemilih.js?v=133"></script>
 </head>
 
 <body>

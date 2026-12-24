@@ -54,8 +54,14 @@ const isi = Object.assign({}, awal, { [R + 'members/m1']: { nama: 'Andi', nim: '
     await x.p.setViewportSize({ width: lebar, height: 800 }); await tenang(x.p);
     const h = await x.p.evaluate(() => ({ pin: document.querySelector('#rpill').innerText.trim(), ikon: document.querySelector('#rpill svg').getBoundingClientRect().width,
       garis: getComputedStyle(document.querySelector('#role')).borderLeftStyle, peran: document.querySelector('#role').innerText,
-      potong: document.querySelector('#role').scrollWidth > document.querySelector('#role').clientWidth, lebarKapsul: document.querySelector('.hero-r').getBoundingClientRect().width }));
+      potong: (() => { const e = document.querySelector('#role'), g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect().right > e.getBoundingClientRect().right + 0.5 || e.getBoundingClientRect().right > document.querySelector('.hero-r').getBoundingClientRect().right + 0.5; })(), lebarKapsul: document.querySelector('.hero-r').getBoundingClientRect().width }));
     cek('9 ' + lebar + 'px: kapsul berisi pin | peran, tanpa nama room', h.pin === '' && h.ikon > 0 && h.garis === 'solid' && h.peran === 'Anggota' && !h.potong && h.lebarKapsul < 130, JSON.stringify(h));
+    /* area sentuh: diukur dari titik yang benar-benar mengenai tombol */
+    const sentuh = await x.p.evaluate(() => ['#hedit', '#rpill', '#role'].map((q) => { const b = document.querySelector(q), r = b.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+      const kena = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === b || b.contains(e)); };
+      const jauh = (dx, dy) => { let n = 0; while (n < 90 && kena(cx + dx * (n + 1), cy + dy * (n + 1))) n++; return n; };
+      return [q, jauh(-1, 0) + jauh(1, 0) + 1, jauh(0, -1) + jauh(0, 1) + 1]; }));
+    cek('9b ' + lebar + 'px: area sentuh pensil, pin, dan status minimal 44px', sentuh.every((s) => s[1] >= 43 && s[2] >= 43), JSON.stringify(sentuh));
     await x.p.click('#rpill'); await tenang(x.p);
     const menu = await x.p.locator('.kmenu[role="menu"]').innerText();
     cek('10 ' + lebar + 'px: ketuk pin menampilkan nama room dan pilihan room', /Kas Angkatan Fisika/.test(menu) && /Kelola room/.test(menu) && /Tambah room/.test(menu), menu);
