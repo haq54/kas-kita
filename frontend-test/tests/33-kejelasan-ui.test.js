@@ -47,6 +47,39 @@ const isi = Object.assign({}, awal, { [R + 'members/m1']: { nama: 'Andi', nim: '
   cek('8 belum tertaut tetap "Tamu"', (await peran(x.p)) === 'Tamu', await peran(x.p));
   await x.ctx.close();
 
+  /* header: kapsul hanya pin | peran */
+  const panjang = Object.assign({}, isi, { ['groups/' + K]: { nama: 'Kas Angkatan Fisika Dua Ribu Dua Puluh Enam', dibuat: 1 } });
+  for (const lebar of [320, 390]) {
+    x = await buka('uA', panjang);
+    await x.p.setViewportSize({ width: lebar, height: 800 }); await tenang(x.p);
+    const h = await x.p.evaluate(() => ({ pin: document.querySelector('#rpill').innerText.trim(), ikon: document.querySelector('#rpill svg').getBoundingClientRect().width,
+      garis: getComputedStyle(document.querySelector('#role')).borderLeftStyle, peran: document.querySelector('#role').innerText,
+      potong: document.querySelector('#role').scrollWidth > document.querySelector('#role').clientWidth, lebarKapsul: document.querySelector('.hero-r').getBoundingClientRect().width }));
+    cek('9 ' + lebar + 'px: kapsul berisi pin | peran, tanpa nama room', h.pin === '' && h.ikon > 0 && h.garis === 'solid' && h.peran === 'Anggota' && !h.potong && h.lebarKapsul < 130, JSON.stringify(h));
+    await x.p.click('#rpill'); await tenang(x.p);
+    const menu = await x.p.locator('.kmenu[role="menu"]').innerText();
+    cek('10 ' + lebar + 'px: ketuk pin menampilkan nama room dan pilihan room', /Kas Angkatan Fisika/.test(menu) && /Kelola room/.test(menu) && /Tambah room/.test(menu), menu);
+    await x.ctx.close();
+  }
+
+  /* "Terakhir diubah" dihitung dari waktu simpan (milidetik) */
+  const bayar = (ts) => Object.assign({}, isi, { [R + 'cfg/bayar']: { dompet: 'BCA', nomor: '1234567890', an: '', ts } });
+  x = await buka('uA', bayar(Date.now() - 13 * 864e5));
+  t = await x.p.locator('.c-bayar').innerText();
+  cek('11 diubah 13 hari yang lalu tampil "13 hari lalu"', /Terakhir diubah 13 hari lalu/.test(t), t);
+  await x.ctx.close();
+  x = await buka('uHost', isi);
+  await x.p.click('#role'); await tenang(x.p);
+  for (let i = 0; i < 3 && !(await x.p.locator('#view [data-go="kelola"]').count()); i++) await ev(x.p, '[data-a="sback"]');
+  await ev(x.p, '#view [data-go="kelola"]'); await ev(x.p, '#view [data-go="bayar"]');
+  await x.p.fill('#bd', 'BCA'); await x.p.fill('#bn', '1234567890'); await ev(x.p, '[data-a="bsim"]');
+  for (let i = 0; i < 3 && !(await x.p.locator('#nav').isVisible()); i++) await ev(x.p, '[data-a="sback"]');
+  if (await x.p.locator('[data-t="home"]').isVisible()) await x.p.click('[data-t="home"]');
+  await tenang(x.p);
+  t = await x.p.locator('.c-bayar').innerText();
+  cek('12 baru disimpan lewat pengaturan tampil "baru saja"', /Terakhir diubah baru saja/.test(t), t);
+  await x.ctx.close();
+
   cek('Z tanpa error halaman', !errs.length, errs.join(' | '));
   await br.close();
   selesai();
