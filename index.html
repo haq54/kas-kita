@@ -431,6 +431,10 @@ th:first-child, td:first-child { text-align: left; }
 th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform: uppercase; border-top: 0; }
 /* Rekap kas: warna mengikuti token tema (--in hijau, --ink gelap/terang sesuai latar, --muka biru). */
 .rekap td { font-variant-numeric: tabular-nums; }
+/* Rekap: paling banyak 3 periode terlihat (tinggi diatur app.js: aturRekap), sisanya digulir di dalam kotaknya. */
+.rk-gulir { overflow: auto; position: relative; overflow-anchor: none; }
+.rekap tr:not(.kepala) { box-sizing: border-box; }
+.rekap tr.kepala th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 /* hanya garis mendatar 1px yang samar antarperiode (mengikuti warna teks tema); tanpa garis tegak atau bingkai dari gaya UI mana pun */
 .rekap th, .rekap td { border-width: 1px 0 0 !important; border-style: solid !important; border-color: color-mix(in srgb, var(--ink) 12%, transparent) !important; box-shadow: none !important; }
 .rekap th { border-top: 0 !important; }
@@ -554,13 +558,13 @@ body.sambut #view, .sambut-isi { flex: 1 0 auto; display: flex; flex-direction: 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="iuran.js?v=136"></script>
-<script defer src="kode.js?v=136"></script>
-<script defer src="login.js?v=136"></script>
-<script defer src="laporan.js?v=136"></script>
-<script defer src="catat.js?v=136"></script>
-<script defer src="app.js?v=136"></script>
-<script defer src="pemilih.js?v=136"></script>
+<script defer src="iuran.js?v=137"></script>
+<script defer src="kode.js?v=137"></script>
+<script defer src="login.js?v=137"></script>
+<script defer src="laporan.js?v=137"></script>
+<script defer src="catat.js?v=137"></script>
+<script defer src="app.js?v=137"></script>
+<script defer src="pemilih.js?v=137"></script>
 </head>
 
 <body>

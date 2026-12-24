@@ -1482,6 +1482,7 @@
 
   /** Bangun kerangka tab aktif, lalu isi datanya. */
   function show() {
+    if (tab !== 'laporan') rekapPosisi = null;
     renderHero();
     renderNav();
     var v = $('#view');
@@ -1549,7 +1550,7 @@
       $('#fx').onsubmit = tambahPengeluaran;
     }
     if (tab === 'laporan') {
-      v.innerHTML = '<div id="rep" class="wrap"></div>';
+      if (!$('#rep')) v.innerHTML = '<div id="rep" class="wrap"></div>';   // gambar ulang karena data: kotak gulir rekap dipertahankan
     }
     fill();
   }
@@ -2724,11 +2725,84 @@
    * Tanggung jawab: laporan kas (fLaporan): arus kas, riwayat, filter, ekspor/cetak lewat fungsi di BAGIAN 4.
    * Sejak Tahap E1b fLaporan hanya adaptor: HTML-nya dibuat oleh laporan.js (KaskitaLaporan.html, fungsi murni) dari snapshot baca-saja; state dan penulisan tetap di sini.
    * ========================================================= */
+  /**
+   * Tinggi kotak rekap = jumlah tinggi asli periode yang sedang tampil (periode "akan datang" lebih pendek, tanpa ruang kosong).
+   * Awalnya hanya periode berjalan dan yang akan datang (paling banyak REKAP_MAKS); digulir ke periode lama kotaknya
+   * bertambah sampai REKAP_MAKS periode, sesudah itu digulir di dalam kotak. Posisi dihitung dalam satuan periode (2.5 = tengah periode ke-3).
+   * lama = posisi sebelum digambar ulang (data masuk saat halaman terbuka), supaya tidak melompat.
+   */
+  var REKAP_MAKS = 3, rekapPosisi = null;   // posisi bertahan selama tab Laporan terbuka; dikosongkan show()
+  function aturRekap(el, lama) {
+    if (!el) return;
+    el.onscroll = null; el.style.height = ''; el._rk = null;
+    if (el._ro) el._ro.disconnect();
+    var tabel = el.querySelector('table.rekap'), kini = tabel && tabel.querySelector('tr.kini');
+    if (!kini) return;
+    var semua = Array.prototype.slice.call(tabel.querySelectorAll('tr:not(.kepala)')), idx = semua.indexOf(kini), jumlah = semua.length;
+    // tinggi tiap periode dibulatkan ke piksel utuh: sisa pecahan di ujung gulir akan menelan geseran yang seharusnya menggulir halaman
+    semua.forEach(function (r) { r.style.height = ''; });
+    var tinggi = semua.map(function (r) { return Math.ceil(r.getBoundingClientRect().height - 0.01); }), atas = [0];
+    semua.forEach(function (r, i) { if (tinggi[i]) r.style.height = tinggi[i] + 'px'; });
+    tinggi.forEach(function (t) { atas.push(atas[atas.length - 1] + t); });
+    if (!atas[jumlah]) return;
+    var kepala = tabel.querySelector('tr.kepala').offsetHeight;   // 0 di HP (judul kolom ada di tiap baris)
+    var letak = function (p) { var i = Math.min(jumlah - 1, Math.floor(p)); return atas[i] + (p - i) * tinggi[i]; };   // periode -> piksel
+    var periode = function (y) { var i = 0; while (i < jumlah - 1 && atas[i + 1] <= y) i++; return i + (y - atas[i]) / tinggi[i]; };   // piksel -> periode
+    var awal = Math.min(REKAP_MAKS, jumlah - idx), maks = Math.min(REKAP_MAKS, jumlah);
+    var pas = function (p, n) { var s = Math.max(0, Math.min(p, jumlah - n)); el.style.height = (kepala + letak(s + n) - letak(s)) + 'px'; };
+    var n = lama ? Math.min(maks, Math.max(awal, lama.n)) : awal;
+    var p = lama ? Math.max(0, Math.min(jumlah - 1, idx + lama.geser)) : idx;
+    pas(p, n);
+    el.scrollTop = letak(p);
+    // geser dihitung dari periode berjalan, jadi tetap pas walau ada periode lama baru masuk
+    el._rk = rekapPosisi = { n: n, geser: periode(el.scrollTop) - idx, lebar: el.clientWidth, tabel: tabel.offsetHeight, idx: idx, periode: periode };
+    el.onscroll = function () {
+      var q = periode(Math.max(0, el.scrollTop));
+      if (Math.abs(q - idx - el._rk.geser) * tinggi[Math.min(jumlah - 1, Math.floor(q))] < 1) return;
+      el._rk.n = Math.max(el._rk.n, Math.min(maks, awal + idx - q));
+      el._rk.geser = q - idx;
+      pas(q, el._rk.n);
+    };
+    if (window.ResizeObserver) {   // lebar, ukuran teks, atau huruf berubah: hitung ulang
+      el._ro = new ResizeObserver(function () {
+        if (el.isConnected && el._rk && el.clientWidth && (el.clientWidth !== el._rk.lebar || tabel.offsetHeight !== el._rk.tabel)) aturRekap(el, el._rk);
+      });
+      el._ro.observe(el); el._ro.observe(tabel);
+    }
+  }
+
+  /**
+   * Pasang HTML laporan tanpa melepas kotak gulir rekap dari halaman: kalau kotaknya diganti,
+   * gulir yang sedang berjalan terputus. Isi tabel yang tidak berubah tidak disentuh sama sekali.
+   */
+  function pasangLaporan(rep, html) {
+    var wadah = document.createElement('div'); wadah.innerHTML = html;
+    var baru = wadah.querySelector('.rk-gulir'), el = rep.querySelector('.rk-gulir'), isi = baru.innerHTML;
+    if (!el) {
+      rep.innerHTML = html;
+      el = rep.querySelector('.rk-gulir'); el._isi = isi;
+      aturRekap(el, rekapPosisi);
+      return;
+    }
+    var kartu = el.parentNode, kartuBaru = baru.parentNode;
+    while (el.previousSibling) kartu.removeChild(el.previousSibling);
+    while (el.nextSibling) kartu.removeChild(el.nextSibling);
+    while (kartuBaru.firstChild !== baru) kartu.insertBefore(kartuBaru.firstChild, el);
+    while (baru.nextSibling) kartu.appendChild(baru.nextSibling);
+    while (kartu.nextSibling) rep.removeChild(kartu.nextSibling);
+    while (kartuBaru.nextSibling) rep.appendChild(kartuBaru.nextSibling);
+    if (el._isi === isi) return;
+    var r = el._rk;   // posisi dibaca langsung: kejadian scroll terakhir bisa belum sampai
+    var posisi = r ? { n: r.n, geser: r.periode(el.scrollTop) - r.idx } : rekapPosisi;
+    el.innerHTML = el._isi = isi;
+    aturRekap(el, posisi);
+  }
+
   function fLaporan() {
-    $('#rep').innerHTML = LP.html({
+    pasangLaporan($('#rep'), LP.html({
       P: P, X: X, D: D, LOG: LOG, lf: lf, skrg: cur(), minggu: MINGGU(), satuan: SATUAN(),
       kunci: kunci, bln: bln, rp: rp, sum: sum, jml: jml, kategori: kategori, barisRiwayat: barisRiwayat
-    });
+    }));
   }
 
   /* =========================================================
