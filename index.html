@@ -433,7 +433,7 @@ th { font-size: calc(.72rem * var(--fz, 1)); color: var(--muted); text-transform
 .rekap td { font-variant-numeric: tabular-nums; }
 /* Rekap: paling banyak 3 periode terlihat (tinggi diatur app.js: aturRekap), sisanya digulir di dalam kotaknya. */
 .rk-gulir { overflow: auto; position: relative; overflow-anchor: none; }
-.rekap tr:not(.kepala) { height: var(--rk-baris, auto); box-sizing: border-box; }
+.rekap tr:not(.kepala) { box-sizing: border-box; }
 .rekap tr.kepala th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 /* hanya garis mendatar 1px yang samar antarperiode (mengikuti warna teks tema); tanpa garis tegak atau bingkai dari gaya UI mana pun */
 .rekap th, .rekap td { border-width: 1px 0 0 !important; border-style: solid !important; border-color: color-mix(in srgb, var(--ink) 12%, transparent) !important; box-shadow: none !important; }

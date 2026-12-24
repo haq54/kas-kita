@@ -22,9 +22,20 @@ const room = (lalu, depan) => ({ ['groups/' + K]: { nama: 'Kas B', dibuat: 1 }, 
   /* baris yang terlihat di dalam kotak (lebih dari separuh tingginya), sebagai indeks */
   const lihat = (p) => p.evaluate(() => { const el = document.querySelector('#rep .rk-gulir'), k = el.getBoundingClientRect(), r = [...el.querySelectorAll('tr:not(.kepala)')];
     const atas = k.top + el.querySelector("tr.kepala").offsetHeight; const t = r.map((x, i) => { const q = x.getBoundingClientRect(); return Math.min(q.bottom, k.bottom) - Math.max(q.top, atas) > q.height / 2 ? i : -1; }).filter((i) => i >= 0);
-    return { t, kini: r.findIndex((x) => x.classList.contains('kini')), total: r.length, tinggi: el.clientHeight, baris: r[0].getBoundingClientRect().height, rata: new Set(r.map((x) => Math.round(x.getBoundingClientRect().height))).size, kepala: el.querySelector('tr.kepala').offsetHeight }; });
-  const geser = async (p, baris) => { await p.evaluate((n) => { const el = document.querySelector('#rep .rk-gulir'); el.scrollTop += n * el.querySelector('tr:not(.kepala)').getBoundingClientRect().height; }, baris); await p.waitForTimeout(150); return lihat(p); };
-  const muat = (s, n) => Math.abs(s.tinggi - s.kepala - n * s.baris) <= 2;
+    return { t, kini: r.findIndex((x) => x.classList.contains('kini')), total: r.length, tinggi: el.clientHeight, h: r.map((x) => x.getBoundingClientRect().height), kepala: el.querySelector('tr.kepala').offsetHeight }; });
+  /* geser k periode dari posisi sekarang, sedikit demi sedikit seperti jari */
+  const geser = async (p, k) => {
+    const tujuan = await p.evaluate((k) => { const el = document.querySelector('#rep .rk-gulir'), h = [...el.querySelectorAll('tr:not(.kepala)')].map((e) => e.getBoundingClientRect().height);
+      let i = 0, a = 0; while (i < h.length - 1 && a + h[i] <= el.scrollTop + 1) a += h[i++];
+      const j = Math.max(0, Math.min(h.length - 1, i + k)); return h.slice(0, j).reduce((x, y) => x + y, 0); }, k);
+    for (let n = 0; n < 60; n++) {
+      const sisa = await p.evaluate((y) => { const el = document.querySelector('#rep .rk-gulir'), d = y - el.scrollTop; el.scrollTop += Math.max(-25, Math.min(25, d)); return Math.abs(y - el.scrollTop); }, tujuan);
+      await p.waitForTimeout(30); if (sisa < 1.5) break;
+    }
+    await p.waitForTimeout(150); return lihat(p);
+  };
+  /* tinggi kotak = jumlah tinggi asli n periode yang tampil: tidak ada ruang kosong, tidak ada periode ke-4 */
+  const muat = (s, n) => s.t.length === n && Math.abs(s.tinggi - s.kepala - s.t.reduce((a, i) => a + s.h[i], 0)) <= 2;
   const urut = (a, dari, n) => JSON.stringify(a) === JSON.stringify(Array.from({ length: n }, (_, i) => dari + i));
 
   let x = await buka(room(0, 0)), s = await lihat(x.p);
@@ -36,13 +47,13 @@ const room = (lalu, depan) => ({ ['groups/' + K]: { nama: 'Kas B', dibuat: 1 }, 
   await x.ctx.close();
 
   x = await buka(room(9, 0)); s = await lihat(x.p);
-  H.cek('3 9 periode lama: awalnya hanya periode berjalan', urut(s.t, 9, 1) && muat(s, 1) && s.rata === 1, JSON.stringify(s));
+  H.cek('3 9 periode lama: awalnya hanya periode berjalan', urut(s.t, 9, 1) && muat(s, 1), JSON.stringify(s));
   s = await geser(x.p, -1);
   H.cek('4 ditarik satu: 2 periode, periode berjalan tetap terlihat', urut(s.t, 8, 2) && muat(s, 2), JSON.stringify(s));
   s = await geser(x.p, -1);
   H.cek('5 ditarik lagi: 3 periode', urut(s.t, 7, 3) && muat(s, 3), JSON.stringify(s));
   s = await geser(x.p, -2);
-  H.cek('6 lebih jauh: tinggi tetap 3, isinya yang bergulir', urut(s.t, 5, 3) && muat(s, 3), JSON.stringify(s));
+  H.cek('6 lebih jauh: tetap 3, isinya yang bergulir', urut(s.t, 5, 3) && muat(s, 3), JSON.stringify(s));
 
   /* ---- pembaruan data real-time ---- */
   const tulis = async (path, data) => { await x.p.evaluate(([p, d]) => window.firebase.firestore().doc(p).set(d), [path, data]); await H.tenang(x.p); await x.p.waitForTimeout(150); };
@@ -56,7 +67,7 @@ const room = (lalu, depan) => ({ ['groups/' + K]: { nama: 'Kas B', dibuat: 1 }, 
   H.cek('7 data masuk tanpa mengubah rekap: posisi, kotak gulir, dan gulir halaman tidak berubah', kini === posisi && m.simpul && m.halaman === 120 && m.kotak === 1 && m.kartu === 3, JSON.stringify([posisi, kini, m]));
   await tulis(R + 'pay/baru', { mid: 'm1', tgl: senin(-12), jumlah: 5000, ts: 1000 });
   s = await lihat(x.p); kini = await atasRekap(); m = await sama();
-  const dekat = (a, b) => a.split(' @')[0] === b.split(' @')[0] && Math.abs(a.split(' @')[1] - b.split(' @')[1]) <= 4;   // tinggi baris boleh berubah sedikit
+  const dekat = (a, b) => a.split(' @')[0] === b.split(' @')[0] && Math.abs(a.split(' @')[1] - b.split(' @')[1]) <= 3;   // tinggi baris boleh berubah sedikit
   H.cek('8 periode lama baru masuk: periode yang sedang dilihat tetap di tempatnya', dekat(kini, posisi) && muat(s, 3) && m.simpul && m.halaman === 120, JSON.stringify([posisi, kini, s, m]));
   await x.p.evaluate(() => { const el = document.querySelector('#rep .rk-gulir'); el.scrollTop -= 60; });
   posisi = await atasRekap();   // tanpa menunggu kejadian scroll
@@ -74,9 +85,17 @@ const room = (lalu, depan) => ({ ['groups/' + K]: { nama: 'Kas B', dibuat: 1 }, 
   H.cek('12 ditarik ke atas: berhenti di 3', urut(s.t, 0, 3) && muat(s, 3), JSON.stringify(s));
   await x.ctx.close();
 
+  x = await buka(room(2, 4)); s = await lihat(x.p);
+  H.cek('12b periode akan datang ringkas: tinggi asli, tanpa ruang kosong', muat(s, 3) && urut(s.t, 2, 3) && s.h[3] < s.h[2] * 0.75 && s.tinggi < 3 * s.h[2] - 50, JSON.stringify(s));
+  s = await geser(x.p, 2);
+  H.cek('12c digulir ke 3 periode mendatang: kotak ikut memendek', urut(s.t, 4, 3) && muat(s, 3), JSON.stringify(s));
+  s = await geser(x.p, -4);
+  H.cek('12d digulir kembali ke periode lama: kotak meninggi lagi', urut(s.t, 0, 3) && muat(s, 3), JSON.stringify(s));
+  await x.ctx.close();
+
   x = await buka(room(2, 8)); s = await lihat(x.p);
   H.cek('13 akan datang melebihi batas: 3 periode mulai dari yang berjalan', s.total === 11 && urut(s.t, 2, 3) && muat(s, 3), JSON.stringify(s));
-  s = await geser(x.p, 20);
+  s = await geser(x.p, 20); s = await geser(x.p, 20);
   H.cek('14 digulir ke bawah: periode tersembunyi terlihat, tetap 3', urut(s.t, 8, 3) && muat(s, 3), JSON.stringify(s));
   s = await geser(x.p, -20);
   H.cek('15 digulir ke atas sampai periode lama: tetap 3', urut(s.t, 0, 3) && muat(s, 3), JSON.stringify(s));
