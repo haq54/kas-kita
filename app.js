@@ -593,7 +593,7 @@
   /** Isian kode room + tombol Tempel + petunjuk (dipakai halaman Room dan Tambah room) */
   function kotakKode() {
     return '<div class="rk-row"><div class="rk-in">' +
-        '<input id="rk" class="rk" placeholder="Contoh: KT7M4XR2" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Kode room" aria-describedby="rkh">' +
+        '<input id="rk" class="rk" placeholder="Mis. KT7M4XR2" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Kode room" aria-describedby="rkh">' +
         '<button type="button" class="rk-tempel" data-a="tk" aria-label="Tempel kode dari clipboard">Tempel</button></div>' +
       '<button class="btn" type="button" data-a="jr">Masuk</button></div>' +
       '<p id="rkh" class="sm rk-hint">Pernah masuk sebelumnya? Tempel tautan undangan atau ketik ulang kode room.</p>';
@@ -680,7 +680,7 @@
   }
 
   /* ----- BAGIAN 4.2 · Peran dan masuk/buat room ----- */
-  function namaPeran() { return isDev ? (devKuasa ? 'Dev' : 'Dev · lihat') : isHost ? 'Host' : canEdit ? 'Bendahara' : 'Hanya lihat'; }
+  function namaPeran() { return isDev ? (devKuasa ? 'Dev' : 'Dev · lihat') : isHost ? 'Host' : canEdit ? 'Bendahara' : akuId() ? 'Anggota (hanya lihat)' : 'Tamu (hanya lihat)'; }
 
   function terapkanPeran() {
     var u = auth && auth.currentUser;
@@ -1510,7 +1510,7 @@
           '<form id="fl" class="card">' +
             '<h2>Catat pemasukan lain</h2>' +
             '<p class="sm">Uang dari luar kas anggota, misalnya hadiah lomba atau donasi. Masuk ke kas umum, tidak mengubah status bayar anggota.</p>' +
-            '<input id="lk" placeholder="Asal uang, misalnya hadiah lomba" required>' +
+            '<input id="lk" placeholder="Asal uang, mis. donasi" required>' +
             '<div class="row"><input id="lt" type="date" required><input id="lj" inputmode="numeric" placeholder="Jumlah (Rp)" required></div>' +
             '<button class="btn">Simpan pemasukan</button><p id="lmsg" class="sm"></p>' +
           '</form>' +
@@ -3480,7 +3480,7 @@
           kotakKode() + '</div>' +
         '<div class="card"><h2>Buat room baru</h2>' +
           (u2
-            ? '<input id="rn" placeholder="Nama kelompok (mis. Kas Fisika A)" maxlength="40">' +
+            ? '<input id="rn" placeholder="Nama room, mis. Kas 3A" maxlength="40">' +
               '<select id="rp" aria-label="Periode kas" required><option value="" selected>Pilih periode kas</option><option value="bulan">Kas bulanan</option><option value="minggu">Kas mingguan (mulai Senin)</option></select>' +
               '<select id="rta" aria-label="Jenis anggota" required><option value="" selected>Pilih jenis anggota</option><option value="individu">Anggota perorangan</option><option value="kelompok">Anggota berupa kelompok (nominal dihitung per orang)</option></select>' +
               '<label class="sm lb"><span>Nominal kas<span class="per-orang"> per orang</span> per periode</span><input id="rb" inputmode="numeric" placeholder="Contoh: 10.000" required></label>' +
