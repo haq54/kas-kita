@@ -86,9 +86,9 @@
 :root[data-ui="glassmorphism"] .grid > div { background: rgba(10, 16, 24, .28); border: 0; border-radius: 14px; padding: 10px 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
 :root[data-ui="glassmorphism"] nav button[aria-pressed=true], :root[data-ui="glassmorphism"] .seg button[aria-pressed=true] { background: none; color: #fff; box-shadow: none; }
 /* penanda tab kaca: buram solid, tenang, tanpa efek membal */
-:root[data-ui="glassmorphism"] #nav { background: rgba(10, 16, 24, .42); }
-:root[data-ui="glassmorphism"] #nav button[aria-pressed=false] { color: #E6ECF2; }
-:root[data-ui="glassmorphism"] #nav > .lens { background: rgba(255, 255, 255, .18) !important; }
+:root[data-ui="glassmorphism"] #nav, :root[data-ui="glassmorphism"] #modebar { background: rgba(10, 16, 24, .42); }
+:root[data-ui="glassmorphism"] #nav button[aria-pressed=false], :root[data-ui="glassmorphism"] #modebar button[aria-pressed=false] { color: #E6ECF2; }
+:root[data-ui="glassmorphism"] #nav > .lens, :root[data-ui="glassmorphism"] #modebar > .lens { background: rgba(255, 255, 255, .18) !important; }
 :root[data-ui="glassmorphism"] .lens { background: rgba(255, 255, 255, .26); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 2px 8px rgba(0, 0, 0, .18); }
 :root[data-ui="glassmorphism"] input, :root[data-ui="glassmorphism"] select, :root[data-ui="glassmorphism"] textarea, :root[data-ui="glassmorphism"] .selbtn { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3); }
 :root[data-ui="glassmorphism"] .track { background: rgba(10, 16, 24, .38); border-color: rgba(255, 255, 255, .15); }
