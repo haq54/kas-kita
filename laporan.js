@@ -57,7 +57,7 @@
     var baris = Object.keys(per).sort().map(function (k) {
       var o = per[k], depan = k > skrg, kini = k === skrg;
       if (!depan) run += o.i - o.o;
-      return '<tr><td class="per">' + bln(k) + (kini ? '<span class="dm" style="color:var(--muted)">berjalan</span>' : (depan ? '<span class="dm" style="color:var(--muted)">akan datang</span>' : '')) + '</td>' +
+      return '<tr' + (kini ? ' class="kini"' : '') + '><td class="per">' + bln(k) + (kini ? '<span class="dm" style="color:var(--muted)">berjalan</span>' : (depan ? '<span class="dm" style="color:var(--muted)">akan datang</span>' : '')) + '</td>' +
         '<td class="mono" data-l="Masuk">' + selMasuk(o, depan) + '</td>' +
         (depan
           ? '<td class="mono nihil">-</td><td class="mono nihil">-</td>'
@@ -68,7 +68,7 @@
     var riwayat = LOG.filter(function (l) { return !lf || (l.kat || kategori(l.aksi)) === lf; }).map(barisRiwayat).join('');
 
     var hasil =
-      '<div class="card"><h2>Rekap ' + (MINGGU() ? 'mingguan' : 'bulanan') + '</h2><div style="overflow-x:auto"><table class="rekap">' +
+      '<div class="card"><h2>Rekap ' + (MINGGU() ? 'mingguan' : 'bulanan') + '</h2><div class="rk-gulir" tabindex="0" role="region" aria-label="Daftar periode, bisa digulir"><table class="rekap">' +
         '<tr class="kepala"><th>' + (MINGGU() ? 'Minggu' : 'Bulan') + '</th><th>Masuk</th><th>Keluar</th><th>Saldo</th></tr>' +
         (baris || '<tr><td colspan="4" class="sm">Belum ada data.</td></tr>') +
       '</table></div>' +

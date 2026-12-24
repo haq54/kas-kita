@@ -1482,6 +1482,7 @@
 
   /** Bangun kerangka tab aktif, lalu isi datanya. */
   function show() {
+    if (tab !== 'laporan') rekapPosisi = null;
     renderHero();
     renderNav();
     var v = $('#view');
@@ -2724,11 +2725,44 @@
    * Tanggung jawab: laporan kas (fLaporan): arus kas, riwayat, filter, ekspor/cetak lewat fungsi di BAGIAN 4.
    * Sejak Tahap E1b fLaporan hanya adaptor: HTML-nya dibuat oleh laporan.js (KaskitaLaporan.html, fungsi murni) dari snapshot baca-saja; state dan penulisan tetap di sini.
    * ========================================================= */
+  /**
+   * Tinggi kotak rekap. Awalnya hanya periode berjalan dan yang akan datang (paling banyak REKAP_MAKS baris);
+   * saat digulir ke periode lama kotaknya meninggi sampai REKAP_MAKS baris, sesudah itu digulir di dalam kotak.
+   * lama = posisi sebelum digambar ulang (data masuk saat halaman terbuka), supaya tidak melompat.
+   */
+  var REKAP_MAKS = 5, rekapPosisi = null;   // posisi bertahan selama tab Laporan terbuka; dikosongkan show()
+  function aturRekap(el, lama) {
+    var tabel = el && el.querySelector('table.rekap'), kini = tabel && tabel.querySelector('tr.kini');
+    if (!kini) return;
+    var semua = Array.prototype.slice.call(tabel.querySelectorAll('tr:not(.kepala)')), idx = semua.indexOf(kini);
+    el.style.removeProperty('--rk-baris');
+    var baris = Math.ceil(Math.max.apply(null, semua.map(function (r) { return r.getBoundingClientRect().height; })));
+    if (!baris) return;
+    el.style.setProperty('--rk-baris', baris + 'px');
+    var kepala = tabel.querySelector('tr.kepala').offsetHeight;   // 0 di HP (judul kolom ada di tiap baris)
+    var jangkar = idx * baris, awal = Math.min(REKAP_MAKS, semua.length - idx), maks = Math.min(REKAP_MAKS, semua.length);
+    var n = lama ? Math.min(maks, Math.max(awal, lama.n)) : awal;
+    el.style.height = (kepala + n * baris) + 'px';
+    el.scrollTop = lama ? (idx + lama.geser) * baris : jangkar;
+    // geser dihitung dari periode berjalan, jadi tetap pas walau ada periode lama baru masuk
+    el._rk = rekapPosisi = { n: n, geser: el.scrollTop / baris - idx, lebar: el.clientWidth };
+    el.onscroll = function () {
+      var mau = Math.min(maks, awal + (jangkar - el.scrollTop) / baris);
+      if (mau > el._rk.n) { el._rk.n = mau; el.style.height = (kepala + mau * baris) + 'px'; }
+      el._rk.geser = el.scrollTop / baris - idx;
+    };
+    if (window.ResizeObserver) new ResizeObserver(function (e, ro) {   // layar diputar atau ukuran teks berubah: hitung ulang
+      if (!el.isConnected) { ro.disconnect(); return; }
+      if (el.clientWidth && el.clientWidth !== el._rk.lebar) { ro.disconnect(); aturRekap(el, el._rk); }
+    }).observe(el);
+  }
+
   function fLaporan() {
     $('#rep').innerHTML = LP.html({
       P: P, X: X, D: D, LOG: LOG, lf: lf, skrg: cur(), minggu: MINGGU(), satuan: SATUAN(),
       kunci: kunci, bln: bln, rp: rp, sum: sum, jml: jml, kategori: kategori, barisRiwayat: barisRiwayat
     });
+    aturRekap($('#rep .rk-gulir'), rekapPosisi);
   }
 
   /* =========================================================
