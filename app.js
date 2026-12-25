@@ -3451,7 +3451,7 @@
   function uiAktif() {
     var u = lsGet('kk-ui');
     if (UI_LIST.indexOf(u) === -1) {
-      u = lsGet('kk-tema') === 'kaca' ? 'glassmorphism' : 'flat-minimalis';   // tema Kaca lama pindah jadi gaya Glassmorphism
+      u = lsGet('kk-tema') === 'kaca' ? 'glassmorphism' : 'material-you';   // tema Kaca lama pindah jadi gaya Glassmorphism
       if (lsGet('kk-tema') === 'kaca') { lsSet('kk-ui', u); lsSet('kk-tema', 'auto'); }
     }
     return u;
@@ -3464,7 +3464,7 @@
     if (window.kkFont) window.kkFont(ui);
     if (typeof pillSegarkan === 'function') pillSegarkan();
     var tm = lsGet('kk-tema');
-    if (TEMA.indexOf(tm) === -1) tm = 'auto';
+    if (TEMA.indexOf(tm) === -1) tm = ui === 'material-you' ? 'sage-light' : 'auto';   // bawaan Material You: tampilan terang aslinya (hijau); "Otomatis" tetap bisa dipilih
     var kunci = uiKunci(ui);
     if (tm === 'auto' || kunci) document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', tm);
