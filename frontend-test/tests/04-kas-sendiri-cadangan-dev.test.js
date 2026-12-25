@@ -52,11 +52,13 @@ const K = 'K1ROOMAA', R = 'groups/' + K + '/', DEV = 'bjA3cKodmmfTmgh7tjWPdQoLmK
   cek('A2 catat kas untuk anggota lain tetap berhasil', (await keys(R + 'pay/')).length === sebelum + 1);
 
   // ---- B: Dev: cadangan, hapus, pulihkan
+  // room dikelompokkan per pembuat: buka semua grup yang tertutup
+  const bukaGrup = async () => { await page.evaluate(() => { let t; while ((t = document.querySelector('.dvgh[aria-expanded="false"]'))) t.click(); }); };
   await page.evaluate((u) => { sessionStorage.setItem('__uid', u); }, DEV);
   await page.goto(BASE + '?r=K2ROOMBB'); await w();
   await page.click('#role'); await w();
   await page.click('[data-go="semua"]'); await w();
-  await page.click('[data-a="dvm"][data-id="K1ROOMAA"]'); await w();
+  await bukaGrup(); await page.click('[data-a="dvm"][data-id="K1ROOMAA"]'); await w();
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }).catch(() => null), page.click('[data-a="dvb"][data-id="K1ROOMAA"]')]);
   cek('B1 cadangan terunduh', !!dl);
   let cad = null;
@@ -72,6 +74,7 @@ const K = 'K1ROOMAA', R = 'groups/' + K + '/', DEV = 'bjA3cKodmmfTmgh7tjWPdQoLmK
   const ev = (sel) => page.evaluate((sel) => { const e = document.querySelector(sel); if (e) e.click(); return !!e; }, sel);
   for (let n = 0; n < 12; n++) {
     if (await page.locator('#dk').count()) break;
+    await bukaGrup();
     if (await page.locator('.dvp [data-a="dh"][data-id="K1ROOMAA"]').count()) await ev('.dvp [data-a="dh"][data-id="K1ROOMAA"]');
     else if (await page.locator('[data-a="dvm"][data-id="K1ROOMAA"]').count()) await ev('[data-a="dvm"][data-id="K1ROOMAA"]');
     await w();

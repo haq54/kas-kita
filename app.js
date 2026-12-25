@@ -2239,7 +2239,7 @@
     if (a === 'ajb') { batalAjuan(); return; }
     var th = b.dataset.t, uk = b.dataset.u;
     if (b.dataset.kat !== undefined) { uiKat = (uiKat === b.dataset.kat) ? '' : b.dataset.kat; fSet(); return; }
-    if (b.dataset.ui) { lsSet('kk-ui', b.dataset.ui); fSet(); return; }
+    if (b.dataset.ui) { bekukanTema(); lsSet('kk-ui', b.dataset.ui); fSet(); return; }
     if (b.dataset.hm) { lsSet('kk-hemat', b.dataset.hm); fSet(); return; }
     if (th) { lsSet('kk-tema', th); fSet(); return; }
     if (uk) { lsSet('kk-ukuran', uk); fSet(); return; }
@@ -2267,6 +2267,7 @@
       terapkanPeran(); return;
     }
     if (a === 'dvm' && isDev) { bukaPanel(id); return; }
+    if (a === 'dvg' && isDev) { dvGrup[id] = b.getAttribute('aria-expanded') !== 'true'; tampilSemuaRoom(); return; }
     if (a === 'dvb' && isDev) { unduhRoom(id); return; }
     if (a === 'dvr' && isDev) { pulihRoom(); return; }
     if (a === 'dh' && isDev) { dhKode = id; tampilSemuaRoom(); return; }
@@ -2858,8 +2859,15 @@
    * lama = posisi sebelum digambar ulang (data masuk saat halaman terbuka), supaya tidak melompat.
    */
   var REKAP_MAKS = 3, rekapPosisi = null;   // posisi bertahan selama tab Laporan terbuka; dikosongkan show()
+  var rekapHuruf = false;
+  /** Huruf web bisa selesai dimuat setelah baris diukur. Tinggi baris dikunci, jadi ResizeObserver tidak melihatnya: ukur ulang di posisi yang sama. */
+  function ukurUlangRekap() {
+    var el = $('#rep .rk-gulir'), r = el && el._rk;
+    if (r && el.clientWidth) aturRekap(el, { n: r.n, geser: r.periode(el.scrollTop) - r.idx });
+  }
   function aturRekap(el, lama) {
     if (!el) return;
+    if (!rekapHuruf && document.fonts && document.fonts.addEventListener) { rekapHuruf = true; document.fonts.addEventListener('loadingdone', ukurUlangRekap); }
     el.onscroll = null; el.style.height = ''; el._rk = null;
     if (el._ro) el._ro.disconnect();
     var tabel = el.querySelector('table.rekap'), kini = tabel && tabel.querySelector('tr.kini');
@@ -3559,7 +3567,7 @@
   function uiAktif() {
     var u = lsGet('kk-ui');
     if (UI_LIST.indexOf(u) === -1) {
-      u = lsGet('kk-tema') === 'kaca' ? 'glassmorphism' : 'flat-minimalis';   // tema Kaca lama pindah jadi gaya Glassmorphism
+      u = lsGet('kk-tema') === 'kaca' ? 'glassmorphism' : 'material-you';   // tema Kaca lama pindah jadi gaya Glassmorphism
       if (lsGet('kk-tema') === 'kaca') { lsSet('kk-ui', u); lsSet('kk-tema', 'auto'); }
     }
     return u;
@@ -3572,13 +3580,18 @@
     if (window.kkFont) window.kkFont(ui);
     if (typeof pillSegarkan === 'function') pillSegarkan();
     var tm = lsGet('kk-tema');
-    if (TEMA.indexOf(tm) === -1) tm = 'auto';
+    if (TEMA.indexOf(tm) === -1) tm = ui === 'material-you' ? 'light' : 'auto';   // bawaan Material You: tema terang biru; "Otomatis" tetap bisa dipilih
     var kunci = uiKunci(ui);
     if (tm === 'auto' || kunci) document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', tm);
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', kunci ? UI_BAR[ui] : (tm === 'auto' ? '#F2F4F1' : TEMA_BAR[tm]));
     return tm;
+  }
+  /** Dipanggil SEBELUM gaya diganti lewat ketukan pengguna. Tema bawaan berbeda per gaya (Material You: terang; lainnya: Otomatis), jadi tema yang
+   *  sedang terlihat tetapi belum pernah disimpan dicatat dulu agar tidak ikut berganti. Gaya terkunci tidak menampilkan tema, jadi tidak dicatat. */
+  function bekukanTema() {
+    if (!uiKunci() && TEMA.indexOf(lsGet('kk-tema')) === -1) lsSet('kk-tema', applyTema());
   }
   /* ----- BAGIAN 13.2 · Mode hemat performa: pilihan perangkat ini (kk-hemat: auto | on | off). Auto = perkiraan dari RAM & inti CPU (window.kkHematAuto di index.html). Dipasang lewat data-hemat pada <html>. ----- */
   var HEMAT = ['auto', 'on', 'off'];
@@ -3984,7 +3997,7 @@
   }
 
   /** Khusus Dev: daftar semua room (aturan Firestore menolak siapa pun selain Dev). */
-  var DVLIST = null, dhKode = '', dvBuka = '', dvInfo = {}, dvPulih = null;
+  var DVLIST = null, dhKode = '', dvBuka = '', dvInfo = {}, dvPulih = null, dvGrup = {};   // dvGrup: grup pembuat yang dibuka/ditutup Dev
   var DOTS = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
   var KOL_ID = ['akun', 'tautMid'];   // identitas: akun (UID -> anggota) dan tautMid (anggota -> UID)
   var KOL_BUKTI = ['klaim', 'klaimArsip'];   // punya subkoleksi bukti/foto; tidak ikut cadangan (foto besar, klaim bersifat sementara), tetap ikut dihapus
@@ -4088,23 +4101,64 @@
       '<button class="btn ghost sm2" type="button" data-a="dvb" data-id="' + esc(r.kode) + '">Unduh cadangan</button>' +
       '<button class="btn ghost sm2 del" type="button" data-a="dh" data-id="' + esc(r.kode) + '">Hapus room</button></div>' + hapus + '</div>';
   }
+  function kartuRoomDv(r) {
+    var buka = dvBuka === r.kode;
+    return '<div class="card dvc"><div class="dvr">' +
+      '<button type="button" class="dvmain" data-a="gr" data-id="' + esc(r.kode) + '" data-nm="' + esc(r.nama) + '">' + IC.room + '<span><b>' + esc(r.nama) + '</b><small>' + esc(r.kode) + (r.kode === KODE ? ' &middot; sedang dibuka' : '') + '</small></span></button>' +
+      '<button type="button" class="dvdot" data-a="dvm" data-id="' + esc(r.kode) + '" aria-label="Detail room" aria-expanded="' + buka + '">' + DOTS + '</button></div>' +
+      (buka ? panelRoom(r) : '') + '</div>';
+  }
+  /** Room dikelompokkan per akun pembuat (akses/pembuat); room tanpa catatan pembuat dikumpulkan di paling bawah. */
+  function grupRoom() {
+    var peta = {}, urut = [];
+    DVLIST.forEach(function (r) {
+      var id = r.uid || '-', g = peta[id];
+      if (!g) { g = peta[id] = { id: id, label: '', rooms: [] }; urut.push(g); }
+      if (!g.label && r.label) g.label = r.label;
+      g.rooms.push(r);
+    });
+    urut.forEach(function (g) { if (!g.label) g.label = g.id === '-' ? 'Pembuat tidak tercatat' : 'Akun …' + g.id.slice(-6); });
+    return urut.sort(function (x, y) { return (x.id === '-') - (y.id === '-') || x.label.localeCompare(y.label, 'id') || x.id.localeCompare(y.id); });
+  }
+  function grupTerbuka(g) {
+    return dvGrup[g.id] !== undefined ? dvGrup[g.id] : g.rooms.some(function (r) { return r.kode === KODE; });   // awalnya hanya grup room yang sedang dibuka
+  }
   function tampilSemuaRoom() {
     var box = $('#dvList'); if (!box || !DVLIST) return;
-    box.innerHTML = DVLIST.length
-      ? '<p class="sm">' + DVLIST.length + ' room. Ketuk &#8942; untuk detail, cadangan, atau hapus.</p>' + DVLIST.map(function (r) {
-          var buka = dvBuka === r.kode;
-          return '<div class="card dvc"><div class="dvr">' +
-            '<button type="button" class="dvmain" data-a="gr" data-id="' + esc(r.kode) + '" data-nm="' + esc(r.nama) + '">' + IC.room + '<span><b>' + esc(r.nama) + '</b><small>' + esc(r.kode) + (r.kode === KODE ? ' &middot; sedang dibuka' : '') + '</small></span></button>' +
-            '<button type="button" class="dvdot" data-a="dvm" data-id="' + esc(r.kode) + '" aria-label="Detail room" aria-expanded="' + buka + '">' + DOTS + '</button></div>' +
-            (buka ? panelRoom(r) : '') + '</div>';
-        }).join('')
-      : '<p class="sm">Belum ada room.</p>';
+    if (!DVLIST.length) { box.innerHTML = '<p class="sm">Belum ada room.</p>'; return; }
+    var grup = grupRoom(), saya = auth && auth.currentUser ? auth.currentUser.uid : '';
+    box.innerHTML = '<p class="sm">' + DVLIST.length + ' room dari ' + grup.length + ' pembuat. Ketuk nama pembuat untuk membuka, &#8942; untuk detail, cadangan, atau hapus.</p>' +
+      grup.map(function (g) {
+        var buka = grupTerbuka(g);
+        return '<div class="dvg"><button type="button" class="dvgh" data-a="dvg" data-id="' + esc(g.id) + '" aria-expanded="' + buka + '">' + CHEV +
+          '<span><b>' + esc(g.label) + (g.id === saya ? ' (kamu)' : '') + '</b><small>' + g.rooms.length + ' room</small></span></button>' +
+          (buka ? g.rooms.map(kartuRoomDv).join('') : '') + '</div>';
+      }).join('');
+  }
+  /** UID pembuat dan namanya (label peran; bila ia bukan pengurus lagi, dari dokumen akunnya). Gagal baca tidak menghilangkan room. */
+  function pemilikRoom(kode) {
+    var root = fdb.collection('groups').doc(kode), kosong = { uid: '', label: '' };
+    return root.collection('akses').doc('pembuat').get().then(function (p) {
+      var uid = p.exists ? (p.data() || {}).uid || '' : '';
+      if (!uid) return kosong;
+      return root.collection('akses').doc('roles').get().then(function (r) {
+        var lb = r.exists ? ((r.data() || {}).label || {})[uid] || '' : '';
+        if (lb) return { uid: uid, label: lb };
+        return root.collection('akun').doc(uid).get().then(function (a) {
+          var d = a.exists ? a.data() || {} : {};
+          return { uid: uid, label: d.email || d.namaAkun || '' };
+        });
+      }).catch(function () { return { uid: uid, label: '' }; });
+    }).catch(function () { return kosong; });
   }
   function muatSemuaRoom() {
     if (!isDev || !fdb) return;
     fdb.collection('groups').get().then(function (s) {
-      DVLIST = s.docs.map(function (d) { return { kode: d.id, nama: (d.data() || {}).nama || d.id }; })
-        .sort(function (x, y) { return x.nama.localeCompare(y.nama, 'id') || x.kode.localeCompare(y.kode); });
+      return Promise.all(s.docs.map(function (d) {
+        return pemilikRoom(d.id).then(function (p) { return { kode: d.id, nama: (d.data() || {}).nama || d.id, uid: p.uid, label: p.label }; });
+      }));
+    }).then(function (daftar) {
+      DVLIST = daftar.sort(function (x, y) { return x.nama.localeCompare(y.nama, 'id') || x.kode.localeCompare(y.kode); });
       tampilSemuaRoom();
     }).catch(function () {
       var box = $('#dvList'); if (box) box.innerHTML = '<p class="err">Gagal memuat. Pastikan aturan Firestore versi Dev sudah dipublikasikan.</p>';
@@ -4207,7 +4261,8 @@
       return p.then(function () { return ops.length + pasang.length * 2 + tanpa.length; });
     }).then(function (n) {
       simpanRoom(kode, d.nama);
-      if (!(DVLIST || []).some(function (r) { return r.kode === kode; })) { DVLIST = (DVLIST || []).concat([{ kode: kode, nama: d.nama }]); }
+      if (!(DVLIST || []).some(function (r) { return r.kode === kode; })) { DVLIST = (DVLIST || []).concat([{ kode: kode, nama: d.nama, uid: d.pembuat || '', label: (d.akses && d.akses.label && d.akses.label[d.pembuat]) || '' }]); }
+      dvGrup[d.pembuat || '-'] = true;   // room yang baru dipulihkan langsung terlihat
       delete dvInfo[kode]; dvPulih = null;
       tampilSemuaRoom(); muatAudit();
       var el = $('#dvPm'); if (el) { el.className = 'ok'; el.textContent = 'Room ' + kode + ' dipulihkan (' + n + ' dokumen).'; }
