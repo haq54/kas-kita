@@ -2750,8 +2750,15 @@
    * lama = posisi sebelum digambar ulang (data masuk saat halaman terbuka), supaya tidak melompat.
    */
   var REKAP_MAKS = 3, rekapPosisi = null;   // posisi bertahan selama tab Laporan terbuka; dikosongkan show()
+  var rekapHuruf = false;
+  /** Huruf web bisa selesai dimuat setelah baris diukur. Tinggi baris dikunci, jadi ResizeObserver tidak melihatnya: ukur ulang di posisi yang sama. */
+  function ukurUlangRekap() {
+    var el = $('#rep .rk-gulir'), r = el && el._rk;
+    if (r && el.clientWidth) aturRekap(el, { n: r.n, geser: r.periode(el.scrollTop) - r.idx });
+  }
   function aturRekap(el, lama) {
     if (!el) return;
+    if (!rekapHuruf && document.fonts && document.fonts.addEventListener) { rekapHuruf = true; document.fonts.addEventListener('loadingdone', ukurUlangRekap); }
     el.onscroll = null; el.style.height = ''; el._rk = null;
     if (el._ro) el._ro.disconnect();
     var tabel = el.querySelector('table.rekap'), kini = tabel && tabel.querySelector('tr.kini');
