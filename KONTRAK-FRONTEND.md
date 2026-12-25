@@ -109,7 +109,7 @@ Perubahan hanya di frontend; Rules dan skema tidak berubah.
 - `log` boleh membawa `srv` (wajib sama dengan jam server). `logPelaku/{ID log}` = `{ uid, peran, srv, mid?, nama? }`, hanya-buat.
 - Rules menerima atribusi hanya bila log-nya milik penulis, punya `srv`, berumur di bawah 5 menit, `peran` sama dengan `akses/roles`,
   dan `mid`/`nama` (berdua atau tidak sama sekali) sama dengan tautan akun dan daftar anggota.
-- Aplikasi menulisnya **terpisah** sesudah batch utama. Penolakannya diabaikan: transaksi tidak gagal dan tidak dikirim ulang. Tanpa atribusi yang sah, tampilan menulis "peran tidak tercatat".
+- Aplikasi menulisnya **terpisah** sesudah batch utama (dalam satu batch dengan log-nya ditolak Rules). Penolakannya diabaikan: transaksi tidak gagal dan tidak dikirim ulang. Tanpa atribusi yang sah, tampilan menulis "peran tidak tercatat".
 - Aplikasi baru mengirim `srv` dan `logPelaku` hanya setelah server menjawab langganan `logPelaku` (bukti Rules sudah di-deploy). Jangan mengembalikan Rules ke versi lama selagi ada perangkat yang antreannya belum terkirim.
 - Batasan yang diterima: `nama` adalah nama di daftar anggota saat itu (pengurus bisa mengubahnya, termasuk namanya sendiri); peran dan nama adalah keadaan saat tulisan sampai di server;
   dalam 5 menit sesudah log dibuat, pemiliknya masih bisa menambahkan atribusi (dengan peran yang berlaku saat itu); Dev bisa menghapus. Atribusi tidak ikut cadangan room.

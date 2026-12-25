@@ -1255,13 +1255,15 @@ test('log: srv boleh tidak ada (aplikasi lama), tetapi bila ada harus jam server
   await assertFails(tulisLog('uBen', 's3', { srv: 123 }));
 });
 
-test('logPelaku: pengurus mengatribusi log miliknya yang baru, setelah log tersimpan atau dalam batch yang sama', async () => {
+test('logPelaku: pengurus mengatribusi log miliknya yang baru, hanya sesudah log tersimpan (bukan satu batch)', async () => {
   await assertSucceeds(tulisLog('uBen', 'a1'));
   await assertSucceeds(tulisAtr('uBen', 'a1', atrBen()));
   const db = ctx('uHost'), b = db.batch();
   b.set(db.doc(P('log/a2')), isiLog('uHost'));
   b.set(db.doc(P('logPelaku/a2')), atr('uHost', 'host', { mid: 'mHost', nama: 'Host' }));
-  await assertSucceeds(b.commit());
+  await assertFails(b.commit());                                               // Rules memakai get(): atribusi tidak boleh digabung dengan transaksi
+  await assertSucceeds(tulisLog('uHost', 'a2'));
+  await assertSucceeds(tulisAtr('uHost', 'a2', atr('uHost', 'host', { mid: 'mHost', nama: 'Host' })));
   await assertSucceeds(tulisLog('uBen', 'a3'));
   await assertSucceeds(tulisAtr('uBen', 'a3', atr('uBen', 'bendahara')));   // tanpa mid/nama (pengurus belum tertaut)
   await seed(async (s) => { await s.doc(P('akun/uBen')).delete(); });          // pengurus belum tertaut
