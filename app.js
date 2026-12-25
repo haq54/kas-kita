@@ -2130,7 +2130,7 @@
     if (a === 'ajb') { batalAjuan(); return; }
     var th = b.dataset.t, uk = b.dataset.u;
     if (b.dataset.kat !== undefined) { uiKat = (uiKat === b.dataset.kat) ? '' : b.dataset.kat; fSet(); return; }
-    if (b.dataset.ui) { lsSet('kk-ui', b.dataset.ui); fSet(); return; }
+    if (b.dataset.ui) { bekukanTema(); lsSet('kk-ui', b.dataset.ui); fSet(); return; }
     if (b.dataset.hm) { lsSet('kk-hemat', b.dataset.hm); fSet(); return; }
     if (th) { lsSet('kk-tema', th); fSet(); return; }
     if (uk) { lsSet('kk-ukuran', uk); fSet(); return; }
@@ -3469,6 +3469,11 @@
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', kunci ? UI_BAR[ui] : (tm === 'auto' ? '#F2F4F1' : TEMA_BAR[tm]));
     return tm;
+  }
+  /** Dipanggil SEBELUM gaya diganti lewat ketukan pengguna. Tema bawaan berbeda per gaya (Material You: terang; lainnya: Otomatis), jadi tema yang
+   *  sedang terlihat tetapi belum pernah disimpan dicatat dulu agar tidak ikut berganti. Gaya terkunci tidak menampilkan tema, jadi tidak dicatat. */
+  function bekukanTema() {
+    if (!uiKunci() && TEMA.indexOf(lsGet('kk-tema')) === -1) lsSet('kk-tema', applyTema());
   }
   /* ----- BAGIAN 13.2 · Mode hemat performa: pilihan perangkat ini (kk-hemat: auto | on | off). Auto = perkiraan dari RAM & inti CPU (window.kkHematAuto di index.html). Dipasang lewat data-hemat pada <html>. ----- */
   var HEMAT = ['auto', 'on', 'off'];

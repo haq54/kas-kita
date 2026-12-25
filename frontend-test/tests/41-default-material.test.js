@@ -30,6 +30,41 @@ const H = require('../helpers');
   H.cek('6 tema Kaca lama tetap pindah ke Glassmorphism', x.jadi[0] === 'glassmorphism' && x.jadi[1] === null, JSON.stringify(x));
   x = await buka({ 'kk-ui': 'material-you', 'kk-tema': 'sage-light' });
   H.cek('7 Material You Sage yang sudah dipilih tidak diganti', sama(x, 'material-you', 'sage-light') && x.aksen === '#2F6B3A', JSON.stringify(x));
+  /* ---- ganti gaya lewat Pengaturan selagi tema belum pernah disimpan ---- */
+  async function bukaTampilan(skema) {
+    const ctx = await H.konteks(br, { colorScheme: skema }), p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+    await p.addInitScript(() => { sessionStorage.setItem('__uid', 'uHost'); });
+    await p.goto(H.BASE); await H.tenang(p);
+    await p.fill('#rn', 'Room Tema'); await p.selectOption('#rp', 'bulan'); await p.selectOption('#rta', 'individu'); await p.fill('#rb', '10000');
+    await Promise.all([p.waitForEvent('load'), p.click('button[data-a="br"]')]); await H.tenang(p);
+    await p.click('#role'); await H.tenang(p); await p.click('[data-go="tampilan"]'); await H.tenang(p);
+    const pilih = async (u) => {
+      if (!(await p.locator('button[data-ui="' + u + '"]').count())) await p.click('[data-kat="' + (['material-you', 'flat-minimalis'].includes(u) ? 'fungsional' : 'modern') + '"]');
+      await p.click('button[data-ui="' + u + '"]'); await H.tenang(p);
+    };
+    const lihat = () => p.evaluate(() => ({ ui: document.documentElement.getAttribute('data-ui'), tema: document.documentElement.getAttribute('data-theme'), simpan: localStorage.getItem('kk-tema'),
+      aktif: [...document.querySelectorAll('.themes button[aria-pressed="true"]')].map((b) => b.getAttribute('data-t')).join(), ui_aktif: [...document.querySelectorAll('button[data-ui][aria-pressed="true"]')].map((b) => b.getAttribute('data-ui')).join() }));
+    return { ctx, p, pilih, lihat };
+  }
+  for (const [no, gaya] of [[8, 'flat-minimalis'], [9, 'neumorphism']]) {
+    const t = await bukaTampilan('dark'), sebelum = await t.lihat();
+    await t.pilih(gaya); const sesudah = await t.lihat();
+    await t.p.reload(); await H.tenang(t.p); const ulang = await t.lihat();
+    H.cek(no + ' HP gelap, tema belum disimpan, pindah Material You -> ' + gaya + ': tetap terang, sesudah muat ulang juga',
+      sebelum.tema === 'light' && sebelum.simpan === null && sebelum.aktif === 'light' && sesudah.ui === gaya && sesudah.tema === 'light' && sesudah.aktif === 'light' && sesudah.ui_aktif === gaya &&
+      sesudah.simpan === 'light' && ulang.tema === 'light' && ulang.ui === gaya, JSON.stringify([sebelum, sesudah, ulang]));
+    await t.ctx.close();
+  }
+  let t = await bukaTampilan('dark');
+  await t.pilih('material-you'); let k = await t.lihat();
+  H.cek('10 mengetuk gaya yang sama tidak mengubah tampilan', k.ui === 'material-you' && k.tema === 'light', JSON.stringify(k));
+  await t.p.evaluate(() => { localStorage.removeItem('kk-tema'); }); await t.pilih('glassmorphism'); await t.p.evaluate(() => { localStorage.removeItem('kk-tema'); });
+  await t.pilih('material-you'); k = await t.lihat();
+  H.cek('11 dari gaya terkunci (tema tidak terlihat): tidak ada yang dicatat, Material You memakai bawaannya (terang)', k.simpan === null && k.tema === 'light', JSON.stringify(k));
+  await t.p.click('.themes button[data-t="dark"]'); await H.tenang(t.p); await t.pilih('flat-minimalis'); k = await t.lihat();
+  H.cek('12 tema yang dipilih sendiri tidak ditimpa saat ganti gaya', k.tema === 'dark' && k.simpan === 'dark', JSON.stringify(k));
+  await t.ctx.close();
+
   H.cek('Z tanpa error halaman', !errs.length, errs.join(' | '));
   await br.close();
   H.selesai();
