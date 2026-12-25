@@ -83,7 +83,7 @@
   var ALFABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // tanpa I, O (mirip 1, 0)
   var LOG = [];                      // riwayat perubahan
   var PELAKU = {}, atribusiAktif = false, ATRIBUSI_MENIT = 5;   // logPelaku yang sudah diterima server; aktif hanya bila server terbukti mengenalnya
-  var atribusiDiperiksa = false, atribusiDitolak = false, pelakuDiminta = {};   // ID log yang atribusinya sudah dilanggani
+  var atribusiDiperiksa = false, atribusiDitolak = false, atrKueri = [], ATRIBUSI_KUERI = 8;   // langganan atribusi yang aktif: { ids, lepas }
   var atribusiTunggu = {}, atribusiDikirim = {};   // menunggu hasil pemeriksaan Rules; sudah pernah dikirim (per ID log)
   var CFG = { base: 10000, naik: [] };
   var BAYAR = null, bayarLangkah = 0;   // cara bayar (cfg/bayar) dan langkah pengingat sebelum nomor tampil
@@ -320,27 +320,50 @@
     if (selesai && lepas) lepas();
   }
   /** Atribusi untuk tampilan: diambil berdasarkan ID log yang sedang ditampilkan (LOG, maksimal 100), bukan menurut urutan srv yang bisa berbeda dari
-   *  urutan ts. Hanya ID yang belum dilanggani yang diminta, jadi pindah tab tidak membaca ulang. Log tanpa srv (lama) dan milik Dev tidak pernah punya atribusi. */
+   *  urutan ts. Langganan dipertahankan saat pindah tab (tidak membaca ulang), dilepas bila semua ID-nya sudah tidak ditampilkan, dan jumlahnya tidak
+   *  pernah lebih dari ATRIBUSI_KUERI. Ganti akun atau room memuat ulang halaman, jadi ikut terlepas. Log tanpa srv (lama) dan milik Dev dilewati. */
   function muatPelaku() {
     if (atribusiDitolak || !db) return;
-    var ids = LOG.filter(function (l) { return l.srv && l.uid !== DEV_UID && !pelakuDiminta[l.id]; }).map(function (l) { return l.id; });
-    for (var i = 0; i < ids.length; i += 30) pantauPelaku(ids.slice(i, i + 30));   // kueri 'in' Firestore dibatasi 30 nilai
+    pangkasPelaku();
+    var layak = LOG.filter(function (l) { return l.srv && l.uid !== DEV_UID; }).map(function (l) { return l.id; }), diminta = {};
+    atrKueri.forEach(function (q) { q.ids.forEach(function (id) { diminta[id] = true; }); });
+    var baru = layak.filter(function (id) { return !diminta[id]; });
+    if (!baru.length) return;
+    if (atrKueri.length + Math.ceil(baru.length / 30) > ATRIBUSI_KUERI) {   // terlalu banyak kueri kecil: gabungkan yang tidak penuh
+      atrKueri = atrKueri.filter(function (q) {
+        var hidup = q.ids.filter(function (id) { return layak.indexOf(id) >= 0; });
+        if (hidup.length === 30) return true;
+        q.lepas(); baru = baru.concat(hidup);
+        return false;
+      });
+    }
+    for (var i = 0; i < baru.length; i += 30) atrKueri.push(pantauPelaku(baru.slice(i, i + 30)));   // kueri 'in' Firestore dibatasi 30 nilai
+  }
+  /** Lepas langganan yang tidak lagi punya satu pun ID di riwayat yang ditampilkan. Tidak meminta apa pun. */
+  function pangkasPelaku() {
+    var tampil = {};
+    LOG.forEach(function (l) { tampil[l.id] = true; });
+    atrKueri = atrKueri.filter(function (q) {
+      if (q.ids.some(function (id) { return tampil[id]; })) return true;
+      q.lepas(); q.ids.forEach(function (id) { delete PELAKU[id]; });
+      return false;
+    });
   }
   function pantauPelaku(ids) {
-    ids.forEach(function (id) { pelakuDiminta[id] = true; });
-    var tanda = '{}';
-    function terapkan(baru) {
-      var t = JSON.stringify(baru);
-      if (t === tanda) return;
-      tanda = t;
-      ids.forEach(function (id) { if (baru[id]) PELAKU[id] = baru[id]; else delete PELAKU[id]; });
-      if (tab === 'laporan') fill();
+    function terapkan(baru, pasti) {   // pasti = jawaban server: hanya itu yang boleh menghapus atribusi yang sudah diterima
+      var berubah = false;
+      ids.forEach(function (id) {
+        if (baru[id]) { if (JSON.stringify(baru[id]) !== JSON.stringify(PELAKU[id])) { PELAKU[id] = baru[id]; berubah = true; } }
+        else if (pasti && PELAKU[id]) { delete PELAKU[id]; berubah = true; }
+      });
+      if (berubah && tab === 'laporan') fill();
     }
-    db.collection('logPelaku').where(window.firebase.firestore.FieldPath.documentId(), 'in', ids).onSnapshot({ includeMetadataChanges: true }, function (s) {
+    var lepas = db.collection('logPelaku').where(window.firebase.firestore.FieldPath.documentId(), 'in', ids).onSnapshot({ includeMetadataChanges: true }, function (s) {
       var baru = {};
       s.docs.forEach(function (d) { if (!d.metadata.hasPendingWrites) baru[d.id] = d.data(); });   // yang belum diterima server belum terverifikasi
-      terapkan(baru);
-    }, function () { terapkan({}); });
+      terapkan(baru, !s.metadata.fromCache);
+    }, function () { terapkan({}, true); });   // galat: tidak dicoba ulang (ID tetap tercatat sudah diminta)
+    return { ids: ids, lepas: lepas };
   }
 
   /** Satu perubahan = data + catatan riwayatnya, disimpan bersama atau tidak sama sekali. */
@@ -4640,7 +4663,7 @@
     langganan('members', function (a) { M = a; });
     langganan('pay', function (a) { P = a; });
     langganan('exp', function (a) { X = a; });
-    langganan('log', function (a) { LOG = a; }, db.collection('log').orderBy('ts', 'desc').limit(100));
+    langganan('log', function (a) { LOG = a; pangkasPelaku(); }, db.collection('log').orderBy('ts', 'desc').limit(100));
     opPulihkan();   // konteks operasi yang belum terkonfirmasi (tanpa kirim ulang otomatis)
 
     var cfgPertama = true;

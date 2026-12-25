@@ -158,6 +158,43 @@ const seed = { ['groups/' + K]: { nama: 'Kas B', dibuat: 1 }, [R + 'akses/pembua
   H.cek('25 Rules lama: hanya satu pemeriksaan, Laporan tidak meminta atribusi', JSON.stringify(b.minta) === '["periksa1"]', JSON.stringify(b));
   await x.ctx.close();
 
+  /* ---- siklus hidup langganan ---- */
+  const aktif = async (p) => (await baca(p)).aktif;
+  const tambah = (p, awalan, n, umur) => p.evaluate(({ R, awalan, n, umur }) => {
+    for (let i = 0; i < n; i++) {
+      const id = awalan + String(i).padStart(3, '0'), srv = Date.now() - umur + i;
+      window.__srvPut(R + 'log/' + id, { ts: srv, aksi: 'Catat kas', ket: 'catatan ' + id, kat: 'keuangan', uid: 'uBen00000', srv });
+      window.__srvPut(R + 'logPelaku/' + id, { uid: 'uBen00000', peran: 'bendahara', srv: srv + 1, mid: 'mB', nama: 'Bela' });
+    }
+  }, { R, awalan, n, umur });
+  const semuaTampil = (p) => p.evaluate(() => { const e = [...document.querySelectorAll('#view .pv.hs .pelaku')]; return { n: e.length, sah: e.filter((x) => /saat tercatat di server: Bendahara/.test(x.textContent)).length }; });
+  const awal = {};
+  for (let i = 0; i < 100; i++) { const id = 'a' + String(i).padStart(3, '0'), srv = dulu + i; awal[R + 'log/' + id] = l('catatan ' + id, { ts: srv, srv }); awal[R + 'logPelaku/' + id] = pl({ srv: srv + 1, peran: 'bendahara', nama: 'Bela' }); }
+  x = await buka({ uid: 'uA000000', tambah: Object.assign({ [R + 'akun/uA000000']: akun('uA000000', 'm1'), [R + 'members/m1']: { nama: 'Andi', nim: '1', mulai: '2026-12-14', aktif: true, ts: 1 } }, awal) });
+  await tab(x.p, 'laporan');
+  const pertama = await baca(x.p);
+  for (let i = 0; i < 15; i++) { await tab(x.p, 'home'); await tab(x.p, 'laporan'); }
+  b = await baca(x.p); let v = await semuaTampil(x.p);
+  H.cek('26 meninggalkan dan membuka Laporan berulang: langganan tetap 4, tidak ada permintaan ulang, atribusi tetap tampil',
+    pertama.aktif === 4 && b.aktif === 4 && b.minta.length === pertama.minta.length && v.n === 100 && v.sah === 100, JSON.stringify([pertama, b, v]));
+  await tab(x.p, 'home'); await tambah(x.p, 'b', 100, 60000); await H.tenang(x.p); n = await aktif(x.p);
+  H.cek('27 semua ID lama keluar dari 100 catatan: langganannya dilepas, tanpa harus membuka Laporan', n === 0, String(n));
+  await tab(x.p, 'laporan'); v = await semuaTampil(x.p); n = await aktif(x.p);
+  H.cek('28 dibuka lagi: dilanggani ulang untuk catatan baru (4) dan tampil', n === 4 && v.n === 100 && v.sah === 100, JSON.stringify([n, v]));
+  let puncak = 0;
+  for (let i = 0; i < 20; i++) { await tab(x.p, 'home'); await tambah(x.p, 'c' + String(i).padStart(2, '0'), 1, 30000 - i * 100); await H.tenang(x.p); await tab(x.p, 'laporan'); puncak = Math.max(puncak, await aktif(x.p)); }
+  v = await semuaTampil(x.p);
+  H.cek('29 20 catatan baru diselingi navigasi: langganan aktif tidak pernah lebih dari 8, semua atribusi tetap tampil', puncak <= 8 && v.n === 100 && v.sah === 100, JSON.stringify([puncak, v]));
+  await x.p.evaluate((R) => { const srv = Date.now(); window.__srvPut(R + 'log/z000', { ts: srv, aksi: 'Catat kas', ket: 'menyusul', kat: 'keuangan', uid: 'uBen00000', srv }); }, R); await H.tenang(x.p);
+  o = await oleh(x.p, 'menyusul');
+  await x.p.evaluate((R) => { const srv = window.__srvGet()[R + 'log/z000'].srv; window.__srvPut(R + 'logPelaku/z000', { uid: 'uBen00000', peran: 'bendahara', srv: srv + 1 }); }, R); await H.tenang(x.p);
+  const o2 = await oleh(x.p, 'menyusul');
+  H.cek('30 atribusi yang datang belakangan tetap diterima langganan sesudah penggabungan', /peran tidak tercatat$/.test(o) && /saat tercatat di server: Bendahara$/.test(o2), o + ' | ' + o2);
+  await x.p.evaluate(() => { window.__tanda = 1; window.firebase.auth().signOut(); });
+  await x.p.waitForFunction(() => !window.__tanda); await H.tenang(x.p); n = await aktif(x.p);
+  H.cek('31 keluar akun: halaman dimuat ulang, tidak ada langganan atribusi tersisa', n === 0, String(n));
+  await x.ctx.close();
+
   H.cek('Z tanpa error halaman', !errs.length, errs.join(' | '));
   await br.close();
   H.selesai();

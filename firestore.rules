@@ -156,9 +156,11 @@ service cloud.firestore {
         && (!('kat' in d) || (d.kat is string && d.kat.size() <= 30))
         && d.uid == request.auth.uid;
     }
-    // Atribusi pelaku (peran dan nama saat kejadian). Dokumen ber-ID sama dengan log-nya, ditulis TERPISAH agar penolakannya
-    // tidak menggagalkan transaksi. Hanya untuk log milik sendiri yang baru dibuat (jam server <= 5 menit), jadi tidak bisa
-    // ditempel ke catatan lama. Semua nilai harus sama dengan data tepercaya di server, bukan sekadar kiriman klien.
+    // Atribusi pelaku: peran dan nama SAAT ATRIBUSI DITERIMA SERVER, bukan jaminan saat aktivitas dilakukan. Dokumen ber-ID sama
+    // dengan log-nya, ditulis TERPISAH sesudah log tersimpan (get() tidak melihat tulisan sebatch), sehingga penolakannya tidak
+    // menggagalkan transaksi. Hanya untuk log milik sendiri yang punya jam server berumur kurang dari 5 menit. 'peran' harus sama
+    // dengan akses/roles; 'mid' dan 'nama' opsional (berdua atau tidak sama sekali) dan bila ada harus sama dengan akun tertaut
+    // yang terverifikasi dan daftar anggota.
     function sahPelaku(k, id) {
       let d = request.resource.data;
       let l = get(/databases/$(database)/documents/groups/$(k)/log/$(id)).data;

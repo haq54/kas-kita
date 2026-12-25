@@ -182,7 +182,7 @@
         if (/logPelaku$/.test(p)) (window.__atr = window.__atr || []).push(ids.slice());
         var saring = function (s) { var docs = s.docs.filter(function (d) { return ids.indexOf(d.id) >= 0; }); return Object.assign({}, s, { docs: docs, empty: !docs.length, size: docs.length }); };
         var w = { path: p, kind: 'col', cb: function (s) { cb(saring(s)); } }; watchers.push(w);
-        later(function () { w.cb(sCol(p)); });
+        later(function () { if (watchers.indexOf(w) >= 0) w.cb(sCol(p)); });   // sudah dilepas = tidak dipanggil, seperti SDK
         return function () { var i = watchers.indexOf(w); if (i > -1) watchers.splice(i, 1); };
       }
     };

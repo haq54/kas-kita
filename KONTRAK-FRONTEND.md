@@ -122,5 +122,7 @@ Perubahan hanya di frontend; Rules dan skema tidak berubah.
   ke versi lama selagi ada perangkat yang antreannya belum terkirim.
 - Tampilan: atribusi diambil **berdasarkan ID log yang ditampilkan** (maksimal 100), bukan menurut urutan `srv`, dalam kueri `in` berisi maksimal
   30 ID, saat Laporan dibuka. ID yang sudah dilanggani tidak diminta ulang; log tanpa `srv` dan log Dev dilewati.
+- Siklus hidup langganan: tetap hidup saat pindah tab; dilepas bila semua ID-nya keluar dari riwayat yang ditampilkan; paling banyak 8 kueri
+  aktif (lewat itu, yang tidak penuh digabung dan dibaca ulang). Ganti akun atau room memuat ulang halaman.
 - Batasan yang diterima: `nama` adalah nama di daftar anggota (pengurus bisa mengubahnya, termasuk namanya sendiri); dalam 5 menit sesudah log diterima server,
   pemiliknya masih bisa menambahkan atribusi (dengan peran yang berlaku saat itu); Dev bisa menghapus. Atribusi tidak ikut cadangan room.
