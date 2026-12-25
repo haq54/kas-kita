@@ -25,20 +25,20 @@ const seed = { ['groups/' + K]: { nama: 'Kas B', dibuat: 1 }, [R + 'akses/pembua
   const cari = (l, re) => l.find((x) => re.test(x.t)) || { t: '', oleh: '' };
 
   let x = await buka('uHost000'), l = await layar(x.p);
-  H.cek('1 Bendahara mengaku Host di tengah teks: baris pelaku tetap akun Bendahara', cari(l, /palsu host/).oleh === 'oleh ben@x.id (akun …n00000) · sekarang Bendahara', JSON.stringify(cari(l, /palsu host/)));
-  H.cek('2 tanda pelaku palsu di awal teks dibuang', !/Pak Ketua|\[Dev\]/.test(cari(l, /palsu awalan/).t) && /sekarang Bendahara/.test(cari(l, /palsu awalan/).oleh), cari(l, /palsu awalan/).t);
+  H.cek('1 Bendahara mengaku Host di tengah teks: baris pelaku tetap akun Bendahara', cari(l, /palsu host/).oleh === 'oleh ben@x.id (akun …n00000) · peran tidak tercatat', JSON.stringify(cari(l, /palsu host/)));
+  H.cek('2 tanda pelaku palsu di awal teks dibuang', !/Pak Ketua|\[Dev\]/.test(cari(l, /palsu awalan/).t) && /n00000\) · peran tidak tercatat/.test(cari(l, /palsu awalan/).oleh), cari(l, /palsu awalan/).t);
   H.cek('3 label peran yang sama tidak membuat dua akun tampak sama (label tidak dipakai)', !/host@x\.id/.test(cari(l, /palsu awalan/).oleh));
   H.cek('4 Dev dikenali dari uid', cari(l, /asli dev/).oleh === 'oleh Dev', cari(l, /asli dev/).oleh);
-  H.cek('5 bukan pengurus lagi dan tanpa uid: disebut apa adanya', /akun …ma0000 · sekarang bukan pengurus/.test(cari(l, /oleh mantan/).oleh) && cari(l, /tanpa uid/).oleh === 'oleh akun tidak tercatat', JSON.stringify([cari(l, /oleh mantan/).oleh, cari(l, /tanpa uid/).oleh]));
+  H.cek('5 akun lama dan tanpa uid: disebut apa adanya', /akun …ma0000 · peran tidak tercatat/.test(cari(l, /oleh mantan/).oleh) && cari(l, /tanpa uid/).oleh === 'oleh akun tidak tercatat', JSON.stringify([cari(l, /oleh mantan/).oleh, cari(l, /tanpa uid/).oleh]));
   H.cek('6 320px: tidak meluber', l.every((r) => r.muat), JSON.stringify(l.filter((r) => !r.muat)));
   await x.p.click('#nav [data-t="catat"]'); await H.tenang(x.p);
   await x.p.fill('#lk', 'donasi uji'); await x.p.fill('#lj', '7000'); await x.p.click('#fl button'); await H.tenang(x.p);
   const baru = await x.p.evaluate(() => Object.values(window.__srvGet()).filter((v) => v && /donasi uji/.test(v.ket || '') && v.aksi));
-  H.cek('7 catatan baru: bentuk dokumen sama seperti sebelumnya, tanpa nama/peran buatan klien', baru.length === 1 && Object.keys(baru[0]).sort().join() === 'aksi,kat,ket,ts,uid' && !/^\[/.test(baru[0].ket), JSON.stringify(baru));
+  H.cek('7 catatan baru: hanya tambah jam server, tanpa nama/peran di dokumen log', baru.length === 1 && Object.keys(baru[0]).sort().join() === 'aksi,kat,ket,srv,ts,uid' && !/^\[/.test(baru[0].ket), JSON.stringify(baru));
   await x.ctx.close();
 
   x = await buka('uA000000'); l = await layar(x.p);
-  H.cek('8 anggota biasa: tidak melihat email siapa pun, hanya kode akun', !l.some((r) => /@x\.id/.test(r.oleh)) && cari(l, /palsu awalan/).oleh === 'oleh akun …n00000 · sekarang Bendahara', JSON.stringify(l.map((r) => r.oleh)));
+  H.cek('8 anggota biasa: tidak melihat email siapa pun, hanya kode akun', !l.some((r) => /@x\.id/.test(r.oleh)) && cari(l, /palsu awalan/).oleh === 'oleh akun …n00000 · peran tidak tercatat', JSON.stringify(l.map((r) => r.oleh)));
   await x.ctx.close();
   H.cek('Z tanpa error halaman', !errs.length, errs.join(' | '));
   await br.close();
