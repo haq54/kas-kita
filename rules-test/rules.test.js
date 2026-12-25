@@ -1332,3 +1332,19 @@ test('logPelaku: peran yang berlaku saat tulisan sampai; peran lama ditolak sete
   await assertSucceeds(b.commit());
   await assertFails(tulisAtr('uHost', 'f1', atr('uHost', 'host')));
 });
+
+test('logPelaku: nama di daftar anggota berubah antara log tercatat dan atribusi diterima: snapshot nama lama ditolak', async () => {
+  await assertSucceeds(tulisLog('uBen', 'g1'));
+  await seed(async (db) => { await db.doc(P('members/mBen')).update({ nama: 'Nama Baru' }); });
+  await assertFails(tulisAtr('uBen', 'g1', atrBen()));                       // bentuk persis yang dikirim aplikasi dari snapshot lama
+  await seed(async (db) => { assert.equal((await db.doc(P('logPelaku/g1')).get()).exists, false); assert.equal((await db.doc(P('log/g1')).get()).exists, true); });
+});
+
+test('logPelaku: jabatan dan nama berubah sesudah snapshot diambil: kirim ulang boleh mencatat log, atribusi snapshot lama ditolak', async () => {
+  await seed(async (db) => {
+    await db.doc(P('akses/roles')).set({ uHost: 'bendahara', uBen: 'host', label: {} });
+    await db.doc(P('members/mBen')).update({ nama: 'Nama Baru' });
+  });
+  await assertSucceeds(tulisLog('uBen', 'g2'));
+  await assertFails(tulisAtr('uBen', 'g2', atrBen()));
+});

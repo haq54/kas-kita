@@ -109,14 +109,18 @@ Perubahan hanya di frontend; Rules dan skema tidak berubah.
 - `log` boleh membawa `srv` (wajib sama dengan jam server). `logPelaku/{ID log}` = `{ uid, peran, srv, mid?, nama? }`, hanya-buat.
 - Rules menerima atribusi hanya bila log-nya milik penulis, punya `srv`, berumur di bawah 5 menit, `peran` sama dengan `akses/roles`,
   dan `mid`/`nama` (berdua atau tidak sama sekali) sama dengan tautan akun dan daftar anggota.
-- Aplikasi menulisnya **terpisah** sesudah batch utama (dalam satu batch dengan log-nya ditolak Rules). Penolakannya diabaikan: transaksi tidak gagal dan tidak dikirim ulang. Tanpa atribusi yang sah, tampilan menulis "peran tidak tercatat".
+- Aplikasi menulisnya **terpisah**, dan **baru sesudah server mengonfirmasi log-nya** (janji commit selesai; untuk lima operasi idempoten juga saat
+  dokumen datanya terlihat dari server, termasuk sesudah aplikasi dimulai ulang). Jangan mengirimnya berbarengan dengan batch utama. Penolakannya diabaikan: transaksi tidak gagal dan tidak dikirim ulang. Tanpa atribusi yang sah, tampilan menulis "peran tidak tercatat".
 - Arti atribusi: peran dan nama **saat tercatat di server**. Ini bukan jaminan peran saat aktivitas dilakukan, terutama untuk catatan offline
   (jam aktivitas berasal dari perangkat; server baru melihat tulisan saat tersambung).
+- Konsekuensi: bila aplikasi ditutup sebelum konfirmasi, catatan di luar lima operasi idempoten (ubah, hapus, pengaturan, anggota) tetap
+  tersimpan tetapi tanpa atribusi.
 - Snapshot `{ uid, peran, mid?, nama? }` diambil saat tombol pertama ditekan. Untuk lima operasi idempoten ia disimpan bersama entri operasi di perangkat
   dan dipakai apa adanya saat kirim ulang. Entri tanpa snapshot tidak diatribusikan. Bila jabatan atau nama sudah berubah, Rules menolaknya.
 - Pemeriksaan Rules: sekali per pembukaan aplikasi, hanya perangkat pengurus, kueri `logPelaku` 1 dokumen yang dilepas setelah server menjawab.
   Hanya bila berhasil, aplikasi mengirim `srv` dan `logPelaku`. Ditolak = tidak dicoba lagi sampai aplikasi dibuka ulang. Jangan mengembalikan Rules
   ke versi lama selagi ada perangkat yang antreannya belum terkirim.
-- Tampilan: maksimal 100 atribusi, dimuat saat Laporan pertama kali dibuka.
+- Tampilan: atribusi diambil **berdasarkan ID log yang ditampilkan** (maksimal 100), bukan menurut urutan `srv`, dalam kueri `in` berisi maksimal
+  30 ID, saat Laporan dibuka. ID yang sudah dilanggani tidak diminta ulang; log tanpa `srv` dan log Dev dilewati.
 - Batasan yang diterima: `nama` adalah nama di daftar anggota (pengurus bisa mengubahnya, termasuk namanya sendiri); dalam 5 menit sesudah log diterima server,
   pemiliknya masih bisa menambahkan atribusi (dengan peran yang berlaku saat itu); Dev bisa menghapus. Atribusi tidak ikut cadangan room.

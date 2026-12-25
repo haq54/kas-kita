@@ -107,7 +107,7 @@ async function tunggu(fn, batasMs, ket) {
     cek('B4 saluran Write diputus (soket aktif) dan ditutup sementara', putus > 0 && proxy.st.blokirTulis, putus + ' soket aktif');
     const terbukti = sisi.pay.length === 1 && ditahan > 0 && opsSaatPutus === 1 && putus > 0;
     if (!terbukti) console.log('URUTAN PEMUTUSAN TIDAK TERBUKTI: hasil berikut tidak boleh dibaca sebagai lulus.');
-    cek('D1 sebelum reload: tertunda = batch transaksi (pay+log) dan, TERPISAH, atribusi pelaku', JSON.stringify(idbSebelum.isi) === '["log+pay","logPelaku"]', JSON.stringify(idbSebelum));
+    cek('D1 sebelum reload: tertunda = hanya batch transaksi (pay+log); atribusi belum dikirim sebelum server menerima log', JSON.stringify(idbSebelum.isi) === '["log+pay"]', JSON.stringify(idbSebelum));
 
     // ---- reload saat mutation masih tertunda dan saluran Write tertutup ----
     const ditolak0 = proxy.st.ditolakBlokir;
@@ -118,7 +118,7 @@ async function tunggu(fn, batasMs, ket) {
     const payR = (await baca('pay')).filter((d) => d.jumlah === 2222), logR = await baca('log');
     const opsR = await ops(), idbR = await idb(), kartuR = await kartu();
     cek('D2 setelah reload (Write tertutup): server tetap 1 dokumen uji + 2 log; entri operasi aplikasi masih ada', payR.length === 1 && logR.length === 2 && opsR === 1, 'pay=' + payR.length + ' log=' + logR.length + ' entri=' + opsR + ' kartu=' + kartuR);
-    cek('D3 setelah reload: kedua mutation tertunda masih ada di IndexedDB, tidak bertambah', JSON.stringify(idbR.isi) === '["log+pay","logPelaku"]', JSON.stringify(idbR));
+    cek('D3 setelah reload: batch tertunda masih ada di IndexedDB, tidak bertambah', JSON.stringify(idbR.isi) === '["log+pay"]', JSON.stringify(idbR));
     console.log('INFO percobaan SDK membuka saluran Write selama diblokir setelah reload: ' + (proxy.st.ditolakBlokir - ditolak0) + ' (hanya pengamatan)');
 
     // ---- buka saluran Write; SDK Persistence menyelesaikan, aplikasi merekonsiliasi ----
