@@ -1,4 +1,4 @@
-/* Bawaan: gaya Material You dengan tampilan terang aslinya (Sage terang); pilihan yang sudah tersimpan di perangkat tidak diubah. */
+/* Bawaan: gaya Material You dengan tema terang biru ("Terang"); pilihan yang sudah tersimpan di perangkat tidak diubah. */
 const H = require('../helpers');
 (async () => {
   const br = await H.chromium.launch(), errs = [];
@@ -10,14 +10,15 @@ const H = require('../helpers');
     await H.tenang(p);
     const jadi = await p.evaluate(() => [document.documentElement.getAttribute('data-ui'), document.documentElement.getAttribute('data-theme')]);
     const latar = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const aksen = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
     const tersimpan = await p.evaluate(() => [localStorage.getItem('kk-ui'), localStorage.getItem('kk-tema')]);
     await ctx.close();
-    return { awal, jadi, latar, tersimpan };
+    return { awal, jadi, latar, aksen, tersimpan };
   }
   const sama = (x, ui, tema) => JSON.stringify(x.awal) === JSON.stringify([ui, tema]) && JSON.stringify(x.jadi) === JSON.stringify([ui, tema]);
   let x = await buka({});
   const terang = await buka({}, 'light');
-  H.cek('1 perangkat baru (HP mode gelap): Material You terang sejak lukisan pertama', sama(x, 'material-you', 'sage-light') && x.latar === terang.latar && x.latar === 'rgb(241, 246, 234)', JSON.stringify([x, terang.latar]));
+  H.cek('1 perangkat baru (HP mode gelap): Material You terang sejak lukisan pertama', sama(x, 'material-you', 'light') && x.latar === terang.latar && x.latar === 'rgb(242, 244, 241)' && x.aksen === '#1F4E79', JSON.stringify([x, terang.latar]));
   H.cek('2 bawaan tidak ditulis ke penyimpanan', x.tersimpan.join() === ',', JSON.stringify(x.tersimpan));
   x = await buka({ 'kk-ui': 'flat-minimalis', 'kk-tema': 'dark' });
   H.cek('3 pilihan tersimpan dipertahankan', sama(x, 'flat-minimalis', 'dark'), JSON.stringify(x));
@@ -27,6 +28,8 @@ const H = require('../helpers');
   H.cek('5 gaya lain dipilih, tema belum: tetap Otomatis seperti sebelumnya', sama(x, 'neumorphism', null), JSON.stringify(x));
   x = await buka({ 'kk-tema': 'kaca' });
   H.cek('6 tema Kaca lama tetap pindah ke Glassmorphism', x.jadi[0] === 'glassmorphism' && x.jadi[1] === null, JSON.stringify(x));
+  x = await buka({ 'kk-ui': 'material-you', 'kk-tema': 'sage-light' });
+  H.cek('7 Material You Sage yang sudah dipilih tidak diganti', sama(x, 'material-you', 'sage-light') && x.aksen === '#2F6B3A', JSON.stringify(x));
   H.cek('Z tanpa error halaman', !errs.length, errs.join(' | '));
   await br.close();
   H.selesai();

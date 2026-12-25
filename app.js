@@ -258,29 +258,27 @@
     return 'keuangan';
   }
 
-  /** Keterangan riwayat diawali pelaku saat kejadian: "[Peran · Nama akun] ...". Peran dicatat sekarang karena bisa berubah kemudian.
-   *  Disimpan di dalam ket (Rules log hanya mengizinkan ts, aksi, ket, kat, uid). Tanpa email: riwayat terbaca semua anggota. */
-  function ketPelaku(ket, peran) {
-    var u = auth.currentUser, nama = String((u && u.displayName) || '').replace(/[\[\]·]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
-    var p = isDev ? 'Dev' : peran || (ROLES[u.uid] === 'host' ? 'Host' : ROLES[u.uid] === 'bendahara' ? 'Bendahara' : 'Pengurus');
-    return ('[' + p + (nama ? ' · ' + nama : '') + '] ' + ket).slice(0, 1000);
-  }
-  var TANDA_PELAKU = /^\[(Dev|Host|Bendahara|Pengurus)(?: · ([^\]]*))?\] /;
-  /** Pelaku satu catatan riwayat. Catatan lama tidak menyimpan peran, jadi tidak ditebak dari peran sekarang. */
+  /** Pelaku satu catatan riwayat, HANYA dari uid: Rules memaksa uid = akun yang menulis, sedangkan aksi dan ket teks bebas dari klien.
+   *  Email dari dokumen akun (Rules: harus sama dengan email login, tidak bisa diubah orang lain) hanya terbaca pengurus.
+   *  Peran saat kejadian tidak tersimpan secara terverifikasi, jadi yang ditampilkan peran SEKARANG dan disebut begitu. */
   function pelaku(l) {
-    var ket = String(l.ket || ''), t = ket.match(TANDA_PELAKU), nama = t ? t[2] || '' : '';
-    if (!nama && l.uid) {
-      var a = AKUNS.filter(function (x) { return x.id === l.uid; })[0];   // hanya terisi untuk pengurus
-      nama = (a && a.namaAkun) || (canEdit && ROLES.label && ROLES.label[l.uid]) || '';
-    }
-    return { ket: t ? ket.slice(t[0].length) : ket, nama: nama, peran: t ? t[1] : '' };
+    var uid = String(l.uid || ''), ket = String(l.ket || '');
+    if (uid === DEV_UID) return { ket: ket, teks: 'Dev' };
+    ket = ket.replace(/^(\[(Dev|Host|Bendahara|Pengurus)[^\]]*\]\s*)+/, '');   // tanda pelaku palsu di awal teks
+    if (!uid) return { ket: ket, teks: 'akun tidak tercatat' };
+    var a = AKUNS.filter(function (x) { return x.id === uid; })[0], kode = 'akun …' + uid.slice(-6);
+    var teks = a && a.email ? a.email + ' (' + kode + ')' : kode;
+    if (auth.currentUser && uid === auth.currentUser.uid) teks += ', kamu';
+    var p = ROLES[uid];
+    if (ROLES.label || p) teks += ' · sekarang ' + (p === 'host' ? 'Host' : p === 'bendahara' ? 'Bendahara' : 'bukan pengurus');
+    return { ket: ket, teks: teks };
   }
 
   /** Satu perubahan = data + catatan riwayatnya, disimpan bersama atau tidak sama sekali. */
   function simpan(isi, aksi, ket, logId) {
     var b = db.batch();
     isi(b);
-    b.set(logId ? db.collection('log').doc(logId) : db.collection('log').doc(), { ts: Date.now(), aksi: aksi, ket: ketPelaku(ket), kat: kategori(aksi), uid: auth.currentUser.uid });
+    b.set(logId ? db.collection('log').doc(logId) : db.collection('log').doc(), { ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi), uid: auth.currentUser.uid });
     if (isDev) audit(KODE, RNAMA, aksi, ket, b);
     return tulis(b.commit());
   }
@@ -336,7 +334,7 @@
       v: 1, opId: id, kode: KODE, uid: u.uid, koleksi: koleksi,
       idData: OP_AWALAN_ID[koleksi] + id, idLog: 'l-' + id, idAudit: isDev ? 'a-' + id : '',
       data: data,
-      log: { ts: t, aksi: aksi, ket: ketPelaku(ket), kat: kategori(aksi), uid: u.uid },
+      log: { ts: t, aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi), uid: u.uid },
       audit: isDev ? { ts: t, kode: KODE, nama: RNAMA || '', aksi: aksi, ket: ket || '' } : null,
       ringkas: aksi + ': ' + ket, dibuat: t
     };
@@ -785,7 +783,7 @@
       if (ada) return;
       var r = ruang(kodeBaru), b3 = fdb.batch();
       b3.set(r.doc('cfg/main'), { base: nomAwal, naik: [], periode: periode, tipeAnggota: kelompok ? 'kelompok' : 'individu' });
-      b3.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: ketPelaku(nama + ' (nominal ' + rp(nomAwal) + ')', 'Host'), uid: u.uid });
+      b3.set(r.collection('log').doc(), { ts: Date.now(), aksi: 'Room dibuat', ket: nama + ' (nominal ' + rp(nomAwal) + ')', uid: u.uid });
       return b3.commit();
     }).then(function () { clearTimeout(lambat); lsSet(ingat, ''); pilihRoom(kodeBaru, nama); })
       .catch(function () {
@@ -1931,8 +1929,8 @@
     if (a) ex = a.foto
       ? ' <button class="btn ghost sm2" type="button" data-a="abk" data-id="' + esc(l.id) + '">Lihat bukti</button>'
       : ' <small class="sm">Bukti sudah kedaluwarsa</small>';
-    var o = pelaku(l), siapa = o.nama || o.peran ? '<br><small class="sm pelaku">oleh ' + esc(o.nama || o.peran) + (o.nama ? ' · ' + (o.peran || 'peran tidak tercatat') : '') + '</small>' : '';
-    return '<div class="pv hs"><span class="sm wk">' + waktuLog(l.ts) + '</span><span><b>' + esc(l.aksi) + '</b>: ' + esc(o.ket) + ex + siapa + '</span></div>';
+    var o = pelaku(l);
+    return '<div class="pv hs"><span class="sm wk">' + waktuLog(l.ts) + '</span><span><b>' + esc(l.aksi) + '</b>: ' + esc(o.ket) + ex + '<br><small class="sm pelaku" style="overflow-wrap:anywhere">oleh ' + esc(o.teks) + '</small></span></div>';
   }
   function lihatBukti(id) {
     if (klBuka === id) { klBuka = ''; fill(); return; }
@@ -3464,7 +3462,7 @@
     if (window.kkFont) window.kkFont(ui);
     if (typeof pillSegarkan === 'function') pillSegarkan();
     var tm = lsGet('kk-tema');
-    if (TEMA.indexOf(tm) === -1) tm = ui === 'material-you' ? 'sage-light' : 'auto';   // bawaan Material You: tampilan terang aslinya (hijau); "Otomatis" tetap bisa dipilih
+    if (TEMA.indexOf(tm) === -1) tm = ui === 'material-you' ? 'light' : 'auto';   // bawaan Material You: tema terang biru; "Otomatis" tetap bisa dipilih
     var kunci = uiKunci(ui);
     if (tm === 'auto' || kunci) document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', tm);
@@ -3967,7 +3965,7 @@
         '<div class="kv"><span>Uang di tangan</span><b class="mono">' + rp(s.tangan) + '</b></div>' +
         '<div class="kv"><span>Catatan kas</span><b>' + s.nPay + '</b></div>' +
         '<div class="kv"><span>Riwayat</span><b>' + s.nLog + ' catatan</b></div>' +
-        '<div class="kv"><span>Aktivitas terakhir</span><b style="text-align:right">' + (t ? esc(lalu(t.d.ts)) + '<br><small class="sm">' + esc(t.d.aksi) + (/^\[Dev[\] ]/.test(t.d.ket || '') ? ' (oleh Dev)' : '') + '</small>' : '-') + '</b></div>' +
+        '<div class="kv"><span>Aktivitas terakhir</span><b style="text-align:right">' + (t ? esc(lalu(t.d.ts)) + '<br><small class="sm">' + esc(t.d.aksi) + (t.d.uid === DEV_UID ? ' (oleh Dev)' : '') + '</small>' : '-') + '</b></div>' +
         '<div class="kv"><span>Dibuka sekarang</span><b>' + (r.kode === KODE ? 'Di perangkat ini' : '-') + '</b></div>';
     }
     var hapus = dhKode === r.kode
@@ -4312,7 +4310,7 @@
   function namaAnggota(mid) { var m = M.filter(function (x) { return x.id === mid; })[0]; return m ? m.nama : 'anggota dihapus'; }
   /** Riwayat (tanpa email, karena riwayat terbaca semua anggota). Gagal mencatat tidak membatalkan keputusan. */
   function catatTautan(aksi, ket) {
-    db.collection('log').doc().set({ ts: Date.now(), aksi: aksi, ket: ketPelaku(ket), kat: 'anggota', uid: auth.currentUser.uid }).catch(function () {});
+    db.collection('log').doc().set({ ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: 'anggota', uid: auth.currentUser.uid }).catch(function () {});
     if (isDev) audit(KODE, RNAMA, aksi, ket);
   }
   /** Kenapa sebagian anggota belum bisa menautkan akun: belum punya kode, atau kolom kodenya disembunyikan. */
