@@ -80,6 +80,7 @@ const KELOMPOK = seed({ base: 10000, naik: [], periode: 'bulan', tipeAnggota: 'k
     await p.goto(BASE + '?r=K2ROOMBB'); await tenang(p);
     await p.click('#role'); await tenang(p);
     await ev(p, '[data-go="semua"]');
+    await p.locator('.dvgh').first().waitFor(); await p.evaluate(() => { let t; while ((t = document.querySelector('.dvgh[aria-expanded="false"]'))) t.click(); });   // grup per pembuat
     await ev(p, '[data-a="dvm"][data-id="K1ROOMAA"]');
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }), p.click('[data-a="dvb"][data-id="K1ROOMAA"]')]);
     const berkas = require('path').join(fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'kaskita-')), 'cadangan.json');
