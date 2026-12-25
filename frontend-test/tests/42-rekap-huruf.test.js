@@ -41,7 +41,8 @@ function cariHuruf(dir) {
   const pas = (s) => !s.luber && s.samping <= 0;
   /* tinggi kotak hanya bisa dicocokkan dengan baris utuh saat posisinya tepat di awal periode */
   const utuh = (s) => pas(s) && s.bagian === 0 && s.sisa <= 2;
-  const tetap = (a, b) => a.atas === b.atas && Math.abs(a.bagian - b.bagian) <= 0.03 && a.n === b.n && a.halaman === b.halaman && b.simpul === '1';
+  const tetap = (a, b) => a.atas === b.atas && Math.abs(a.bagian - b.bagian) <= 0.03 && a.n === b.n && Math.abs(a.halaman - b.halaman) <= 2 &&   /* font mengubah tinggi seluruh halaman: browser bisa membulatkan 1px */
+     b.simpul === '1';
   const tulis = async (p, path, data) => { await p.evaluate(([x, d]) => window.firebase.firestore().doc(x).set(d), [path, data]); await H.tenang(p); await p.waitForTimeout(200); };
 
   /* posisi awal */
