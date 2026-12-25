@@ -18,13 +18,15 @@ function cariHuruf(dir) {
 }
 (async () => {
   const br = await H.chromium.launch(), errs = [], huruf = H.fs.readFileSync(cariHuruf('/usr/share/fonts'));
-  /* buka Laporan di 320px dengan huruf web yang tertahan sampai lepas() dipanggil */
-  async function buka() {
+  /* buka Laporan di 320px dengan huruf web yang tertahan sampai lepas() dipanggil.
+   * Gaya UI ditetapkan, tidak mengikuti bawaan: kasus 1-6 butuh huruf web yang mengubah tinggi baris (Flat Minimalis); di Material You huruf yang
+   * datang belakangan hampir tidak mengubah tinggi, sehingga diperiksa terpisah (kasus 7) untuk tata letaknya saja. */
+  async function buka(gaya = 'flat-minimalis') {
     const ctx = await H.konteks(br, { viewport: { width: 320, height: 780 } }), p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
     let lepas; const tahan = new Promise((r) => { lepas = r; });
     await p.route(/fonts\.gstatic\.com/, async (r) => { await tahan; await r.fulfill({ body: huruf, contentType: 'font/ttf', headers: { 'access-control-allow-origin': '*' } }); });
     await p.route(/fonts\.googleapis\.com/, (r) => r.fulfill({ contentType: 'text/css', body: new URL(r.request().url()).searchParams.getAll('family').map((f) => `@font-face{font-family:'${f.split(':')[0]}';src:url(https://fonts.gstatic.com/x.ttf);size-adjust:135%;font-display:swap}`).join('') }));
-    await p.addInitScript(({ seed }) => { sessionStorage.setItem('__st', JSON.stringify(seed)); sessionStorage.setItem('__uid', 'uHost'); }, { seed });
+    await p.addInitScript(({ seed, gaya }) => { sessionStorage.setItem('__st', JSON.stringify(seed)); sessionStorage.setItem('__uid', 'uHost'); localStorage.setItem('kk-ui', gaya); }, { seed, gaya });
     await p.goto(H.BASE + '?r=' + K, { waitUntil: 'commit' });
     await p.click('#nav [data-t="laporan"]'); await p.waitForSelector('#rep .rk-gulir tr.kini'); await p.waitForTimeout(600);
     const muat = async () => { lepas(); await p.waitForFunction(() => document.fonts.status === 'loaded'); await p.waitForTimeout(400); };
@@ -74,6 +76,11 @@ function cariHuruf(dir) {
   await tulis(x.p, R + 'pay/baru', { mid: 'm1', tgl: senin(-12), jumlah: 12500000, ts: 1000 });
   b = await ukur(x.p); await x.muat(); c = await ukur(x.p);
   H.cek('6 data masuk selagi huruf dimuat, lalu huruf datang: posisi tetap dan tidak meluber', tetap(a, b) && tetap(b, c) && pas(c), JSON.stringify([a, b, c]));
+  await x.ctx.close();
+
+  x = await buka('material-you'); a = await ukur(x.p); await x.muat(); b = await ukur(x.p);
+  const gaya = await x.p.evaluate(() => document.documentElement.getAttribute('data-ui'));
+  H.cek('7 Material You (320px): huruf terlambat tidak membuat meluber atau menggeser periode', gaya === 'material-you' && utuh(a) && utuh(b) && b.n === 3 && b.atas === a.atas, JSON.stringify([gaya, a, b]));
   await x.ctx.close();
 
   H.cek('Z tanpa error halaman', !errs.length, errs.join(' | '));
