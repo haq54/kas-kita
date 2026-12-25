@@ -34,14 +34,14 @@ function cariHuruf(dir) {
     const el = document.querySelector('#rep .rk-gulir'), k = el.getBoundingClientRect(), kepala = el.querySelector('tr.kepala').offsetHeight, r = [...el.querySelectorAll('tr:not(.kepala)')];
     const tampil = r.filter((x) => { const q = x.getBoundingClientRect(); return Math.min(q.bottom, k.bottom) - Math.max(q.top, k.top + kepala) > q.height / 2; });
     const atas = r.find((x) => x.getBoundingClientRect().bottom > k.top + 1), q = atas.getBoundingClientRect();
-    return { luber: r.filter((x) => x.scrollHeight > x.clientHeight + 1).length, sisa: Math.abs(el.clientHeight - kepala - tampil.reduce((a, x) => a + x.getBoundingClientRect().height, 0)),
+    return { luber: r.filter((x) => x.scrollHeight > x.clientHeight).length, sisa: Math.abs(el.clientHeight - kepala - tampil.reduce((a, x) => a + x.getBoundingClientRect().height, 0)),
       n: tampil.length, atas: atas.querySelector('td.per').textContent, bagian: +((k.top - q.top) / q.height).toFixed(2), total: r.reduce((a, x) => a + x.getBoundingClientRect().height, 0),
       halaman: Math.round(scrollY), samping: el.scrollWidth - el.clientWidth, simpul: el.dataset.tanda || '', huruf: document.fonts.status };
   });
   const pas = (s) => !s.luber && s.samping <= 0;
   /* tinggi kotak hanya bisa dicocokkan dengan baris utuh saat posisinya tepat di awal periode */
-  const utuh = (s) => pas(s) && s.bagian === 0 && s.sisa <= 2;
-  const tetap = (a, b) => a.atas === b.atas && Math.abs(a.bagian - b.bagian) <= 0.03 && a.n === b.n && Math.abs(a.halaman - b.halaman) <= 2 &&   /* font mengubah tinggi seluruh halaman: browser bisa membulatkan 1px */
+  const utuh = (s) => pas(s) && s.bagian === 0 && s.sisa <= 1;
+  const tetap = (a, b) => a.atas === b.atas && Math.abs(a.bagian - b.bagian) <= 0.03 && a.n === b.n && Math.abs(a.halaman - b.halaman) <= 2 &&   /* 2px HANYA untuk gulir halaman (font mengubah tinggi seluruh halaman). Luber dan tinggi kotak tidak dilonggarkan. */
      b.simpul === '1';
   const tulis = async (p, path, data) => { await p.evaluate(([x, d]) => window.firebase.firestore().doc(x).set(d), [path, data]); await H.tenang(p); await p.waitForTimeout(200); };
 
