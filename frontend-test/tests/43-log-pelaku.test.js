@@ -30,7 +30,7 @@ const seed = { ['groups/' + K]: { nama: 'Kas B', dibuat: 1 }, [R + 'akses/pembua
   let x = await buka(); await catat(x.p, 'uji satu');
   let s = await server(x.p), q = s.pelaku[0] || {}, o = await oleh(x.p, 'uji satu');
   H.cek('1 berhasil: satu logPelaku ber-ID sama dengan log, berisi uid, peran, mid, nama, jam server', satu(s) && s.pelaku.length === 1 && q.id === s.log[0].id && q.uid === 'uBen00000' && q.peran === 'bendahara' && q.mid === 'mB' && q.nama === 'Bela' && typeof q.srv === 'number' && typeof s.log[0].srv === 'number', JSON.stringify(s));
-  H.cek('2 tampilan: peran dan nama saat itu', /· saat itu Bendahara, di daftar anggota: Bela$/.test(o), o);
+  H.cek('2 tampilan: peran dan nama saat itu', /· saat tercatat di server: Bendahara, di daftar anggota: Bela$/.test(o), o);
   await x.ctx.close();
 
   x = await buka({ opt: { tolakPelaku: true } }); await catat(x.p, 'uji gagal');
@@ -60,7 +60,7 @@ const seed = { ['groups/' + K]: { nama: 'Kas B', dibuat: 1 }, [R + 'akses/pembua
   o = await oleh(x.p, 'uji offline');
   H.cek('9 offline: atribusi yang belum diterima server tidak ditampilkan', /· peran tidak tercatat$/.test(o), o);
   await x.p.evaluate(() => window.__net(true)); await H.tenang(x.p); s = await server(x.p); o = await oleh(x.p, 'uji offline');
-  H.cek('10 online lagi: satu transaksi, satu atribusi, baru ditampilkan', satu(s) && s.pelaku.length === 1 && /saat itu Bendahara/.test(o), o + ' ' + JSON.stringify(s));
+  H.cek('10 online lagi: satu transaksi, satu atribusi, baru ditampilkan', satu(s) && s.pelaku.length === 1 && /saat tercatat di server: Bendahara/.test(o), o + ' ' + JSON.stringify(s));
   await x.ctx.close();
 
   const l = (ket, o) => Object.assign({ ts: Date.now(), aksi: 'Catat kas', ket, kat: 'keuangan', uid: 'uBen00000', srv: 1000000 }, o);
@@ -81,6 +81,41 @@ const seed = { ['groups/' + K]: { nama: 'Kas B', dibuat: 1 }, [R + 'akses/pembua
   await x.p.click('#role'); await H.tenang(x.p); await klik('[data-go="kelola"]'); await klik('[data-go="anggota"]');
   await x.p.fill('#an', 'Anggota Baru'); await klik('[data-a="aok"]'); s = await server(x.p);
   H.cek('13 jalur simpan() biasa (tambah anggota): log dan atribusi berpasangan', s.log.length === 1 && s.pelaku.length === 1 && s.pelaku[0].id === s.log[0].id && s.pelaku[0].peran === 'host' && s.pelaku[0].nama === 'Hana', JSON.stringify(s));
+  await x.ctx.close();
+
+  /* ---- snapshot dibekukan saat tombol pertama, bertahan setelah aplikasi dimulai ulang ---- */
+  const entri = (p, f) => p.evaluate((f) => { const k = Object.keys(localStorage).find((x) => x.indexOf('kk-op:') === 0), e = JSON.parse(localStorage.getItem(k)); if (f === 'hapus') { delete e.atr; localStorage.setItem(k, JSON.stringify(e)); } return e.atr; }, f);
+  const kirimUlang = async (p) => { await p.click('#nav [data-t="catat"]'); await H.tenang(p); await p.click('[data-a="opcek"], [data-a="opkirim"]'); await H.tenang(p);
+    if (await p.locator('[data-a="opkirim"]').count()) { await p.click('[data-a="opkirim"]'); await H.tenang(p); } await H.tungguTeks(p, /Tersimpan/); };
+  const gagalDulu = async (ket) => { const x = await buka(); await x.p.evaluate(() => window.__opt({ tolak: true })); await catat(x.p, ket); await x.p.evaluate(() => window.__opt({ tolak: false })); return x; };
+  const ubah = (p) => p.evaluate((R) => { window.__srvPut(R + 'akses/roles', { uHost000: 'bendahara', uBen00000: 'host', label: {} }); window.__srvPut(R + 'members/mB', { nama: 'Nama Baru', nim: '1', mulai: '2026-12-14', aktif: true, ts: 1 }); }, R);
+
+  x = await gagalDulu('uji beku');
+  const beku = await entri(x.p);
+  await ubah(x.p); await x.p.reload(); await H.tenang(x.p);
+  const sesudah = await entri(x.p); await kirimUlang(x.p); s = await server(x.p); q = s.pelaku[0] || {};
+  H.cek('14 jabatan dan nama berubah lalu aplikasi dimulai ulang: kirim ulang memakai snapshot saat tombol ditekan (server yang akan menolaknya)',
+    JSON.stringify(beku) === '{"uid":"uBen00000","peran":"bendahara","mid":"mB","nama":"Bela"}' && JSON.stringify(sesudah) === JSON.stringify(beku) && satu(s) && q.peran === 'bendahara' && q.nama === 'Bela', JSON.stringify([beku, sesudah, s.pelaku]));
+  await x.ctx.close();
+
+  x = await gagalDulu('uji tanpa snapshot'); await entri(x.p, 'hapus'); await x.p.reload(); await H.tenang(x.p); await kirimUlang(x.p); s = await server(x.p);
+  H.cek('15 entri lama tanpa snapshot: transaksi tetap tersimpan sekali, TIDAK dibuatkan atribusi dari keadaan sekarang', satu(s) && !s.pelaku.length, JSON.stringify(s.pelaku));
+  await x.ctx.close();
+
+  /* ---- pembacaan hemat ---- */
+  const baca = (p) => p.evaluate(() => ({ minta: window.__atr || [], aktif: window.__pendengar('/logPelaku') }));
+  const tab = async (p, t) => { await p.click('#nav [data-t="' + t + '"]'); await H.tenang(p); };
+  x = await buka(); let b = await baca(x.p);
+  H.cek('16 pengurus membuka aplikasi: satu pemeriksaan 1 dokumen, langsung dilepas', JSON.stringify(b) === '{"minta":[1],"aktif":0}', JSON.stringify(b));
+  await catat(x.p, 'uji baca'); await tab(x.p, 'home'); await tab(x.p, 'laporan'); await tab(x.p, 'home'); await tab(x.p, 'laporan'); await tab(x.p, 'catat'); await tab(x.p, 'laporan'); b = await baca(x.p);
+  H.cek('17 Laporan dibuka berkali-kali: hanya satu langganan tambahan, maksimal 100', JSON.stringify(b) === '{"minta":[1,100],"aktif":1}', JSON.stringify(b));
+  await x.ctx.close();
+  x = await buka({ uid: 'uA000000', tambah: { [R + 'akun/uA000000']: akun('uA000000', 'm1'), [R + 'members/m1']: { nama: 'Andi', nim: '1', mulai: '2026-12-14', aktif: true, ts: 1 } } }); b = await baca(x.p);
+  await tab(x.p, 'laporan'); const b2 = await baca(x.p);
+  H.cek('18 anggota biasa: tanpa pemeriksaan saat buka; atribusi baru dimuat di Laporan', b.minta.length === 0 && JSON.stringify(b2.minta) === '[100]', JSON.stringify([b, b2]));
+  await x.ctx.close();
+  x = await buka({ opt: { rulesLama: true } }); await catat(x.p, 'uji lama baca'); await tab(x.p, 'laporan'); await tab(x.p, 'home'); await tab(x.p, 'laporan'); b = await baca(x.p);
+  H.cek('19 Rules lama: satu percobaan saja, Laporan tidak mencoba lagi', JSON.stringify(b.minta) === '[1]', JSON.stringify(b));
   await x.ctx.close();
 
   H.cek('Z tanpa error halaman', !errs.length, errs.join(' | '));

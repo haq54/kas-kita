@@ -29,7 +29,7 @@
   srv = opt.shared ? jget(localStorage, '__srv_sh') : jget(sessionStorage, '__srv');
   if (!srv) srv = clone(store);
   queue.forEach(function (b) { b.macet = false; });   // setelah muat ulang semuanya dikirim ulang (replay Persistence)
-  window.__subs = []; window.__store = store; window.__antrian = 0;
+  window.__subs = []; window.__store = store; window.__pendengar = function (akhir) { return watchers.filter(function (w) { return w.path.slice(-akhir.length) === akhir; }).length; }; window.__antrian = 0;
   function later(fn) { window.__antrian++; setTimeout(function () { try { fn(); } finally { window.__antrian--; } }, 0); }
   function saveS() {
     try {
@@ -143,10 +143,11 @@
       path: p,
       doc: function (id) { return Doc(p + '/' + (id || ('auto' + Math.random().toString(36).slice(2, 12)))); },
       get: function () { return Promise.resolve(sCol(p)); },
-      orderBy: function () { return self; }, limit: function () { return self; }, where: function (f, o, v) { try { var w = JSON.parse(sessionStorage.getItem('__w') || '[]'); w.push(p + '|' + f + o + v); sessionStorage.setItem('__w', JSON.stringify(w)); } catch (e) {} return self; },
+      orderBy: function () { return self; }, limit: function (n) { self.lim = n; return self; }, where: function (f, o, v) { try { var w = JSON.parse(sessionStorage.getItem('__w') || '[]'); w.push(p + '|' + f + o + v); sessionStorage.setItem('__w', JSON.stringify(w)); } catch (e) {} return self; },
       onSnapshot: function (a, b, c) {
         var cb = typeof a === 'function' ? a : b; window.__subs.push(p);
-        if (opt.rulesLama && /logPelaku$/.test(p)) { var gagal = typeof a === 'function' ? b : c; later(function () { gagal(denied()); }); return function () {}; }
+        if (opt.rulesLama && /logPelaku$/.test(p)) { (window.__atr = window.__atr || []).push(self.lim); var gagal = typeof a === 'function' ? b : c; later(function () { gagal(denied()); }); return function () {}; }
+        if (/logPelaku$/.test(p)) (window.__atr = window.__atr || []).push(self.lim);
         var w = { path: p, kind: 'col', cb: cb }; watchers.push(w);
         later(function () { cb(sCol(p)); });
         return function () { var i = watchers.indexOf(w); if (i > -1) watchers.splice(i, 1); };
