@@ -258,6 +258,22 @@
     return 'keuangan';
   }
 
+  /** Pelaku satu catatan riwayat, HANYA dari uid: Rules memaksa uid = akun yang menulis, sedangkan aksi dan ket teks bebas dari klien.
+   *  Email dari dokumen akun (Rules: harus sama dengan email login, tidak bisa diubah orang lain) hanya terbaca pengurus.
+   *  Peran saat kejadian tidak tersimpan secara terverifikasi, jadi yang ditampilkan peran SEKARANG dan disebut begitu. */
+  function pelaku(l) {
+    var uid = String(l.uid || ''), ket = String(l.ket || '');
+    if (uid === DEV_UID) return { ket: ket, teks: 'Dev' };
+    ket = ket.replace(/^(\[(Dev|Host|Bendahara|Pengurus)[^\]]*\]\s*)+/, '');   // tanda pelaku palsu di awal teks
+    if (!uid) return { ket: ket, teks: 'akun tidak tercatat' };
+    var a = AKUNS.filter(function (x) { return x.id === uid; })[0], kode = 'akun …' + uid.slice(-6);
+    var teks = a && a.email ? a.email + ' (' + kode + ')' : kode;
+    if (auth.currentUser && uid === auth.currentUser.uid) teks += ', kamu';
+    var p = ROLES[uid];
+    if (ROLES.label || p) teks += ' · sekarang ' + (p === 'host' ? 'Host' : p === 'bendahara' ? 'Bendahara' : 'bukan pengurus');
+    return { ket: ket, teks: teks };
+  }
+
   /** Satu perubahan = data + catatan riwayatnya, disimpan bersama atau tidak sama sekali. */
   function simpan(isi, aksi, ket, logId) {
     var b = db.batch();
@@ -1913,7 +1929,8 @@
     if (a) ex = a.foto
       ? ' <button class="btn ghost sm2" type="button" data-a="abk" data-id="' + esc(l.id) + '">Lihat bukti</button>'
       : ' <small class="sm">Bukti sudah kedaluwarsa</small>';
-    return '<div class="pv hs"><span class="sm wk">' + waktuLog(l.ts) + '</span><span><b>' + esc(l.aksi) + '</b>: ' + esc(l.ket) + ex + '</span></div>';
+    var o = pelaku(l);
+    return '<div class="pv hs"><span class="sm wk">' + waktuLog(l.ts) + '</span><span><b>' + esc(l.aksi) + '</b>: ' + esc(o.ket) + ex + '<br><small class="sm pelaku" style="overflow-wrap:anywhere">oleh ' + esc(o.teks) + '</small></span></div>';
   }
   function lihatBukti(id) {
     if (klBuka === id) { klBuka = ''; fill(); return; }
@@ -3954,7 +3971,7 @@
         '<div class="kv"><span>Uang di tangan</span><b class="mono">' + rp(s.tangan) + '</b></div>' +
         '<div class="kv"><span>Catatan kas</span><b>' + s.nPay + '</b></div>' +
         '<div class="kv"><span>Riwayat</span><b>' + s.nLog + ' catatan</b></div>' +
-        '<div class="kv"><span>Aktivitas terakhir</span><b style="text-align:right">' + (t ? esc(lalu(t.d.ts)) + '<br><small class="sm">' + esc(t.d.aksi) + (/^\[Dev\]/.test(t.d.ket || '') ? ' (oleh Dev)' : '') + '</small>' : '-') + '</b></div>' +
+        '<div class="kv"><span>Aktivitas terakhir</span><b style="text-align:right">' + (t ? esc(lalu(t.d.ts)) + '<br><small class="sm">' + esc(t.d.aksi) + (t.d.uid === DEV_UID ? ' (oleh Dev)' : '') + '</small>' : '-') + '</b></div>' +
         '<div class="kv"><span>Dibuka sekarang</span><b>' + (r.kode === KODE ? 'Di perangkat ini' : '-') + '</b></div>';
     }
     var hapus = dhKode === r.kode
