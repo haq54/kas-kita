@@ -170,6 +170,13 @@ h2 { font: 600 calc(1.05rem * var(--fz, 1))/1.3 var(--fd); margin: 0; }
 @media (max-width: 370px) { .hero { gap: 8px; } .hero #role { padding: 5px 8px 5px 6px; } }
 .grip { pointer-events: none; position: absolute; left: 50%; bottom: 5px; width: 32px; height: 3px; margin-left: -16px; border-radius: 3px; background: var(--accent-ink); opacity: .35; }
 .dvc { padding: 0; gap: 0; overflow: hidden; margin-top: 8px; }
+.dvg { margin-top: 10px; }
+.dvgh { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.dvgh svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; transform: rotate(-90deg); transition: transform .15s; }
+.dvgh[aria-expanded="true"] svg { transform: none; }
+.dvgh span { min-width: 0; }
+.dvgh b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.dvgh small { display: block; color: var(--muted); font-size: calc(.85rem * var(--fz, 1)); }
 .dvr { display: flex; align-items: stretch; }
 .dvmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 14px; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
 .dvmain svg { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -558,13 +565,13 @@ body.sambut #view, .sambut-isi { flex: 1 0 auto; display: flex; flex-direction: 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="iuran.js?v=146"></script>
-<script defer src="kode.js?v=146"></script>
-<script defer src="login.js?v=146"></script>
-<script defer src="laporan.js?v=146"></script>
-<script defer src="catat.js?v=146"></script>
-<script defer src="app.js?v=146"></script>
-<script defer src="pemilih.js?v=146"></script>
+<script defer src="iuran.js?v=147"></script>
+<script defer src="kode.js?v=147"></script>
+<script defer src="login.js?v=147"></script>
+<script defer src="laporan.js?v=147"></script>
+<script defer src="catat.js?v=147"></script>
+<script defer src="app.js?v=147"></script>
+<script defer src="pemilih.js?v=147"></script>
 </head>
 
 <body>

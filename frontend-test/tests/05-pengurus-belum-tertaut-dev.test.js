@@ -58,6 +58,7 @@ const K = 'K1ROOMAA', R = 'groups/' + K + '/', DEV = 'bjA3cKodmmfTmgh7tjWPdQoLmK
   const go = await page.locator('[data-go]').evaluateAll((e) => e.map((x) => x.dataset.go));
   cek('2b menu Pengaturan memuat "Semua room"', go.indexOf('semua') >= 0, go.join());
   await ev('[data-go="semua"]'); await w();
+  await ev('.dvgh'); await w();   // room dikelompokkan per pembuat: buka grupnya
   cek('2c daftar Semua room tampil', (await page.locator('#dvList').count()) === 1 && /Room Uji/.test(await page.locator('#dvList').innerText()));
 
   // non-Dev tanpa room tetap dipaksa ke layar Room
