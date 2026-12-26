@@ -82,6 +82,9 @@
   var AKUNS = [], TAUTS = {}, unsubAkuns = null, unsubTaut = null;   // pengurus: semua ajuan/akun di room dan peta anggota -> UID yang tertaut
   var ALFABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // tanpa I, O (mirip 1, 0)
   var LOG = [];                      // riwayat perubahan
+  var PELAKU = {}, atribusiAktif = false, ATRIBUSI_MENIT = 5;   // logPelaku yang sudah diterima server; aktif hanya bila server terbukti mengenalnya
+  var atribusiDiperiksa = false, atribusiDitolak = false, atrKueri = [], ATRIBUSI_KUERI = 8;   // langganan atribusi yang aktif: { ids, lepas }
+  var atribusiTunggu = {}, atribusiDikirim = {};   // menunggu hasil pemeriksaan Rules; sudah pernah dikirim (per ID log)
   var CFG = { base: 10000, naik: [] };
   var BAYAR = null, bayarLangkah = 0;   // cara bayar (cfg/bayar) dan langkah pengingat sebelum nomor tampil
   var D = [];                        // anggota + hasil hitungan (derive)
@@ -258,9 +261,10 @@
     return 'keuangan';
   }
 
-  /** Pelaku satu catatan riwayat, HANYA dari uid: Rules memaksa uid = akun yang menulis, sedangkan aksi dan ket teks bebas dari klien.
-   *  Email dari dokumen akun (Rules: harus sama dengan email login, tidak bisa diubah orang lain) hanya terbaca pengurus.
-   *  Peran saat kejadian tidak tersimpan secara terverifikasi, jadi yang ditampilkan peran SEKARANG dan disebut begitu. */
+  /** Pelaku satu catatan riwayat. Akunnya HANYA dari uid (Rules memaksa uid = akun penulis); aksi dan ket teks bebas dari klien.
+   *  Peran dan nama HANYA dari logPelaku, yang divalidasi Rules terhadap akses/roles, akun, dan daftar anggota SAAT DITERIMA SERVER (bukan jaminan saat aktivitas
+   *  dilakukan, terutama untuk catatan offline). Tidak ada = "tidak tercatat", tidak ditebak.
+   *  Email dari dokumen akun (Rules: harus sama dengan email login, tidak bisa diubah orang lain) hanya terbaca pengurus. */
   function pelaku(l) {
     var uid = String(l.uid || ''), ket = String(l.ket || '');
     if (uid === DEV_UID) return { ket: ket, teks: 'Dev' };
@@ -269,18 +273,117 @@
     var a = AKUNS.filter(function (x) { return x.id === uid; })[0], kode = 'akun …' + uid.slice(-6);
     var teks = a && a.email ? a.email + ' (' + kode + ')' : kode;
     if (auth.currentUser && uid === auth.currentUser.uid) teks += ', kamu';
-    var p = ROLES[uid];
-    if (ROLES.label || p) teks += ' · sekarang ' + (p === 'host' ? 'Host' : p === 'bendahara' ? 'Bendahara' : 'bukan pengurus');
+    var p = PELAKU[l.id], t = jamMs(l.srv), jeda = p ? jamMs(p.srv) - t : -1;
+    var sah = p && p.uid === uid && t && jeda >= 0 && jeda < ATRIBUSI_MENIT * 60000 && (p.peran === 'host' || p.peran === 'bendahara');
+    teks += sah ? ' · saat tercatat di server: ' + (p.peran === 'host' ? 'Host' : 'Bendahara') + (p.nama ? ', di daftar anggota: ' + p.nama : '') : ' · peran tidak tercatat';
     return { ket: ket, teks: teks };
+  }
+  function jamMs(t) { return !t ? 0 : typeof t === 'number' ? t : t.toMillis ? t.toMillis() : 0; }
+  function jamServer() { return window.firebase.firestore.FieldValue.serverTimestamp(); }
+  /** Isi log yang dikirim: ditambah jam server hanya bila Rules di server sudah mengenal atribusi (kalau tidak, bentuknya persis seperti dulu). */
+  function isiLog(d) { return atribusiAktif ? Object.assign({}, d, { srv: jamServer() }) : d; }
+  /** Snapshot pelaku SAAT TOMBOL DITEKAN: { uid, peran, mid?, nama? }; null bila bukan pengurus (atau Dev). Tidak pernah diperbarui sesudahnya. */
+  function fotoPelaku() {
+    var u = auth && auth.currentUser;
+    if (!u || isDev || (ROLES[u.uid] !== 'host' && ROLES[u.uid] !== 'bendahara')) return null;
+    var f = { uid: u.uid, peran: ROLES[u.uid] }, mid = akuId(), m = M.filter(function (x) { return x.id === mid; })[0];
+    if (m) { f.mid = mid; f.nama = m.nama; }
+    return f;
+  }
+  /** Atribusi pelaku: tulisan TERPISAH yang dikirim HANYA SESUDAH server mengonfirmasi log-nya (Rules membaca log lewat get()), isinya HANYA dari
+   *  snapshot (tanpa snapshot = tidak ditulis, tidak dibuat dari keadaan sekarang). Gagal apa pun diabaikan: transaksi tidak ikut gagal dan tidak dikirim ulang.
+   *  Akibatnya, bila aplikasi ditutup sebelum konfirmasi tiba, hanya lima operasi idempoten yang atribusinya bisa menyusul (snapshot tersimpan di entri). */
+  function catatPelaku(idLog, f) {
+    try {
+      var u = auth.currentUser;
+      if (!f || !u || f.uid !== u.uid || atribusiDitolak || atribusiDikirim[idLog]) return;
+      if (!atribusiAktif) { atribusiTunggu[idLog] = f; return; }   // mis. sesudah aplikasi dimulai ulang: pemeriksaan belum dijawab
+      atribusiDikirim[idLog] = true;
+      var d = { uid: f.uid, peran: f.peran, srv: jamServer() };
+      if (typeof f.mid === 'string' && typeof f.nama === 'string') { d.mid = f.mid; d.nama = f.nama; }
+      db.collection('logPelaku').doc(idLog).set(d).catch(function () {});
+    } catch (e) {}
+  }
+  /** Sekali per pembukaan aplikasi (hanya pengurus, satu-satunya yang menulis): apakah Rules di server sudah mengenal logPelaku?
+   *  Kueri 1 dokumen; langganannya dilepas begitu SERVER menjawab. Offline: menunggu sampai tersambung. Ditolak: tidak dicoba lagi. */
+  function periksaAtribusi() {
+    if (atribusiDiperiksa || !db) return;
+    atribusiDiperiksa = true;
+    var lepas = null, selesai = false;
+    lepas = db.collection('logPelaku').limit(1).onSnapshot({ includeMetadataChanges: true }, function (s) {
+      if (selesai || s.metadata.fromCache) return;
+      selesai = true; atribusiAktif = true;
+      if (lepas) lepas();
+      var t = atribusiTunggu; atribusiTunggu = {};
+      Object.keys(t).forEach(function (id) { catatPelaku(id, t[id]); });
+    }, function () { selesai = true; atribusiDitolak = true; atribusiAktif = false; atribusiTunggu = {}; });
+    if (selesai && lepas) lepas();
+  }
+  /** Atribusi untuk tampilan: diambil berdasarkan ID log yang sedang ditampilkan (LOG, maksimal 100), bukan menurut urutan srv yang bisa berbeda dari
+   *  urutan ts. Langganan dipertahankan saat pindah tab (tidak membaca ulang), dilepas bila semua ID-nya sudah tidak ditampilkan, dan jumlahnya tidak
+   *  pernah lebih dari ATRIBUSI_KUERI. Ganti akun atau room memuat ulang halaman, jadi ikut terlepas. Log tanpa srv (lama) dan milik Dev dilewati. */
+  function muatPelaku() {
+    if (atribusiDitolak || !db) return;
+    pangkasPelaku();
+    var layak = LOG.filter(function (l) { return l.srv && l.uid !== DEV_UID; }).map(function (l) { return l.id; }), diminta = {};
+    atrKueri.forEach(function (q) { q.ids.forEach(function (id) { diminta[id] = true; }); });
+    var baru = layak.filter(function (id) { return !diminta[id]; });
+    if (!baru.length) return;
+    if (atrKueri.length + Math.ceil(baru.length / 30) > ATRIBUSI_KUERI) {   // terlalu banyak kueri kecil: gabungkan yang tidak penuh
+      atrKueri = atrKueri.filter(function (q) {
+        var hidup = q.ids.filter(function (id) { return layak.indexOf(id) >= 0; });
+        if (hidup.length === 30) return true;
+        q.lepas(); baru = baru.concat(hidup);
+        return false;
+      });
+    }
+    for (var i = 0; i < baru.length; i += 30) atrKueri.push(pantauPelaku(baru.slice(i, i + 30)));   // kueri 'in' Firestore dibatasi 30 nilai
+  }
+  /** Lepas langganan yang tidak lagi punya satu pun ID di riwayat yang ditampilkan. Tidak meminta apa pun. */
+  function pangkasPelaku() {
+    var tampil = {};
+    LOG.forEach(function (l) { tampil[l.id] = true; });
+    atrKueri = atrKueri.filter(function (q) {
+      if (q.ids.some(function (id) { return tampil[id]; })) return true;
+      q.lepas(); q.ids.forEach(function (id) { delete PELAKU[id]; });
+      return false;
+    });
+  }
+  function pantauPelaku(ids) {
+    function terapkan(baru, pasti) {   // pasti = jawaban server: hanya itu yang boleh menghapus atribusi yang sudah diterima
+      var berubah = false;
+      ids.forEach(function (id) {
+        if (baru[id]) { if (JSON.stringify(baru[id]) !== JSON.stringify(PELAKU[id])) { PELAKU[id] = baru[id]; berubah = true; } }
+        else if (pasti && PELAKU[id]) { delete PELAKU[id]; berubah = true; }
+      });
+      if (berubah && tab === 'laporan') fill();
+    }
+    var lepas = db.collection('logPelaku').where(window.firebase.firestore.FieldPath.documentId(), 'in', ids).onSnapshot({ includeMetadataChanges: true }, function (s) {
+      var baru = {};
+      s.docs.forEach(function (d) { if (!d.metadata.hasPendingWrites) baru[d.id] = d.data(); });   // yang belum diterima server belum terverifikasi
+      terapkan(baru, !s.metadata.fromCache);
+    }, function () { terapkan({}, true); });   // galat: tidak dicoba ulang (ID tetap tercatat sudah diminta)
+    return { ids: ids, lepas: lepas };
   }
 
   /** Satu perubahan = data + catatan riwayatnya, disimpan bersama atau tidak sama sekali. */
-  function simpan(isi, aksi, ket, logId) {
+  function simpan(isi, aksi, ket, logId, foto) {
+    var pel = foto === undefined ? fotoPelaku() : foto;   // null = sengaja tanpa atribusi
     var b = db.batch();
     isi(b);
-    b.set(logId ? db.collection('log').doc(logId) : db.collection('log').doc(), { ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi), uid: auth.currentUser.uid });
+    var lref = logId ? db.collection('log').doc(logId) : db.collection('log').doc();
+    b.set(lref, isiLog({ ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi), uid: auth.currentUser.uid }));
     if (isDev) audit(KODE, RNAMA, aksi, ket, b);
-    return tulis(b.commit());
+    var p = b.commit();
+    catatSesudah(p, lref.id, pel);
+    return tulis(p);
+  }
+
+  /** Kirim atribusi sesudah tulisan log diterima server (janji tulis selesai). Ditolak atau belum tersambung: tidak ada yang dikirim.
+   *  pel dikosongkan bila log dikirim tanpa srv, karena Rules pasti menolak atribusinya. */
+  function catatSesudah(janji, idLog, pel) {
+    var f = atribusiAktif ? pel : null;
+    janji.then(function () { catatPelaku(idLog, f); }, function () {});
   }
 
   /* ----- BAGIAN 2.1 · Operasi idempoten (lima pencatatan: kas masuk, pemasukan lain, pengeluaran, bayar iuran, keluar iuran) -----
@@ -336,7 +439,8 @@
       data: data,
       log: { ts: t, aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: kategori(aksi), uid: u.uid },
       audit: isDev ? { ts: t, kode: KODE, nama: RNAMA || '', aksi: aksi, ket: ket || '' } : null,
-      ringkas: aksi + ': ' + ket, dibuat: t
+      ringkas: aksi + ': ' + ket, dibuat: t,
+      atr: fotoPelaku()   // ikut dibekukan dan disimpan: kirim ulang (juga sesudah aplikasi dimulai ulang) tidak memakai jabatan baru
     };
     if (!opSimpanLS(e)) return { err: 'Penyimpanan di perangkat ini penuh atau diblokir, jadi catatan TIDAK dikirim. Kosongkan ruang atau izinkan penyimpanan situs, lalu coba lagi.' };
     OPS[id] = { e: e, st: 'kirim', un: null, kirim: false, sn: null };
@@ -346,7 +450,7 @@
   function opBatch(e) {
     var b = db.batch();
     b.set(db.collection(e.koleksi).doc(e.idData), e.data);
-    b.set(db.collection('log').doc(e.idLog), e.log);
+    b.set(db.collection('log').doc(e.idLog), isiLog(e.log));   // jam server ditambahkan saat kirim, tidak ikut dibekukan
     if (e.audit && fdb) b.set(fdb.collection('audit').doc(e.idAudit), e.audit);
     return b;
   }
@@ -365,10 +469,12 @@
     opSegar();
     return tulis(p, function () { return opAdaDiServer(e); }).then(function (ok) {
       o.kirim = false;
-      if (ok) opSelesai(e.opId); else opNilai(o);
+      if (ok) opTerkonfirmasi(e); else opNilai(o);
       return ok;
     });
   }
+  /** Server sudah menyimpan data beserta log-nya (satu batch): baru atribusinya boleh dikirim, dari snapshot yang tersimpan di entri. */
+  function opTerkonfirmasi(e) { catatPelaku(e.idLog, e.atr); opSelesai(e.opId); }
   function opSelesai(opId) {
     var o = OPS[opId];
     if (o && o.un) { try { o.un(); } catch (x) {} }
@@ -397,7 +503,7 @@
     else if (o.logAda === true) s = 'hilang';                 // log ada di server, data tidak: pernah tercatat lalu dihapus
     else if (o.logAda === false) s = 'aman';                  // server menyatakan data dan log tidak ada
     else { s = 'cek'; opCekLog(o); }
-    if (s === 'sukses') { opSelesai(o.e.opId); return; }
+    if (s === 'sukses') { opTerkonfirmasi(o.e); return; }
     o.st = s; opSegar();
   }
   /** Lupakan hasil pembacaan log (status berubah); pembacaan yang masih berjalan menjadi basi dan hasilnya dibuang. */
@@ -714,6 +820,7 @@
     if (!canEdit && tab === 'catat') tab = 'home';
     if (!canEdit && (sub === 'anggota' || sub === 'iuran' || sub === 'data' || sub === 'tautan')) sub = '';
     if (canEdit && db && !unsubAkuns) langgananAkun();
+    if (canEdit && db && !isDev) periksaAtribusi();
     if (!isHost && !canEdit && sub === 'kelola') sub = '';
     if (!isHost && (sub === 'pengurus' || sub === 'bayar' || sub === 'fitur')) sub = '';
     pengingat = '';
@@ -905,7 +1012,8 @@
 
   /* ----- BAGIAN 4.4 · Pengurus dan Host ----- */
   function tulisPeran(nr, aksi, ket) {
-    return simpan(function (b) { b.set(db.doc('akses/roles'), nr); }, aksi, ket);
+    var me = auth.currentUser.uid;   // mengubah peran sendiri (serah terima): peran saat kejadian tidak bisa divalidasi sesudahnya, jadi tidak diatribusikan
+    return simpan(function (b) { b.set(db.doc('akses/roles'), nr); }, aksi, ket, '', nr[me] !== ROLES[me] ? null : undefined);
   }
   function salinanPeran() {
     var nr = JSON.parse(JSON.stringify(ROLES));
@@ -1886,6 +1994,7 @@
     var x = K.filter(function (k) { return k.id === id; })[0];
     if (!x) return;
     if (!x.aid || !x.uid) { note('Klaim ini dibuat sebelum pembaruan (tanpa kode arsip). Minta Dev menghapusnya, lalu anggota kirim ulang.', 'red'); return; }
+    var pel = fotoPelaku();   // saat tombol ditekan, bukan sesudah foto bukti selesai diambil
     ambilBukti(id, function (foto) {
       var lid = x.aid, ra = refArsip(lid), t = Date.now();   // ID arsip = aid klaim (diwajibkan Rules); ID riwayat sama supaya tombol bukti tetap cocok
       simpan(function (b) {
@@ -1894,7 +2003,7 @@
         if (foto) b.set(ra.collection('bukti').doc('foto'), { data: foto, ts: t });
         b.delete(refKlaim(id).collection('bukti').doc('foto'));
         b.delete(refKlaim(id));
-      }, aksi, ket, lid);
+      }, aksi, ket, lid, pel);
       delete kBukti[id]; if (klBuka === id) klBuka = '';
     });
   }
@@ -2824,6 +2933,7 @@
   }
 
   function fLaporan() {
+    muatPelaku();
     pasangLaporan($('#rep'), LP.html({
       P: P, X: X, D: D, LOG: LOG, lf: lf, skrg: cur(), minggu: MINGGU(), satuan: SATUAN(),
       kunci: kunci, bln: bln, rp: rp, sum: sum, jml: jml, kategori: kategori, barisRiwayat: barisRiwayat
@@ -3371,6 +3481,7 @@
 
   /* ---- BAGIAN 12.8 · Laporan ---- */
   function fLaporanI() {
+    muatPelaku();
     var baris = iurUrut().map(function (i) {
       var r = ringI(i);
       return '<tr><td>' + esc(i.nama) + (i.tutup ? ' <small class="sm">(ditutup)</small>' : '') + '</td><td class="mono in">' + rp(r.terkumpul) + '</td>' +
@@ -4118,7 +4229,7 @@
       if (d.bayar) ops.push([root.collection('cfg').doc('bayar'), d.bayar]);
       if (d.fitur) ops.push([root.collection('cfg').doc('fitur'), d.fitur]);
       ['members', 'pay', 'exp', 'iur', 'ipay', 'iexp'].forEach(function (c) { (d[c] || []).forEach(function (x) { ops.push([root.collection(c).doc(x.id), x.d]); }); });
-      (d.log || []).forEach(function (x) { if (!ada[x.id]) ops.push([root.collection('log').doc(x.id), x.d]); });
+      (d.log || []).forEach(function (x) { if (!ada[x.id]) delete x.d.srv; ops.push([root.collection('log').doc(x.id), x.d]); });
       ops.push([fdb.collection('audit').doc(), { ts: Date.now(), kode: kode, nama: d.nama, aksi: 'Pulihkan room', ket: d.members.length + ' anggota' }]);
       var p = Promise.resolve();
       for (var i = 0; i < ops.length; i += 400) {
@@ -4180,6 +4291,14 @@
         }
         return q;
       });
+    });
+    // Atribusi pelaku. Sebelum Rules-nya di-deploy koleksi ini tidak bisa dibaca; hapus room tetap jalan.
+    p = p.then(function () {
+      return root.collection('logPelaku').get().then(function (s) {
+        var q = Promise.resolve();
+        s.docs.forEach(function (d) { q = q.then(function () { return root.collection('logPelaku').doc(d.id).delete(); }); });
+        return q;
+      }).catch(function () {});
     });
     // Identitas dan klaim. Foto bukti ada di subkoleksi bukti/foto: hapus dulu sebelum dokumen induknya.
     KOL_ID.concat(KOL_BUKTI).forEach(function (c) {
@@ -4321,8 +4440,11 @@
   function akunById(uid) { return AKUNS.filter(function (x) { return x.id === uid; })[0]; }
   function namaAnggota(mid) { var m = M.filter(function (x) { return x.id === mid; })[0]; return m ? m.nama : 'anggota dihapus'; }
   /** Riwayat (tanpa email, karena riwayat terbaca semua anggota). Gagal mencatat tidak membatalkan keputusan. */
-  function catatTautan(aksi, ket) {
-    db.collection('log').doc().set({ ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: 'anggota', uid: auth.currentUser.uid }).catch(function () {});
+  function catatTautan(aksi, ket, pel) {
+    var lref = db.collection('log').doc();
+    var p = lref.set(isiLog({ ts: Date.now(), aksi: aksi, ket: (isDev ? '[Dev] ' : '') + ket, kat: 'anggota', uid: auth.currentUser.uid }));
+    catatSesudah(p, lref.id, pel);
+    p.catch(function () {});
     if (isDev) audit(KODE, RNAMA, aksi, ket);
   }
   /** Kenapa sebagian anggota belum bisa menautkan akun: belum punya kode, atau kolom kodenya disembunyikan. */
@@ -4375,19 +4497,19 @@
     if (!a || !m || a.status !== 'menunggu' || uid === me) return;
     if (m.nim !== a.nim) { pesanTautan(labelKode() + ' anggota tidak sama dengan yang diajukan.'); return; }
     if (TAUTS[mid]) { pesanTautan('Anggota itu sudah tertaut ke akun lain.'); return; }
-    var b = db.batch();
+    var b = db.batch(), pel = fotoPelaku();
     b.set(db.doc('akun/' + uid), { uid: a.uid, status: 'terverifikasi', nim: a.nim, namaAkun: a.namaAkun, email: a.email, ts: a.ts, mid: mid, oleh: me });
     b.set(db.doc('tautMid/' + mid), { uid: uid, ts: Date.now(), oleh: me });
     tulis(b.commit()).then(function (ok) {
-      if (ok) catatTautan('Tautkan akun anggota', a.namaAkun + ' ditautkan ke anggota ' + m.nama);
+      if (ok) catatTautan('Tautkan akun anggota', a.namaAkun + ' ditautkan ke anggota ' + m.nama, pel);
       else pesanTautan('Gagal menyetujui. Mungkin anggota itu baru saja tertaut, atau izinmu tidak cukup.');
     });
   }
   function tolakAjuan(uid) {
-    var me = auth.currentUser.uid, a = akunById(uid);
+    var me = auth.currentUser.uid, a = akunById(uid), pel = fotoPelaku();
     if (!a || a.status !== 'menunggu' || uid === me) return;
     tulis(db.doc('akun/' + uid).set({ uid: a.uid, status: 'ditolak', nim: a.nim, namaAkun: a.namaAkun, email: a.email, ts: a.ts, oleh: me })).then(function (ok) {
-      if (ok) catatTautan('Tolak penautan akun', 'Ajuan ' + a.namaAkun + ' ditolak');
+      if (ok) catatTautan('Tolak penautan akun', 'Ajuan ' + a.namaAkun + ' ditolak', pel);
       else pesanTautan('Gagal menolak ajuan.');
     });
   }
@@ -4395,11 +4517,11 @@
   function cabutTautan(uid) {
     var me = auth.currentUser.uid, a = akunById(uid);
     if (!a || a.status !== 'terverifikasi' || !a.mid || uid === me) return;
-    var b = db.batch(), nama = namaAnggota(a.mid);
+    var b = db.batch(), nama = namaAnggota(a.mid), pel = fotoPelaku();
     b.set(db.doc('akun/' + uid), { uid: a.uid, status: 'perlu-ulang', nim: a.nim, namaAkun: a.namaAkun, email: a.email, ts: a.ts, oleh: me, tsPutus: Date.now() });
     b.delete(db.doc('tautMid/' + a.mid));
     tulis(b.commit()).then(function (ok) {
-      if (ok) catatTautan('Cabut tautan akun', 'Tautan ' + a.namaAkun + ' ke anggota ' + nama + ' dicabut');
+      if (ok) catatTautan('Cabut tautan akun', 'Tautan ' + a.namaAkun + ' ke anggota ' + nama + ' dicabut', pel);
       else pesanTautan('Gagal mencabut tautan.');
     });
   }
@@ -4596,7 +4718,7 @@
     langganan('members', function (a) { M = a; });
     langganan('pay', function (a) { P = a; });
     langganan('exp', function (a) { X = a; });
-    langganan('log', function (a) { LOG = a; }, db.collection('log').orderBy('ts', 'desc').limit(100));
+    langganan('log', function (a) { LOG = a; pangkasPelaku(); }, db.collection('log').orderBy('ts', 'desc').limit(100));
     opPulihkan();   // konteks operasi yang belum terkonfirmasi (tanpa kirim ulang otomatis)
 
     var cfgPertama = true;

@@ -10,6 +10,10 @@
  *     rl:true         meniru satu aturan Rules: log dan audit hanya boleh DIBUAT; set pada ID yang sudah ada di server menolak SELURUH batch (atomik).
  *     lambatLog:ms    pembacaan dokumen log dari SERVER ditunda ms milidetik; gagalLog:true membuat pembacaan itu gagal (unavailable).
  *     lambatLogSeq:[ms,...]  penundaan per pembacaan log dari server, berurutan (jawaban dibekukan saat permintaan dikirim); window.__getLog = jumlah pembacaan.
+ *     tolakPelaku:true  tulisan logPelaku ditolak; rulesLama:true server belum mengenal logPelaku/field srv.
+ *     tahanBatch:true   server lambat: batch utama belum diterima (tidak diterapkan, promise menggantung) sampai opsi dimatikan lalu window.__net(true).
+ *                       Tulisan tunggal (set) tetap langsung diterima, jadi atribusi yang dikirim terlalu dini akan terlihat ditolak.
+ *   logPelaku: syarat utama Rules ditiru (lihat atribusiDitolakServer); setiap percobaan dicatat di window.__kirimAtr. Ini tiruan, bukti Rules ada di rules-test.
  *     shared:true     server dibagi antartab lewat localStorage (uji multi-tab pada satu konteks peramban).
  *   Antrean dan server bertahan setelah muat ulang (meniru Persistence): batch tertunda dikirim ulang dengan ID yang sama saat online.
  *   Pembantu uji: window.__net(on), __opt(o), __ack(), __srvGet(), __antrianTulis(). */
@@ -18,13 +22,26 @@
   var opt = { net: true, ackLost: false, tolak: false, tolakSetelah: false, rl: false, shared: false };
   function jget(s, k) { try { return JSON.parse(s.getItem(k) || 'null'); } catch (e) { return null; } }
   function clone(d) { return JSON.parse(JSON.stringify(d)); }
+  function isi(d) { var c = clone(d); Object.keys(c).forEach(function (k) { if (c[k] && c[k].__jam) c[k] = Date.now(); }); return c; }   // tiruan serverTimestamp
+  /* opt.rulesLama: server belum mengenal atribusi (koleksi logPelaku dan field srv ditolak) */
+  function ditolakAturan(path, d) { return (opt.tolakPelaku && path.indexOf('logPelaku/') >= 0) || (opt.rulesLama && (path.indexOf('logPelaku/') >= 0 || (d && d.srv !== undefined))); }
+  /** Tiruan syarat create logPelaku di Rules: log sudah di server, uid sama, ada srv, belum 5 menit, peran dan nama cocok keadaan SAAT INI, hanya-buat. */
+  function atribusiDitolakServer(path, d) {
+    var akar = path.replace(/logPelaku\/[^\/]+$/, ''), log = srv[path.replace('logPelaku/', 'log/')], roles = srv[akar + 'akses/roles'];
+    if (srv[path] !== undefined || !log || log.uid !== d.uid || !log.srv || Date.now() - log.srv >= 300000) return true;
+    if (!user || user.uid !== d.uid || !roles || roles[d.uid] !== d.peran) return true;
+    if (d.mid === undefined && d.nama === undefined) return false;
+    var a = srv[akar + 'akun/' + d.uid], m = srv[akar + 'members/' + d.mid];
+    return !a || a.mid !== d.mid || !m || m.nama !== d.nama;
+  }
+  function denied() { return Object.assign(new Error('permission-denied'), { code: 'permission-denied' }); }
   store = jget(sessionStorage, '__st') || {};
   queue = jget(sessionStorage, '__q') || [];
   Object.assign(opt, jget(sessionStorage, '__opt') || {});
   srv = opt.shared ? jget(localStorage, '__srv_sh') : jget(sessionStorage, '__srv');
   if (!srv) srv = clone(store);
   queue.forEach(function (b) { b.macet = false; });   // setelah muat ulang semuanya dikirim ulang (replay Persistence)
-  window.__subs = []; window.__store = store; window.__antrian = 0;
+  window.__subs = []; window.__store = store; window.__pendengar = function (akhir) { return watchers.filter(function (w) { return w.path.slice(-akhir.length) === akhir; }).length; }; window.__antrian = 0;
   function later(fn) { window.__antrian++; setTimeout(function () { try { fn(); } finally { window.__antrian--; } }, 0); }
   function saveS() {
     try {
@@ -48,7 +65,7 @@
   function notify() { watchers.slice().forEach(function (w) { w.cb(w.kind === 'doc' ? sDoc(w.path) : sCol(w.path)); }); }
   window.__notify = notify;
   function terapkan(map, o, ketat) {
-    if (o[0] === 's') map[o[1]] = clone(o[2]);
+    if (o[0] === 's') map[o[1]] = isi(o[2]);
     else if (o[0] === 'u') { if (!map[o[1]]) { if (ketat) throw new Error('update pada dokumen yang tidak ada'); return; } map[o[1]] = Object.assign({}, map[o[1]], clone(o[2])); }
     else delete map[o[1]];
   }
@@ -74,7 +91,7 @@
   function flush() {
     if (!opt.net) return;
     queue.slice().forEach(function (b) {
-      if (b.macet) return;
+      if (b.macet || (opt.tahanBatch && !b.tunggal)) return;
       var ok = kePeladen(b);
       if (!ok) { gagalkan(b); return; }
       if (opt.ackLost && waiters[b.id]) { b.macet = true; return; }   // diterapkan di server, ack hilang
@@ -123,7 +140,7 @@
         return Promise.resolve(sDoc(p));
       },
       // Offline: seperti SDK asli, tulisan tunggal diterapkan lokal, menunggu di antrean, dan baru selesai setelah server menerimanya.
-      set: function (d) { if (!opt.net) { var b = fs.batch(); b.set({ path: p }, d); return b.commit(); } store[p] = clone(d); srv[p] = clone(d); saveS(); later(notify); return Promise.resolve(); },
+      set: function (d) { var atr = /logPelaku\//.test(p); if (atr) (window.__kirimAtr = window.__kirimAtr || []).push(clone(d)); if (ditolakAturan(p, d) || (atr && atribusiDitolakServer(p, d))) return Promise.reject(denied()); if (!opt.net) { var b = fs.batch(); b.tunggal = true; b.set({ path: p }, d); return b.commit(); } store[p] = isi(d); srv[p] = isi(d); saveS(); later(notify); return Promise.resolve(); },
       delete: function () { if (!opt.net) { var b = fs.batch(); b.delete({ path: p }); return b.commit(); } delete store[p]; delete srv[p]; saveS(); later(notify); return Promise.resolve(); },
       onSnapshot: function (a, b) {
         var cb = typeof a === 'function' ? a : b; window.__subs.push(p);
@@ -138,15 +155,37 @@
       path: p,
       doc: function (id) { return Doc(p + '/' + (id || ('auto' + Math.random().toString(36).slice(2, 12)))); },
       get: function () { return Promise.resolve(sCol(p)); },
-      orderBy: function () { return self; }, limit: function () { return self; }, where: function (f, o, v) { try { var w = JSON.parse(sessionStorage.getItem('__w') || '[]'); w.push(p + '|' + f + o + v); sessionStorage.setItem('__w', JSON.stringify(w)); } catch (e) {} return self; },
-      onSnapshot: function (a, b) {
+      orderBy: function (f, arah) { self.urut = [f, arah]; return self; }, limit: function (n) { self.lim = n; return self; }, where: function (f, o, v) { if (f === '__id__') return Saring(p, v); try { var w = JSON.parse(sessionStorage.getItem('__w') || '[]'); w.push(p + '|' + f + o + v); sessionStorage.setItem('__w', JSON.stringify(w)); } catch (e) {} return self; },
+      onSnapshot: function (a, b, c) {
         var cb = typeof a === 'function' ? a : b; window.__subs.push(p);
-        var w = { path: p, kind: 'col', cb: cb }; watchers.push(w);
-        later(function () { cb(sCol(p)); });
+        if (opt.rulesLama && /logPelaku$/.test(p)) { (window.__atr = window.__atr || []).push(self.lim); var gagal = typeof a === 'function' ? b : c; later(function () { gagal(denied()); }); return function () {}; }
+        if (/logPelaku$/.test(p)) (window.__atr = window.__atr || []).push(self.lim);
+        var kirim = /\/log$/.test(p) && self.urut && self.lim ? function (s) { cb(potong(s, self.urut, self.lim)); } : cb;   // riwayat: urutan dan batas seperti server
+        var w = { path: p, kind: 'col', cb: kirim }; watchers.push(w);
+        later(function () { kirim(sCol(p)); });
         return function () { var i = watchers.indexOf(w); if (i > -1) watchers.splice(i, 1); };
       }
     };
     return self;
+  }
+  function potong(s, urut, n) {
+    var f = urut[0], k = urut[1] === 'desc' ? -1 : 1;
+    var docs = s.docs.slice().sort(function (a, b) { var x = a.data()[f], y = b.data()[f]; return x < y ? -k : x > y ? k : 0; }).slice(0, n);
+    return Object.assign({}, s, { docs: docs, empty: !docs.length, size: docs.length });
+  }
+  /** Kueri berdasarkan ID dokumen ('in', maksimal 30 seperti Firestore). window.__atr mencatat daftar ID yang diminta untuk logPelaku. */
+  function Saring(p, ids) {
+    if (ids.length > 30) throw new Error("kueri 'in' maksimal 30 nilai");
+    return {
+      onSnapshot: function (a, b, c) {
+        var cb = typeof a === 'function' ? a : b; window.__subs.push(p);
+        if (/logPelaku$/.test(p)) (window.__atr = window.__atr || []).push(ids.slice());
+        var saring = function (s) { var docs = s.docs.filter(function (d) { return ids.indexOf(d.id) >= 0; }); return Object.assign({}, s, { docs: docs, empty: !docs.length, size: docs.length }); };
+        var w = { path: p, kind: 'col', cb: function (s) { cb(saring(s)); } }; watchers.push(w);
+        later(function () { if (watchers.indexOf(w) >= 0) w.cb(sCol(p)); });   // sudah dilepas = tidak dipanggil, seperti SDK
+        return function () { var i = watchers.indexOf(w); if (i > -1) watchers.splice(i, 1); };
+      }
+    };
   }
   var fs = {
     enablePersistence: function () { return Promise.resolve(); },
@@ -156,8 +195,8 @@
       return {
         set: function (r, d) { ops.push(['s', r.path, d]); }, update: function (r, d) { ops.push(['u', r.path, d]); }, delete: function (r) { ops.push(['d', r.path]); },
         commit: function () {
-          try { var bb = JSON.parse(sessionStorage.getItem('__b') || '[]'); bb.push(ops.map(function (o) { return o[0] + ' ' + o[1]; })); sessionStorage.setItem('__b', JSON.stringify(bb)); } catch (e) {}
-          if (opt.tolak || (opt.tolakPath && ops.some(function (o) { return o[1].indexOf(opt.tolakPath) >= 0; }))) return Promise.reject(Object.assign(new Error('permission-denied'), { code: 'permission-denied' }));
+          if (!this.tunggal) try { var bb = JSON.parse(sessionStorage.getItem('__b') || '[]'); bb.push(ops.map(function (o) { return o[0] + ' ' + o[1]; })); sessionStorage.setItem('__b', JSON.stringify(bb)); } catch (e) {}
+          if (opt.tolak || ops.some(function (o) { return ditolakAturan(o[1], o[2]); }) || (opt.tolakPath && ops.some(function (o) { return o[1].indexOf(opt.tolakPath) >= 0; }))) return Promise.reject(Object.assign(new Error('permission-denied'), { code: 'permission-denied' }));
           var b = { id: 'b' + (++seq) + '-' + Date.now(), ops: ops.slice(), macet: false };
           ops.forEach(function (o) { terapkan(store, o, true); });
           queue.push(b);
@@ -183,7 +222,7 @@
     authCbs.forEach(function (cb) { cb(user); });
   };
   window.firebase = {
-    initializeApp: function () {}, firestore: function () { return fs; },
+    initializeApp: function () {}, firestore: Object.assign(function () { return fs; }, { FieldValue: { serverTimestamp: function () { return { __jam: 1 }; } }, FieldPath: { documentId: function () { return '__id__'; } } }),
     auth: Object.assign(function () { return authObj; }, { GoogleAuthProvider: function () { this.setCustomParameters = function () {}; } })
   };
   if (queue.length) { flush(); later(notify); }   // replay antrean tersimpan (hanya bila online)

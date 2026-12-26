@@ -1234,3 +1234,117 @@ test('A2: Host tunggal belum tertaut mengangkat Bendahara, lalu Bendahara menyet
   await assertSucceeds(host.doc(P('akses/roles')).set({ uHost: 'host', uBen: 'bendahara', label: {} }));
   await assertSucceeds(setuju(ctx('uBen'), 'uBen'));
 });
+
+// ---------------------------------------------------------------- Atribusi pelaku (logPelaku)
+const firebase = require('firebase/compat/app');
+require('firebase/compat/firestore');
+const jam = () => firebase.firestore.FieldValue.serverTimestamp();
+const menitLalu = (n) => firebase.firestore.Timestamp.fromMillis(Date.now() - n * 60000);
+const isiLog = (uid, o = {}) => Object.assign({ ts: 1, aksi: 'Catat kas', ket: 'k', uid, srv: jam() }, o);
+const atr = (uid, peran, o = {}) => Object.assign({ uid, peran, srv: jam() }, o);
+const atrBen = (o = {}) => atr('uBen', 'bendahara', Object.assign({ mid: 'mBen', nama: 'Bendahara' }, o));
+const tulisLog = (uid, id, o) => ctx(uid).doc(P('log/' + id)).set(isiLog(uid, o));
+const tulisAtr = (uid, id, d) => ctx(uid).doc(P('logPelaku/' + id)).set(d);
+const tanamLog = (id, data) => seed(async (db) => { await db.doc(P('log/' + id)).set(data); });
+
+test('log: srv boleh tidak ada (aplikasi lama), tetapi bila ada harus jam server', async () => {
+  const tanpa = isiLog('uBen'); delete tanpa.srv;
+  await assertSucceeds(ctx('uBen').doc(P('log/s0')).set(tanpa));
+  await assertSucceeds(tulisLog('uBen', 's1'));
+  await assertFails(tulisLog('uBen', 's2', { srv: menitLalu(1) }));
+  await assertFails(tulisLog('uBen', 's3', { srv: 123 }));
+});
+
+test('logPelaku: pengurus mengatribusi log miliknya yang baru, hanya sesudah log tersimpan (bukan satu batch)', async () => {
+  await assertSucceeds(tulisLog('uBen', 'a1'));
+  await assertSucceeds(tulisAtr('uBen', 'a1', atrBen()));
+  const db = ctx('uHost'), b = db.batch();
+  b.set(db.doc(P('log/a2')), isiLog('uHost'));
+  b.set(db.doc(P('logPelaku/a2')), atr('uHost', 'host', { mid: 'mHost', nama: 'Host' }));
+  await assertFails(b.commit());                                               // Rules memakai get(): atribusi tidak boleh digabung dengan transaksi
+  await assertSucceeds(tulisLog('uHost', 'a2'));
+  await assertSucceeds(tulisAtr('uHost', 'a2', atr('uHost', 'host', { mid: 'mHost', nama: 'Host' })));
+  await assertSucceeds(tulisLog('uBen', 'a3'));
+  await assertSucceeds(tulisAtr('uBen', 'a3', atr('uBen', 'bendahara')));   // tanpa mid/nama (pengurus belum tertaut)
+  await seed(async (s) => { await s.doc(P('akun/uBen')).delete(); });          // pengurus belum tertaut
+  await assertSucceeds(tulisLog('uBen', 'a4'));
+  await assertFails(tulisAtr('uBen', 'a4', atrBen()));
+  await assertSucceeds(tulisAtr('uBen', 'a4', atr('uBen', 'bendahara')));
+});
+
+test('logPelaku: peran, uid, mid, nama, jam, dan field tambahan tidak bisa dikarang', async () => {
+  await assertSucceeds(tulisLog('uBen', 'b1'));
+  for (const d of [
+    atrBen({ peran: 'host' }), atrBen({ peran: '' }), atrBen({ uid: 'uHost' }), atrBen({ mid: 'm1', nama: 'Andi' }), atrBen({ nama: 'Host' }),
+    atrBen({ srv: menitLalu(1) }), atrBen({ srv: 5 }), atrBen({ email: 'x@y.z' }), atr('uBen', 'bendahara', { nama: 'Bendahara' }), atr('uBen', 'bendahara', { mid: 'mBen' }),
+  ]) await assertFails(tulisAtr('uBen', 'b1', d));
+  await assertSucceeds(tulisAtr('uBen', 'b1', atrBen()));
+});
+
+test('logPelaku: tidak bisa ditempel ke log orang lain, log lama, log tanpa jam server, atau log yang tidak ada', async () => {
+  await assertSucceeds(tulisLog('uHost', 'c1'));
+  await assertFails(tulisAtr('uBen', 'c1', atrBen()));                                        // log orang lain
+  await tanamLog('c2', isiLog('uBen', { srv: menitLalu(6) }));
+  await assertFails(tulisAtr('uBen', 'c2', atrBen()));                                        // lebih dari 5 menit
+  await tanamLog('c3', { ts: Date.now(), aksi: 'x', ket: 'y', uid: 'uBen' });
+  await assertFails(tulisAtr('uBen', 'c3', atrBen()));                                        // log lama tanpa srv
+  await assertFails(tulisAtr('uBen', 'tidakada', atrBen()));
+});
+
+test('logPelaku: hanya pengurus; anggota, orang luar, dan Dev tanpa peran ditolak', async () => {
+  await tanamLog('d1', isiLog('uA', { srv: menitLalu(0) }));
+  await assertFails(tulisAtr('uA', 'd1', atr('uA', 'bendahara')));
+  await tanamLog('d2', isiLog(DEV, { srv: menitLalu(0) }));
+  await assertFails(tulisAtr(DEV, 'd2', atr(DEV, 'host')));
+  await assertFails(tulisAtr(DEV, 'd2', atr(DEV, '')));
+});
+
+test('logPelaku: tidak bisa diubah, ditimpa, atau dihapus pengurus; dibaca anggota; dihapus Dev', async () => {
+  await assertSucceeds(tulisLog('uBen', 'e1'));
+  await assertSucceeds(tulisAtr('uBen', 'e1', atrBen()));
+  await assertFails(tulisAtr('uBen', 'e1', atrBen()));
+  await assertFails(ctx('uBen').doc(P('logPelaku/e1')).update({ peran: 'host' }));
+  await assertFails(ctx(DEV).doc(P('logPelaku/e1')).update({ peran: 'host' }));
+  await assertFails(ctx('uHost').doc(P('logPelaku/e1')).delete());
+  await assertSucceeds(ctx('uA').doc(P('logPelaku/e1')).get());
+  await assertSucceeds(ctx('uA').collection(P('logPelaku')).orderBy('srv', 'desc').limit(200).get());
+  await assertFails(anon().doc(P('logPelaku/e1')).get());
+  await assertSucceeds(ctx(DEV).doc(P('logPelaku/e1')).delete());
+});
+
+test('logPelaku ditolak tidak membatalkan transaksi: batch data + log sudah tersimpan', async () => {
+  const db = ctx('uBen'), b = db.batch();
+  b.set(db.doc(P('pay/tx1')), payDoc('m1'));
+  b.set(db.doc(P('log/tx1')), isiLog('uBen'));
+  await assertSucceeds(b.commit());
+  await assertFails(tulisAtr('uBen', 'tx1', atrBen({ peran: 'host' })));
+  await seed(async (s) => {
+    assert.equal((await s.doc(P('pay/tx1')).get()).exists, true);
+    assert.equal((await s.doc(P('log/tx1')).get()).exists, true);
+    assert.equal((await s.doc(P('logPelaku/tx1')).get()).exists, false);
+  });
+});
+
+test('logPelaku: peran yang berlaku saat tulisan sampai; peran lama ditolak setelah serah terima Host', async () => {
+  const db = ctx('uHost'), b = db.batch();
+  b.set(db.doc(P('akses/roles')), { uHost: 'bendahara', uBen: 'host', label: {} });
+  b.set(db.doc(P('log/f1')), isiLog('uHost'));
+  await assertSucceeds(b.commit());
+  await assertFails(tulisAtr('uHost', 'f1', atr('uHost', 'host')));
+});
+
+test('logPelaku: nama di daftar anggota berubah antara log tercatat dan atribusi diterima: snapshot nama lama ditolak', async () => {
+  await assertSucceeds(tulisLog('uBen', 'g1'));
+  await seed(async (db) => { await db.doc(P('members/mBen')).update({ nama: 'Nama Baru' }); });
+  await assertFails(tulisAtr('uBen', 'g1', atrBen()));                       // bentuk persis yang dikirim aplikasi dari snapshot lama
+  await seed(async (db) => { assert.equal((await db.doc(P('logPelaku/g1')).get()).exists, false); assert.equal((await db.doc(P('log/g1')).get()).exists, true); });
+});
+
+test('logPelaku: jabatan dan nama berubah sesudah snapshot diambil: kirim ulang boleh mencatat log, atribusi snapshot lama ditolak', async () => {
+  await seed(async (db) => {
+    await db.doc(P('akses/roles')).set({ uHost: 'bendahara', uBen: 'host', label: {} });
+    await db.doc(P('members/mBen')).update({ nama: 'Nama Baru' });
+  });
+  await assertSucceeds(tulisLog('uBen', 'g2'));
+  await assertFails(tulisAtr('uBen', 'g2', atrBen()));
+});
