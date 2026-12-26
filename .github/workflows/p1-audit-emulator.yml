@@ -1,0 +1,44 @@
+name: Pembuktian P1-1 dan P1-2 (Emulator)
+
+on:
+  push:
+    branches:
+      - audit/p1-emulator-proof
+
+permissions:
+  contents: read
+
+jobs:
+  p1-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch pembuktian sementara
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verifikasi firestore.rules identik dengan commit acuan 6349c8f
+        run: |
+          EXPECTED_SHA="2985ba92fe8d61c75b32c6163758c792bcf7454dcbbadb7bec4a583dff2bdedc"
+          echo "$EXPECTED_SHA  firestore.rules" | sha256sum -c -
+          git show 6349c8fddc684023c5cddab5383a8366d09b915a:firestore.rules | sha256sum | grep -q "$EXPECTED_SHA"
+          echo "OK: firestore.rules identik dengan 6349c8fddc684023c5cddab5383a8366d09b915a"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Pasang dependensi pengujian (dari rules-test)
+        run: npm --prefix rules-test install
+
+      - name: Jalankan pembuktian P1-1 dan P1-2 di Firestore Emulator
+        run: |
+          NODE_PATH="$PWD/rules-test/node_modules" \
+          RULES_PATH="$PWD/firestore.rules" \
+          npx --yes firebase-tools@13 emulators:exec --only firestore --project demo-kaskita \
+            "node --test rules-test/p1-audit.test.js"
