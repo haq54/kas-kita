@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<script>try { var _t = localStorage.getItem('kk-tema'), _g = localStorage.getItem('kk-ui'), _UI = ['flat-minimalis', 'material-you', 'glassmorphism', 'liquid-glass', 'aurora-gradient', 'aurora-terang', 'neumorphism', 'skeuomorphism', 'neobrutalism', 'brutalist', 'terminal', 'pixel-art', 'manga', 'y2k-chrome', 'vaporwave', 'bauhaus', 'hand-drawn'], _KU = ['glassmorphism', 'liquid-glass', 'aurora-gradient', 'aurora-terang', 'skeuomorphism', 'neobrutalism', 'brutalist', 'terminal', 'pixel-art', 'manga', 'y2k-chrome', 'vaporwave', 'bauhaus', 'hand-drawn']; if (_UI.indexOf(_g) < 0) _g = _t === 'kaca' ? 'glassmorphism' : 'flat-minimalis'; document.documentElement.setAttribute('data-ui', _g); if (_KU.indexOf(_g) < 0 && ['light', 'dark', 'sage-light', 'sage-dark', 'hitam', 'biru', 'mawar', 'eukaliptus', 'nordik'].indexOf(_t) > -1) document.documentElement.setAttribute('data-theme', _t); var _u = localStorage.getItem('kk-ukuran'); if (['75', '88', '100', '118'].indexOf(_u) > -1) document.documentElement.style.fontSize = _u + '%'; var _FN = { 'material-you': 'Outfit:wght@400;500;600;700', 'glassmorphism': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'liquid-glass': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'aurora-gradient': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'aurora-terang': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'skeuomorphism': 'Lora:wght@400;500;600;700&family=Courier+Prime:wght@400;700', 'neobrutalism': 'Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'brutalist': 'Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'terminal': 'Fira+Code:wght@400;500;600;700', 'pixel-art': 'Silkscreen:wght@400;700', 'manga': 'Comic+Neue:wght@400;700&family=Space+Mono:wght@400;700', 'y2k-chrome': 'Syne:wght@400;500;600;700;800&family=Chakra+Petch:wght@400;500;600;700', 'vaporwave': 'Syne:wght@400;500;600;700;800&family=Chakra+Petch:wght@400;500;600;700', 'bauhaus': 'Josefin+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600', 'hand-drawn': 'Patrick+Hand&family=Kalam:wght@400;700' };
+<script>try { var _t = localStorage.getItem('kk-tema'), _g = localStorage.getItem('kk-ui'), _UI = ['flat-minimalis', 'material-you', 'glassmorphism', 'liquid-glass', 'aurora-gradient', 'aurora-terang', 'neumorphism', 'skeuomorphism', 'neobrutalism', 'brutalist', 'terminal', 'pixel-art', 'manga', 'y2k-chrome', 'vaporwave', 'bauhaus', 'hand-drawn'], _KU = ['glassmorphism', 'liquid-glass', 'aurora-gradient', 'aurora-terang', 'skeuomorphism', 'neobrutalism', 'brutalist', 'terminal', 'pixel-art', 'manga', 'y2k-chrome', 'vaporwave', 'bauhaus', 'hand-drawn']; if (_UI.indexOf(_g) < 0) _g = _t === 'kaca' ? 'glassmorphism' : 'material-you'; document.documentElement.setAttribute('data-ui', _g); var _T = ['light', 'dark', 'sage-light', 'sage-dark', 'hitam', 'biru', 'mawar', 'eukaliptus', 'nordik']; if (_t !== 'auto' && _T.indexOf(_t) < 0) _t = _g === 'material-you' ? 'light' : 'auto'; if (_KU.indexOf(_g) < 0 && _t !== 'auto') document.documentElement.setAttribute('data-theme', _t); var _u = localStorage.getItem('kk-ukuran'); if (['75', '88', '100', '118'].indexOf(_u) > -1) document.documentElement.style.fontSize = _u + '%'; var _FN = { 'material-you': 'Outfit:wght@400;500;600;700', 'glassmorphism': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'liquid-glass': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'aurora-gradient': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'aurora-terang': 'DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'skeuomorphism': 'Lora:wght@400;500;600;700&family=Courier+Prime:wght@400;700', 'neobrutalism': 'Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'brutalist': 'Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700', 'terminal': 'Fira+Code:wght@400;500;600;700', 'pixel-art': 'Silkscreen:wght@400;700', 'manga': 'Comic+Neue:wght@400;700&family=Space+Mono:wght@400;700', 'y2k-chrome': 'Syne:wght@400;500;600;700;800&family=Chakra+Petch:wght@400;500;600;700', 'vaporwave': 'Syne:wght@400;500;600;700;800&family=Chakra+Petch:wght@400;500;600;700', 'bauhaus': 'Josefin+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600', 'hand-drawn': 'Patrick+Hand&family=Kalam:wght@400;700' };
 /* Font gaya UI dimuat malas: hanya saat gaya itu dipakai/dipilih (flat & neumorphism memakai font bawaan). */
 window.kkFont = function (ui) { var q = _FN[ui]; if (!q) return; var h = 'https://fonts.googleapis.com/css2?family=' + q + '&display=swap'; if (document.querySelector('link[href="' + h + '"]')) return; var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = h; document.head.appendChild(l); };
 window.kkFont(_g);
@@ -565,13 +565,13 @@ body.sambut #view, .sambut-isi { flex: 1 0 auto; display: flex; flex-direction: 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script defer src="iuran.js?v=147"></script>
-<script defer src="kode.js?v=147"></script>
-<script defer src="login.js?v=147"></script>
-<script defer src="laporan.js?v=147"></script>
-<script defer src="catat.js?v=147"></script>
-<script defer src="app.js?v=147"></script>
-<script defer src="pemilih.js?v=147"></script>
+<script defer src="iuran.js?v=148"></script>
+<script defer src="kode.js?v=148"></script>
+<script defer src="login.js?v=148"></script>
+<script defer src="laporan.js?v=148"></script>
+<script defer src="catat.js?v=148"></script>
+<script defer src="app.js?v=148"></script>
+<script defer src="pemilih.js?v=148"></script>
 </head>
 
 <body>
