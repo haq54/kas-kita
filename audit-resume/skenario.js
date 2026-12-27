@@ -55,12 +55,14 @@ module.exports = async function jalankan(P, judul) {
     h.kirim.forEach((x, i) => console.log(`[KIRIM ${i + 1}] ${x.hasil} dokumen=${x.paths.length} audit=${x.paths.some((p) => p.startsWith('audit/')) ? 1 : 0} pertama=${x.paths[0]}`));
     for (const [n, r] of [['SEBELUM', a], ['SESUDAH', b]]) console.log(`[${n}] members=${r.members} akun=${r.akun} tautMid=${r.tautMid} audit=${r.audit} hilang=${r.hilang.length} beda=${r.beda.length} tambahan=${r.lebih.length}`);
     C.periksa(`${label}: tidak ada galat halaman`, h.galat.length === 0);
-    return Object.assign(h, { sebelum, sesudah, a, b });
+    return Object.assign(h, { sebelum, sesudah, a, b, sumber: S });
   }
   const selesai = (label, h) => {
     C.periksa(`${label}: layar berhasil`, h.kelas === 'ok' && h.layar.startsWith(`Room ${K} lengkap:`));
     C.periksa(`${label}: semua dokumen sumber ada dan identik, tanpa tambahan`, lengkap(h.b));
     C.periksa(`${label}: dokumen yang sudah ada tidak ditulis ulang`, tetap(h.sebelum, h.sesudah));
+    const rencana = Object.keys(h.sumber), dulu = rencana.filter((p) => h.sebelum.has(p)).length;
+    C.periksa(`${label}: angka di pesan = ${rencana.length - dulu} dipulihkan, ${dulu} sudah ada`, h.layar.endsWith(`lengkap: ${rencana.length - dulu} dipulihkan, ${dulu} sudah ada.`));
   };
   const gagal = (label, h) => {
     C.periksa(`${label}: layar menyatakan belum selesai`, h.kelas === 'err' && h.layar.startsWith('Pemulihan belum selesai'));
@@ -68,10 +70,10 @@ module.exports = async function jalankan(P, judul) {
   };
   const konflik = (label, h) => {
     C.periksa(`${label}: konflik dikenali`, h.kelas === 'err' && h.layar.startsWith('Konflik:'));
-    C.periksa(`${label}: tidak ada satu pun tulisan (termasuk audit)`, persis(h.sebelum, h.sesudah));
+    C.periksa(`${label}: tidak ada satu pun tulisan (termasuk audit)`, persis(h.sebelum, h.sesudah) && h.kirim.every((x) => !x.paths.length) && !h.layar.includes('mungkin sudah tersimpan'));
   };
   const konflikSusulan = (label, h, p, isi) => {
-    C.periksa(`${label}: tidak menyatakan berhasil, konflik dilaporkan beserta dokumen yang sudah ditulis`, h.kelas === 'err' && h.layar.startsWith('Konflik:') && h.layar.includes('sudah ditulis'));
+    C.periksa(`${label}: tidak menyatakan berhasil, konflik dilaporkan beserta dokumen yang sudah ditulis`, h.kelas === 'err' && h.layar.startsWith('Konflik:') && h.layar.includes('mungkin sudah tersimpan'));
     C.periksa(`${label}: perubahan pihak lain tidak ditimpa`, h.sesudah.has(p) && baku(h.sesudah.get(p).d) === baku(isi));
     C.periksa(`${label}: transaksi tidak berhenti di tengah, 100 pasangan tetap tertulis`, h.b.akun === N && h.b.tautMid === N);
   };
@@ -230,21 +232,97 @@ module.exports = async function jalankan(P, judul) {
     });
   }
 
-  /* Entri tautMid di FILE cadangan yang tidak berpasangan. Kriteria aman: dikenali, bukan dilaporkan lengkap. */
-  const tanpaPasangan = [
-    ['akun pasangannya tidak ada di file', (f) => { f.akun = f.akun.filter((a) => a.id !== 'u_3'); }],
-    ['uid tautMid tidak cocok dengan akun mana pun', (f) => { f.tautMid.find((t) => t.id === 'm_3').d = { uid: 'u_999', ts: 1, oleh: 'uHost' }; }],
+  /* Relasi akun <-> tautMid di FILE cadangan: tidak utuh = ditolak sebelum ada perubahan apa pun. */
+  const t3 = (f) => f.tautMid.find((t) => t.id === 'm_3'), a3 = (f) => f.akun.find((a) => a.id === 'u_3');
+  const fileCacat = [
+    ['akun pasangannya tidak ada', (f) => { f.akun = f.akun.filter((a) => a.id !== 'u_3'); }],
+    ['uid tautMid tidak cocok dengan akun mana pun', (f) => { t3(f).d = { uid: 'u_999', ts: 1, oleh: 'uHost' }; }],
+    ['uid tautMid milik akun lain', (f) => { t3(f).d = { uid: 'u_4', ts: 1, oleh: 'uHost' }; }],
+    ['akun terverifikasi tanpa tautMid', (f) => { f.tautMid = f.tautMid.filter((t) => t.id !== 'm_3'); }],
+    ['akun menunjuk anggota lain', (f) => { a3(f).d = Object.assign({}, a3(f).d, { mid: 'm_4' }); }],
+    ['tautMid menunjuk akun yang belum terverifikasi', (f) => { a3(f).d = Object.assign({}, a3(f).d, { status: 'menunggu' }); }],
+    ['anggota dari relasi tidak ada di file', (f) => { f.members = f.members.filter((m) => m.id !== 'm_3'); }],
+    ['entri tautMid ganda', (f) => { f.tautMid.push({ id: 'm_3', d: { uid: 'u_3', ts: 1, oleh: 'uHost' } }); }],
   ];
-  for (const [nama, ubah] of tanpaPasangan) {
-    await sk(`20 tautMid di cadangan: ${nama}`, async () => {
-      await P.kosongkan();
-      const f = cadangan(); ubah(f);
-      const h = await pulih('pertama', null, f);
-      console.log(`[AMATAN] file: akun=${f.akun.length} tautMid=${f.tautMid.length} | tersimpan: akun=${h.b.akun} tautMid=${h.b.tautMid} | akun/u_3=${h.sesudah.has(G + '/' + u(3))} tautMid/m_3=${h.sesudah.has(G + '/tautMid/m_3')}`);
-      C.periksa('entri tautMid tanpa pasangan tidak ditulis', !h.sesudah.has(G + '/tautMid/m_3'));
-      C.periksa('entri tautMid tanpa pasangan dikenali (tidak dilaporkan lengkap)', h.kelas === 'err');
+  for (const [nama, ubah] of fileCacat) {
+    await sk(`20 file cadangan tidak utuh: ${nama}`, async () => {
+      for (const [label, siapkan] of [['room kosong', () => P.kosongkan()], ['room parsial', () => semai((p) => dasar(p) || nomor(p) < 30)]]) {
+        await siapkan();
+        const f = cadangan(); ubah(f);
+        const h = await pulih(label, null, f);
+        C.periksa(`${label}: ditolak sebagai file tidak utuh`, h.kelas === 'err' && h.layar.startsWith('File cadangan tidak utuh:'));
+        C.periksa(`${label}: tidak ada perubahan apa pun (termasuk audit)`, persis(h.sebelum, h.sesudah) && h.kirim.length === 0);
+      }
     });
   }
+  await sk('21 kontrol: akun yang belum terverifikasi (tanpa tautMid) tetap diterima', async () => {
+    await P.kosongkan();
+    const f = cadangan(), d = { uid: 'u_baru', status: 'menunggu', nim: '9', namaAkun: 'Baru', email: 'u_baru@mail.test', ts: 1 };
+    f.akun.push({ id: 'u_baru', d });
+    const h = await pulih('pertama', null, f);
+    C.periksa('pertama: layar berhasil, 308 dipulihkan', h.kelas === 'ok' && h.layar.endsWith('lengkap: 308 dipulihkan, 0 sudah ada.'));
+    C.periksa('pertama: akun menunggu tertulis, 100 pasangan utuh', h.sesudah.has(G + '/akun/u_baru') && h.b.tautMid === N && h.b.akun === N + 1);
+  });
+
+  /* Lebih dari 400 dokumen: batch data terbagi. Sumber = S + 400 catatan kas tambahan + 30 akun menunggu. */
+  const B = Object.assign({}, S);
+  for (let i = 1; i <= 400; i++) B[`${G}/pay/p_${i}`] = { mid: 'm_' + (i % N), per: '2026-01', amt: 1000 + i, ts: i };
+  for (let i = 0; i < 30; i++) B[`${G}/akun/w_${i}`] = { uid: 'w_' + i, status: 'menunggu', nim: String(i), namaAkun: 'W' + i, email: `w_${i}@mail.test`, ts: 1 };
+  const fileBesar = () => {
+    const f = cadangan(), kol = (c) => Object.keys(B).filter((p) => p.startsWith(`${G}/${c}/`)).map((p) => ({ id: p.split('/').pop(), d: B[p] }));
+    f.pay = kol('pay'); f.akun = kol('akun'); return f;
+  };
+  const jumlahB = Object.keys(B).length;
+  const besar = (label, h) => {
+    C.periksa(`${label}: semua ${jumlahB} dokumen ada dan identik`, Object.keys(B).every((p) => h.sesudah.has(p) && sama(p, h.sesudah.get(p).d, B[p])));
+    C.periksa(`${label}: tidak ada tambahan`, [...h.sesudah.keys()].every((p) => !p.startsWith('groups/') || p in B));
+    C.periksa(`${label}: dokumen yang sudah ada tidak ditulis ulang`, tetap(h.sebelum, h.sesudah));
+    const dulu = Object.keys(B).filter((p) => h.sebelum.has(p)).length;
+    C.periksa(`${label}: angka di pesan = ${jumlahB - dulu} dipulihkan, ${dulu} sudah ada`, h.kelas === 'ok' && h.layar.endsWith(`lengkap: ${jumlahB - dulu} dipulihkan, ${dulu} sudah ada.`));
+  };
+  const transaksiData = (h) => h.kirim.filter((x) => x.paths.some((p) => /\/(pay|members)\//.test(p)));
+  await sk('22 lebih dari 400 dokumen: pemulihan pertama', async () => {
+    await P.kosongkan();
+    const h = await pulih('pertama', null, fileBesar()); besar('pertama', h); audit('pertama', h, 1);
+    C.periksa('pertama: batch data terbagi dua, yang pertama > 400 penulisan termasuk audit', transaksiData(h).length === 2 && transaksiData(h)[0].paths.length === 401);
+  });
+  for (const [nama, gg] of [['tak terkirim', { jenis: 'tak-terkirim', terus: true }], ['tersimpan, respons hilang, lalu putus', { jenis: 'respons-hilang', terus: true }]]) {
+    await sk(`23 lebih dari 400 dokumen: batch data kedua ${nama}`, async () => {
+      await P.kosongkan();
+      let h = await pulih('percobaan 1', Object.assign({ pada: 'pay/p_400' }, gg), fileBesar());
+      adaGangguan('percobaan 1', h, gg.jenis); gagal('percobaan 1', h); audit('percobaan 1', h, 1);
+      h = await pulih('lanjut', null, fileBesar()); besar('lanjut', h);
+      audit('lanjut', h, 2);
+    });
+  }
+  await sk('24 lebih dari 400 dokumen: batch data kedua, respons hilang sekali', async () => {
+    await P.kosongkan();
+    const h = await pulih('pertama', { pada: 'pay/p_400', jenis: 'respons-hilang' }, fileBesar());
+    adaGangguan('pertama', h, 'respons-hilang'); besar('pertama', h); audit('pertama', h, 1);
+  });
+
+  /* Subkoleksi bukti: rancangan sengaja tidak membacanya. */
+  const foto = { data: 'x'.repeat(200), ts: 1 };
+  await sk('25 bukti dengan induk klaim: konflik lewat induknya', async () => {
+    await semai(dasar); await P.tulis(G + '/klaim/m_1', { mid: 'm_1', uid: 'u_1', status: 'pending' }); await P.tulis(G + '/klaim/m_1/bukti/foto', foto);
+    konflik('lanjut', await pulih('lanjut'));
+    C.periksa('lanjut: bukti tidak diubah', baku((await P.baca(G + '/klaim/m_1/bukti/foto'))) === baku(foto));
+  });
+  await sk('26 BATAS: bukti yatim (tanpa induk) tidak terdeteksi', async () => {
+    await P.kosongkan();
+    await P.tulis(G + '/klaim/m_1/bukti/foto', foto); await P.tulis(G + '/klaimArsip/a-m_2-lama/bukti/foto', foto);
+    const h = await pulih('pertama');
+    const ditanam = [G + '/klaim/m_1/bukti/foto', G + '/klaimArsip/a-m_2-lama/bukti/foto'];
+    C.periksa('pertama: dilaporkan lengkap, 307 dipulihkan', h.kelas === 'ok' && h.layar.endsWith('lengkap: 307 dipulihkan, 0 sudah ada.'));
+    C.periksa('pertama: semua dokumen sumber ada dan identik; tambahan hanya bukti yang ditanam', h.b.hilang.length === 0 && h.b.beda.length === 0 && h.b.lebih.every((x) => ditanam.includes(x)));
+    C.periksa('batas terbukti: kedua bukti yatim tetap ada, tidak disentuh', baku(await P.baca(G + '/klaim/m_1/bukti/foto')) === baku(foto) && baku(await P.baca(G + '/klaimArsip/a-m_2-lama/bukti/foto')) === baku(foto));
+    if (P.ajukanKlaim) {   // butuh Rules asli: hanya Emulator
+      const yatim = await P.ajukanKlaim('u_1', 'm_1'), bersih = await P.ajukanKlaim('u_2', 'm_2');
+      console.log(`[AMATAN] ajukan klaim sesudah restore: anggota dengan bukti yatim=${yatim} anggota bersih=${bersih}`);
+      C.periksa('dampak terbukti: bukti yatim membuat pengajuan klaim anggota itu ditolak Rules', yatim === 'permission-denied');
+      C.periksa('pembanding: anggota tanpa bukti yatim bisa mengajukan klaim', bersih === 'diterima');
+    }
+  });
 
   C.tutup(judul, wajib);
 };

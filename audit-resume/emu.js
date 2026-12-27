@@ -43,6 +43,15 @@ const bidang = (f) => Object.keys(f).reduce((a, k) => { a[k] = nilai(f[k]); retu
     kosongkan: async () => { await env.clearFirestore(); await admin((db) => db.doc('groups/K2ROOMBB').set({ nama: 'Room Lain', dibuat: 1 })); },
     tulis: (p, d) => admin((db) => db.doc(p).set(d)),
     hapus: (p) => admin((db) => db.doc(p).delete()),
+    baca: async (p) => { const x = await ambil(p); return x ? bidang(x.fields || {}) : undefined; },
+    /* Alur klaim anggota (klaim + bukti dalam satu batch) sebagai pengguna terverifikasi, dengan Rules asli. */
+    ajukanKlaim: async (uid, mid) => {
+      const db = env.authenticatedContext(uid, { email: uid + '@mail.test', email_verified: true }).firestore();
+      const k = db.doc(G + '/klaim/' + mid), b = db.batch();
+      b.set(k, { mid, uid, jumlah: 10000, tgl: '2026-12-27', ts: 1, status: 'pending', aid: 'a-' + mid + '-baru1' });
+      b.set(db.doc(G + '/klaim/' + mid + '/bukti/foto'), { data: 'y'.repeat(200), ts: 2 });
+      try { await b.commit(); return 'diterima'; } catch (e) { console.log(`[GALAT] klaim ${uid} :: code=${e.code} message=${String(e.message).replace(/\s+/g, ' ').slice(0, 200)}`); return e.code; }
+    },
     /* Map path -> {d, u=updateTime}. Cakupan: dokumen room, akses, 13 koleksi room (+ akses), audit room ini. Subkoleksi bukti tidak dibaca. */
     keadaan: async () => {
       const m = new Map();
@@ -50,7 +59,7 @@ const bidang = (f) => Object.keys(f).reduce((a, k) => { a[k] = nilai(f[k]); retu
       for (const p of [G, G + '/akses/pembuat', G + '/akses/roles']) { const x = await ambil(p); if (x) masuk(x); }
       for (const c of KOL.map((c) => G + '/' + c).concat('audit')) {
         const r = await ambil(c + '?pageSize=1000');
-        if (r && r.nextPageToken) throw new Error('daftar terpotong: ' + c);
+        if (r && r.nextPageToken) throw new Error('daftar terpotong: ' + c);   // cukup untuk skenario ini (maks 401 per koleksi)
         ((r && r.documents) || []).forEach((x) => { if (c !== 'audit' || bidang(x.fields || {}).kode === K) masuk(x); });
       }
       return m;

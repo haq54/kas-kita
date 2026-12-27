@@ -1,5 +1,5 @@
   /* RANCANGAN EKSPERIMEN (bukan kode produksi). Pengganti pulihRoom() yang bisa dilanjutkan:
-   * baca semua -> tolak bila ada dokumen BEDA atau TAMBAHAN -> tulis hanya yang BELUM ADA, lewat transaksi -> baca ulang untuk memastikan. */
+   * periksa relasi di FILE -> baca semua -> tolak bila ada dokumen BEDA atau TAMBAHAN -> tulis hanya yang BELUM ADA, lewat transaksi -> baca ulang. */
   function pulihRoom() {
     var d = dvPulih, pm = $('#dvPm');
     if (!d || !pm) return;
@@ -8,7 +8,37 @@
      * Bukti yatim (induk tidak ada) tidak terdeteksi. */
     var UKURAN = 10, KOL_R = ['cfg', 'members', 'pay', 'exp', 'log', 'iur', 'ipay', 'iexp', 'akun', 'tautMid', 'klaim', 'klaimArsip', 'logPelaku'];
     var kode = d.kode, root = fdb.collection('groups').doc(kode), SERVER = { source: 'server' };
-    var ditulis = 0, sudahAda = 0, refAudit = fdb.collection('audit').doc();   // satu ID audit per percobaan
+    var jumlahRencana = 0, sudahAda = 0, mulaiTulis = false, refAudit = fdb.collection('audit').doc();   // satu ID audit per percobaan
+
+    /* Relasi akun <-> tautMid di file, dua arah, diperiksa sebelum membaca atau menulis apa pun. */
+    function periksaFile() {
+      var salah = [], anggota = new Map(), akun = new Map(), taut = new Map();
+      function indeks(daftar, peta, nama) {
+        (daftar || []).forEach(function (x) { if (peta.has(x.id)) salah.push(nama + '/' + x.id + ': ganda'); peta.set(x.id, x.d || {}); });
+      }
+      indeks(d.members, anggota, 'members'); indeks(d.akun, akun, 'akun'); indeks(d.tautMid, taut, 'tautMid');
+      taut.forEach(function (t, mid) {
+        var a = akun.get(t.uid), p = 'tautMid/' + mid + ': ';
+        if (!a) salah.push(p + 'akun ' + t.uid + ' tidak ada');
+        else if (a.status !== 'terverifikasi') salah.push(p + 'akun ' + t.uid + ' belum terverifikasi');
+        else if (a.mid !== mid) salah.push(p + 'akun ' + t.uid + ' menunjuk anggota ' + a.mid);
+        if (!anggota.has(mid)) salah.push(p + 'anggota tidak ada');
+      });
+      akun.forEach(function (a, uid) {
+        var p = 'akun/' + uid + ': ';
+        if (a.uid !== uid) salah.push(p + 'field uid berbeda');
+        if (a.status !== 'terverifikasi') return;
+        if (!a.mid || !taut.has(a.mid)) salah.push(p + 'terverifikasi tanpa tautMid');
+        else if (taut.get(a.mid).uid !== uid) salah.push(p + 'tautMid ' + a.mid + ' milik uid lain');
+      });
+      return salah;
+    }
+    var cacat = periksaFile();
+    if (cacat.length) {
+      pm.className = 'err';
+      pm.textContent = 'File cadangan tidak utuh: ' + cacat.length + ' relasi bermasalah. Tidak ada yang ditulis. ' + cacat.slice(0, 3).join('; ');
+      return;
+    }
     pm.className = 'sm'; pm.textContent = 'Memeriksa…';
 
     function baku(v) {
@@ -80,21 +110,19 @@
     function konflik(beda, tambahan) { var e = new Error('konflik'); e.konflik = { beda: beda, tambahan: tambahan }; return e; }
     /* Satu transaksi: baca ulang tiap sasaran (termasuk dokumen audit), buat hanya yang belum ada, batalkan bila ada yang beda. */
     function tulis(potong, pakaiAudit) {
-      var baru = 0;
       return fdb.runTransaction(function (tx) {
         var baca = potong.map(function (o) { return tx.get(o.ref); });
         if (pakaiAudit) baca.push(tx.get(refAudit));
         return Promise.all(baca).then(function (snaps) {
-          baru = 0;
           var beda = [];
           potong.forEach(function (o, i) {
-            if (!snaps[i].exists) { tx.set(o.ref, o.data); baru++; }
+            if (!snaps[i].exists) { mulaiTulis = true; tx.set(o.ref, o.data); }
             else if (!sama(o, snaps[i].data())) beda.push(o.ref.path);
           });
           if (beda.length) throw konflik(beda, []);
           if (pakaiAudit && !snaps[potong.length].exists) tx.set(refAudit, { ts: Date.now(), kode: kode, nama: d.nama, aksi: 'Pulihkan room', ket: d.members.length + ' anggota' });
         });
-      }).then(function () { ditulis += baru; });
+      });
     }
 
     var rencana = susun();
@@ -102,6 +130,8 @@
       var h = nilai(rencana, ada);
       if (h.beda.length || h.tambahan.length) throw konflik(h.beda, h.tambahan);
       sudahAda = h.ada;
+      // Dihitung dari keadaan awal, bukan dari respons commit (respons bisa hilang lalu transaksi diulang SDK).
+      jumlahRencana = rencana.dasar.length + rencana.tanpa.length + rencana.pasang.reduce(function (n, pr) { return n + pr.length; }, 0);
       pm.textContent = 'Memulihkan…';
       var potongan = [], i;
       for (i = 0; i < h.dasar.length; i += 400) potongan.push(h.dasar.slice(i, i + 400));
@@ -117,13 +147,13 @@
       dvGrup[d.pembuat || '-'] = true;
       delete dvInfo[kode]; dvPulih = null;
       tampilSemuaRoom(); muatAudit();
-      var el = $('#dvPm'); if (el) { el.className = 'ok'; el.textContent = 'Room ' + kode + ' lengkap: ' + ditulis + ' ditulis, ' + sudahAda + ' sudah ada.'; }
+      var el = $('#dvPm'); if (el) { el.className = 'ok'; el.textContent = 'Room ' + kode + ' lengkap: ' + (jumlahRencana - sudahAda) + ' dipulihkan, ' + sudahAda + ' sudah ada.'; }
     }).catch(function (e) {
       var el = $('#dvPm'); if (!el) return;
       el.className = 'err';
       if (e && e.konflik) {
         el.textContent = 'Konflik: ' + e.konflik.beda.length + ' beda, ' + e.konflik.tambahan.length + ' tambahan. Tidak ada yang ditimpa' +
-          (ditulis ? ' (' + ditulis + ' dokumen sudah ditulis sebelum konflik muncul)' : '') + '. ' + e.konflik.beda.concat(e.konflik.tambahan).slice(0, 3).join(', ');
+          (mulaiTulis ? ' (sebagian dokumen mungkin sudah tersimpan sebelum konflik muncul)' : '') + '. ' + e.konflik.beda.concat(e.konflik.tambahan).slice(0, 3).join(', ');
       } else {
         el.textContent = 'Pemulihan belum selesai (' + ((e && e.code) || 'galat') + '). Tekan Pulihkan lagi untuk melanjutkan.';
       }

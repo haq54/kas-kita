@@ -65,6 +65,7 @@ const P = {
   selaSesudahBaca: (ke, aksi) => { sela = { ke, aksi }; },   // ke = pembacaan members ke-berapa (2 = baca ulang akhir)
   tulis: async (p, d) => simpan(p, d),
   hapus: async (p) => { db.delete(p); },
+  baca: async (p) => (db.has(p) ? salin(db.get(p).d) : undefined),
   keadaan: async () => new Map([...db].map(([p, v]) => [p, { d: salin(v.d), u: v.u }])),
   pulih: async (gangguan, berkas) => {
     const kirim = [], el = { className: '', textContent: '' }, galat = [];
