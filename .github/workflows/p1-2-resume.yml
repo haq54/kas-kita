@@ -1,0 +1,36 @@
+name: Evaluasi resume restore P1-2 (Emulator, sementara)
+
+on:
+  push:
+    branches: [audit/p1-2-resume]
+
+permissions:
+  contents: read
+
+jobs:
+  resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Berkas produksi harus sama dengan 6349c8f
+        run: git diff --exit-code 6349c8fddc684023c5cddab5383a8366d09b915a HEAD -- firestore.rules app.js index.html sw.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Pasang dependensi (dari integrasi-test)
+        working-directory: integrasi-test
+        run: npm install
+      - name: Pasang Chromium untuk Playwright
+        working-directory: integrasi-test
+        run: npx playwright install --with-deps chromium
+      - name: Uji logika (tiruan)
+        run: node audit-resume/tiruan.js
+      - name: Uji alur lengkap di Emulator
+        run: npx --yes firebase-tools@13 emulators:exec --only firestore,auth --project demo-kaskita 'node audit-resume/emu.js'
