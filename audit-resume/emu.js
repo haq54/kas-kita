@@ -58,9 +58,12 @@ const bidang = (f) => Object.keys(f).reduce((a, k) => { a[k] = nilai(f[k]); retu
       const masuk = (x) => m.set(x.name.split('/documents/')[1], { d: bidang(x.fields || {}), u: x.updateTime });
       for (const p of [G, G + '/akses/pembuat', G + '/akses/roles']) { const x = await ambil(p); if (x) masuk(x); }
       for (const c of KOL.map((c) => G + '/' + c).concat('audit')) {
-        const r = await ambil(c + '?pageSize=1000');
-        if (r && r.nextPageToken) throw new Error('daftar terpotong: ' + c);   // cukup untuk skenario ini (maks 401 per koleksi)
-        ((r && r.documents) || []).forEach((x) => { if (c !== 'audit' || bidang(x.fields || {}).kode === K) masuk(x); });
+        let token = '';   // Emulator membatasi ukuran halaman, jadi ikuti semua halaman
+        do {
+          const r = await ambil(c + '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : ''));
+          ((r && r.documents) || []).forEach((x) => { if (c !== 'audit' || bidang(x.fields || {}).kode === K) masuk(x); });
+          token = (r && r.nextPageToken) || '';
+        } while (token);
       }
       return m;
     },
