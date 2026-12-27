@@ -47,9 +47,9 @@ module.exports = async function jalankan(P, judul) {
   const salin = (p) => (p.includes('/tautMid/') ? Object.assign({}, S[p], { oleh: DEV }) : S[p]);
   const semai = async (boleh) => { await P.kosongkan(); for (const p of Object.keys(S)) if (boleh(p)) await P.tulis(p, salin(p)); };
   const sk = async (nama, fn) => { wajib.push(nama); await C.skenario(nama, fn); };
-  async function pulih(label, gangguan) {
+  async function pulih(label, gangguan, berkas) {
     const sebelum = await P.keadaan();
-    const h = await P.pulih(gangguan);
+    const h = await P.pulih(gangguan, berkas);
     const sesudah = await P.keadaan(), a = ringkas(sebelum), b = ringkas(sesudah);
     console.log(`--- ${label}\n[LAYAR] (${h.kelas}) ${h.layar}`);
     h.kirim.forEach((x, i) => console.log(`[KIRIM ${i + 1}] ${x.hasil} dokumen=${x.paths.length} audit=${x.paths.some((p) => p.startsWith('audit/')) ? 1 : 0} pertama=${x.paths[0]}`));
@@ -227,6 +227,22 @@ module.exports = async function jalankan(P, judul) {
       P.selaSesudahBaca(2, () => P.tulis(p, Object.assign({}, S[p], { nama: 'Diubah sesudah dibaca' })));
       const h = await pulih('pertama');
       C.periksa('batas terbukti: aplikasi menyatakan berhasil padahal satu dokumen sudah berbeda', h.kelas === 'ok' && h.b.beda.join() === p);
+    });
+  }
+
+  /* Entri tautMid di FILE cadangan yang tidak berpasangan. Kriteria aman: dikenali, bukan dilaporkan lengkap. */
+  const tanpaPasangan = [
+    ['akun pasangannya tidak ada di file', (f) => { f.akun = f.akun.filter((a) => a.id !== 'u_3'); }],
+    ['uid tautMid tidak cocok dengan akun mana pun', (f) => { f.tautMid.find((t) => t.id === 'm_3').d = { uid: 'u_999', ts: 1, oleh: 'uHost' }; }],
+  ];
+  for (const [nama, ubah] of tanpaPasangan) {
+    await sk(`20 tautMid di cadangan: ${nama}`, async () => {
+      await P.kosongkan();
+      const f = cadangan(); ubah(f);
+      const h = await pulih('pertama', null, f);
+      console.log(`[AMATAN] file: akun=${f.akun.length} tautMid=${f.tautMid.length} | tersimpan: akun=${h.b.akun} tautMid=${h.b.tautMid} | akun/u_3=${h.sesudah.has(G + '/' + u(3))} tautMid/m_3=${h.sesudah.has(G + '/tautMid/m_3')}`);
+      C.periksa('entri tautMid tanpa pasangan tidak ditulis', !h.sesudah.has(G + '/tautMid/m_3'));
+      C.periksa('entri tautMid tanpa pasangan dikenali (tidak dilaporkan lengkap)', h.kelas === 'err');
     });
   }
 

@@ -55,7 +55,7 @@ const bidang = (f) => Object.keys(f).reduce((a, k) => { a[k] = nilai(f[k]); retu
       }
       return m;
     },
-    pulih: async (g) => {
+    pulih: async (g, isiCadangan) => {
       const kirim = [], galat = [];
       const { ctx } = await H.konteks(br, { project: H.PROJECT, fsPort: fsUp.port, authUrl: 'http://' + auth.host + ':' + auth.port, email: DEV + '@mail.test', sandi: H.SANDI });
       try {
@@ -96,7 +96,7 @@ const bidang = (f) => Object.keys(f).reduce((a, k) => { a[k] = nilai(f[k]); retu
         await klik('#role');
         await klik('[data-go="semua"]');
         const berkas = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'resume-')), 'cadangan.json');
-        fs.writeFileSync(berkas, JSON.stringify(jalankan.cadangan()));
+        fs.writeFileSync(berkas, JSON.stringify(isiCadangan || jalankan.cadangan()));
         await tunggu('#dvf');
         await p.setInputFiles('#dvf', berkas);
         await klik('[data-a="dvr"]');

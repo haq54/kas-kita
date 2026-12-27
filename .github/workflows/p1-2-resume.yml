@@ -33,4 +33,5 @@ jobs:
       - name: Uji logika (tiruan)
         run: node audit-resume/tiruan.js
       - name: Uji alur lengkap di Emulator
+        if: ${{ !cancelled() }}   # tetap jalan walau uji tiruan menemukan TIDAK
         run: npx --yes firebase-tools@13 emulators:exec --only firestore,auth --project demo-kaskita 'node audit-resume/emu.js'

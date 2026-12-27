@@ -66,13 +66,13 @@ const P = {
   tulis: async (p, d) => simpan(p, d),
   hapus: async (p) => { db.delete(p); },
   keadaan: async () => new Map([...db].map(([p, v]) => [p, { d: salin(v.d), u: v.u }])),
-  pulih: async (gangguan) => {
+  pulih: async (gangguan, berkas) => {
     const kirim = [], el = { className: '', textContent: '' }, galat = [];
     let beres;
     const akhir = new Promise((ok) => { beres = ok; });
     Object.defineProperty(el, 'textContent', { get() { return this.t; }, set(v) { this.t = v; if (this.className === 'ok' || this.className === 'err') beres(); } });
     const lingkungan = {
-      dvPulih: salin(jalankan.cadangan()), fdb: buatPulih(gangguan, kirim), auth: { currentUser: { uid: jalankan.DEV } }, $: () => el,
+      dvPulih: salin(berkas || jalankan.cadangan()), fdb: buatPulih(gangguan, kirim), auth: { currentUser: { uid: jalankan.DEV } }, $: () => el,
       simpanRoom: () => {}, DVLIST: [], dvGrup: {}, dvInfo: {}, tampilSemuaRoom: () => {}, muatAudit: () => {},
     };
     new Function(...Object.keys(lingkungan), src + '\npulihRoom();')(...Object.values(lingkungan));
