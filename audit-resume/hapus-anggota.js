@@ -140,7 +140,19 @@ const SKRIP_AUDIT = fs.readFileSync(path.join(__dirname, 'audit-baca-saja.js'), 
     await tulis(G + '/klaimArsip/' + aid + '/bukti/foto', foto);
     const p = await halaman(DEV, 'K2ROOMBB');
     let audit, sebelum, sesudah;
-    const cap = () => admin(async (db) => { const m = []; for (const c of ['members', 'akun', 'tautMid', 'log']) (await db.collection(G + '/' + c).get()).forEach((d) => m.push(d.ref.path + '|' + d.updateTime.toMillis() + '.' + d.updateTime.nanoseconds)); return m.sort().join(); });
+    /* updateTime hanya tersedia lewat REST emulator. */
+    const cap = async () => {
+      const m = [];
+      for (const c of ['members', 'akun', 'tautMid', 'log']) {
+        const r = await fetch(`http://${fsUp.host}:${fsUp.port}/v1/projects/${H.PROJECT}/databases/(default)/documents/${G}/${c}?pageSize=300`, { headers: { Authorization: 'Bearer owner' } });
+        if (!r.ok) throw new Error('baca emulator gagal ' + r.status);
+        const j = await r.json();
+        if (j.nextPageToken) throw new Error('daftar terpotong');
+        (j.documents || []).forEach((d) => m.push(d.name + '|' + d.updateTime));
+      }
+      if (!m.length) throw new Error('tidak ada dokumen untuk dibandingkan');
+      return m.sort().join();
+    };
     try { await p.tunggu('#role.dev'); sebelum = await cap(); audit = await p.evaluate(SKRIP_AUDIT); sesudah = await cap(); } finally { await p.tutup(); }
     console.log('[AUDIT] ' + JSON.stringify(audit));
     const ada = (jenis, jalur) => audit.temuan.some((t) => t.room === K && t.jenis === jenis && t.path === jalur);
