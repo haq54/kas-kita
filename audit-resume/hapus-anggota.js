@@ -3,7 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { initializeTestEnvironment } = require('@firebase/rules-unit-testing');
+const { initializeTestEnvironment } = require(require.resolve('@firebase/rules-unit-testing', { paths: [path.join(__dirname, '..', 'integrasi-test')] }));
 const H = require('../integrasi-test/harness');
 const C = require('../audit-chunk/cek');
 const { DEV, K, room } = require('../audit-chunk/data');
