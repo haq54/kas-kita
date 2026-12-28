@@ -35,3 +35,6 @@ jobs:
       - name: Uji alur lengkap di Emulator
         if: ${{ !cancelled() }}   # tetap jalan walau uji tiruan menemukan TIDAK
         run: npx --yes firebase-tools@13 emulators:exec --only firestore,auth --project demo-kaskita 'node audit-resume/emu.js'
+      - name: Uji penghapusan anggota (UI asli) di Emulator
+        if: ${{ !cancelled() }}
+        run: npx --yes firebase-tools@13 emulators:exec --only firestore,auth --project demo-kaskita 'node audit-resume/hapus-anggota.js'

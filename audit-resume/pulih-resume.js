@@ -3,9 +3,9 @@
   function pulihRoom() {
     var d = dvPulih, pm = $('#dvPm');
     if (!d || !pm) return;
-    /* Cakupan pemeriksaan: semua koleksi room di firestore.rules. SENGAJA tidak dibaca: subkoleksi klaim/{mid}/bukti dan
-     * klaimArsip/{aid}/bukti (tidak ada di cadangan, tidak pernah ditulis di sini; induknya yang ada sudah jadi konflik).
-     * Bukti yatim (induk tidak ada) tidak terdeteksi. */
+    /* Cakupan pemeriksaan: semua koleksi room di firestore.rules, plus SEMUA dokumen klaim/{mid}/bukti untuk tiap anggota di file
+     * (ID apa pun): bukti yang tertinggal di sana membuat klaim anggota itu ditolak Rules. TIDAK diperiksa: klaimArsip/{aid}/bukti
+     * tanpa induk (aid tidak diketahui; klaim baru memakai aid acak baru) dan klaim/{mid}/bukti untuk mid di luar file. */
     var UKURAN = 10, KOL_R = ['cfg', 'members', 'pay', 'exp', 'log', 'iur', 'ipay', 'iexp', 'akun', 'tautMid', 'klaim', 'klaimArsip', 'logPelaku'];
     var kode = d.kode, root = fdb.collection('groups').doc(kode), SERVER = { source: 'server' };
     var jumlahRencana = 0, sudahAda = 0, mulaiTulis = false, refAudit = fdb.collection('audit').doc();   // satu ID audit per percobaan
@@ -86,7 +86,10 @@
         return r.get(SERVER).then(function (s) { if (s.exists) ada[r.path] = s.data(); });
       });
       var banyak = KOL_R.map(function (c) { return root.collection(c).get(SERVER).then(function (s) { s.docs.forEach(function (x) { ada[x.ref.path] = x.data(); }); }); });
-      return Promise.all(satu.concat(banyak)).then(function () { return ada; });
+      var bukti = (d.members || []).map(function (m) {
+        return root.collection('klaim').doc(m.id).collection('bukti').get(SERVER).then(function (s) { s.docs.forEach(function (x) { ada[x.ref.path] = x.data(); }); });
+      });
+      return Promise.all(satu.concat(banyak, bukti)).then(function () { return ada; });
     }
     function nilai(rencana, ada) {
       var h = { beda: [], tambahan: [], dasar: [], pasang: [], tanpa: [], ada: 0 }, dikenal = {};
@@ -105,6 +108,7 @@
         if (kurang.length) h.pasang.push(kurang);
       });
       Object.keys(ada).forEach(function (p) { if (!dikenal[p]) h.tambahan.push(p); });
+      h.tambahan.sort(function (a, b) { return (b.indexOf('/bukti/') > 0) - (a.indexOf('/bukti/') > 0); });   // bukti tertinggal disebut lebih dulu
       return h;
     }
     function konflik(beda, tambahan) { var e = new Error('konflik'); e.konflik = { beda: beda, tambahan: tambahan }; return e; }

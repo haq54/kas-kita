@@ -308,21 +308,86 @@ module.exports = async function jalankan(P, judul) {
     konflik('lanjut', await pulih('lanjut'));
     C.periksa('lanjut: bukti tidak diubah', baku((await P.baca(G + '/klaim/m_1/bukti/foto'))) === baku(foto));
   });
-  await sk('26 BATAS: bukti yatim (tanpa induk) tidak terdeteksi', async () => {
+  /* Bukti klaim aktif tanpa induk: harus terdeteksi (ID apa pun), tidak boleh dilaporkan berhasil. */
+  const M1 = G + '/klaim/m_1/bukti/foto';
+  for (const [nama, jalur] of [['ID foto', M1], ['ID selain foto', G + '/klaim/m_2/bukti/lain']]) {
+    await sk(`26 bukti klaim tanpa induk (${nama}): ditolak sebelum menulis`, async () => {
+      for (const [label, siapkan] of [['room kosong', () => P.kosongkan()], ['room parsial', () => semai((p) => dasar(p) || nomor(p) < 30)]]) {
+        await siapkan(); await P.tulis(jalur, foto);
+        const h = await pulih(label); konflik(label, h);
+        C.periksa(`${label}: path bukti disebut di layar`, h.layar.includes(jalur));
+        C.periksa(`${label}: bukti tidak dihapus atau diubah`, baku(await P.baca(jalur)) === baku(foto));
+      }
+    });
+  }
+  await sk('27 bukti klaim muncul SAAT restore berjalan: tidak dilaporkan berhasil', async () => {
     await P.kosongkan();
-    await P.tulis(G + '/klaim/m_1/bukti/foto', foto); await P.tulis(G + '/klaimArsip/a-m_2-lama/bukti/foto', foto);
-    const h = await pulih('pertama');
-    const ditanam = [G + '/klaim/m_1/bukti/foto', G + '/klaimArsip/a-m_2-lama/bukti/foto'];
-    C.periksa('pertama: dilaporkan lengkap, 307 dipulihkan', h.kelas === 'ok' && h.layar.endsWith('lengkap: 307 dipulihkan, 0 sudah ada.'));
-    C.periksa('pertama: semua dokumen sumber ada dan identik; tambahan hanya bukti yang ditanam', h.b.hilang.length === 0 && h.b.beda.length === 0 && h.b.lebih.every((x) => ditanam.includes(x)));
-    C.periksa('batas terbukti: kedua bukti yatim tetap ada, tidak disentuh', baku(await P.baca(G + '/klaim/m_1/bukti/foto')) === baku(foto) && baku(await P.baca(G + '/klaimArsip/a-m_2-lama/bukti/foto')) === baku(foto));
-    if (P.ajukanKlaim) {   // butuh Rules asli: hanya Emulator
-      const yatim = await P.ajukanKlaim('u_1', 'm_1'), bersih = await P.ajukanKlaim('u_2', 'm_2');
-      console.log(`[AMATAN] ajukan klaim sesudah restore: anggota dengan bukti yatim=${yatim} anggota bersih=${bersih}`);
-      C.periksa('dampak terbukti: bukti yatim membuat pengajuan klaim anggota itu ditolak Rules', yatim === 'permission-denied');
-      C.periksa('pembanding: anggota tanpa bukti yatim bisa mengajukan klaim', bersih === 'diterima');
-    }
+    const h = await pulih('pertama', { pada: 'members/m_1', jenis: 'sela', aksi: () => P.tulis(M1, foto) });
+    C.periksa('pertama: gangguan benar-benar terjadi (bukti tertulis saat restore berjalan)', !h.sebelum.has(M1) && baku(await P.baca(M1)) === baku(foto));
+    C.periksa('pertama: konflik, bukan berhasil', h.kelas === 'err' && h.layar.startsWith('Konflik:') && h.layar.includes(M1));
+    C.periksa('pertama: pesan memberi tahu sebagian mungkin tersimpan', h.layar.includes('mungkin sudah tersimpan'));
   });
+  const ARSIP = G + '/klaimArsip/a-m_2-lama/bukti/foto', LUAR = G + '/klaim/m_999/bukti/foto';
+  await sk('28 BATAS: bukti arsip tanpa induk dan bukti anggota di luar file tidak terdeteksi', async () => {
+    await P.kosongkan(); await P.tulis(ARSIP, foto); await P.tulis(LUAR, foto);
+    const h = await pulih('pertama');
+    C.periksa('pertama: dilaporkan lengkap, 307 dipulihkan', h.kelas === 'ok' && h.layar.endsWith('lengkap: 307 dipulihkan, 0 sudah ada.'));
+    C.periksa('pertama: semua dokumen sumber ada dan identik; tambahan hanya bukti yang ditanam', h.b.hilang.length === 0 && h.b.beda.length === 0 && h.b.lebih.every((x) => x === ARSIP || x === LUAR));
+    C.periksa('batas terbukti: kedua bukti tetap ada', baku(await P.baca(ARSIP)) === baku(foto) && baku(await P.baca(LUAR)) === baku(foto));
+  });
+
+  if (P.sebagai) {   // butuh Rules asli: hanya Emulator
+    const klaim = (uid, mid) => P.coba(`ajukan klaim ${uid}`, (db) => {
+      const b = db.batch(), aid = 'a-' + mid + '-baru1';
+      b.set(db.doc(`${G}/klaim/${mid}`), { mid, uid, jumlah: 10000, tgl: '2026-12-27', ts: 1, status: 'pending', aid });
+      b.set(db.doc(`${G}/klaim/${mid}/bukti/foto`), { data: 'y'.repeat(200), ts: 2 });
+      return b.commit();
+    }, uid);
+    /* Persetujuan oleh u_0 (dijadikan bendahara, sudah tertaut): sama dengan batch putuskanKlaim di aplikasi. */
+    const setujui = (uid, mid) => P.coba(`setujui klaim ${mid}`, (db) => {
+      const b = db.batch(), aid = 'a-' + mid + '-baru1', ra = db.doc(`${G}/klaimArsip/${aid}`), rk = db.doc(`${G}/klaim/${mid}`);
+      b.set(ra, { mid, jumlah: 10000, tgl: '2026-12-27', ts: 1, status: 'disetujui', putus: 3, foto: true, uid, oleh: 'u_0' });
+      b.set(ra.collection('bukti').doc('foto'), { data: 'y'.repeat(200), ts: 3 });
+      b.delete(rk.collection('bukti').doc('foto')); b.delete(rk);
+      return b.commit();
+    }, 'u_0');
+    const bendahara = () => P.tulis(G + '/akses/roles', { uHost: 'host', u_0: 'bendahara', label: { uHost: 'Host' } });
+
+    await sk('29 dampak bukti tanpa induk, dan pembersihan oleh pengurus sesuai Rules', async () => {
+      await semai(() => true); await P.tulis(M1, foto);
+      C.periksa('dampak: anggota dengan bukti tertinggal tidak bisa mengajukan klaim', (await klaim('u_1', 'm_1')) === 'permission-denied');
+      await semai(() => true); await P.tulis(M1, foto);
+      konflik('restore', await pulih('restore'));
+      C.periksa('pengurus boleh menghapus bukti yatim', (await P.coba('hapus bukti yatim', (db) => db.doc(M1).delete(), 'uHost')) === 'diterima');
+      const h = await pulih('restore ulang'); selesai('restore ulang', h);
+      await bendahara();
+      C.periksa('sesudah dibersihkan: klaim bisa diajukan', (await klaim('u_1', 'm_1')) === 'diterima');
+      C.periksa('sesudah dibersihkan: klaim bisa disetujui', (await setujui('u_1', 'm_1')) === 'diterima');
+    });
+    await sk('30 alur klaim penuh sesudah restore dengan bukti arsip dan bukti luar file tertinggal', async () => {
+      await P.kosongkan(); await P.tulis(ARSIP, foto); await P.tulis(LUAR, foto);
+      const r = await pulih('restore');
+      C.periksa('restore: berhasil', r.kelas === 'ok'); await bendahara();
+      for (const i of [1, 2]) {
+        C.periksa(`m_${i}: klaim diajukan`, (await klaim('u_' + i, 'm_' + i)) === 'diterima');
+        C.periksa(`m_${i}: klaim disetujui`, (await setujui('u_' + i, 'm_' + i)) === 'diterima');
+      }
+    });
+    await sk('31 bukti arsip tanpa induk hanya menghalangi bila aid-nya SAMA', async () => {
+      await semai(() => true); await bendahara(); await P.tulis(G + '/klaimArsip/a-m_3-baru1/bukti/foto', foto);
+      C.periksa('klaim diajukan', (await klaim('u_3', 'm_3')) === 'diterima');
+      C.periksa('persetujuan ditolak bila aid sama persis dengan bukti arsip yang tertinggal', (await setujui('u_3', 'm_3')) === 'permission-denied');
+    });
+    await sk('32 cara bukti tanpa induk bisa (tidak bisa) terbentuk menurut Rules', async () => {
+      await semai(() => true); await bendahara();
+      C.periksa('klaim diajukan', (await klaim('u_1', 'm_1')) === 'diterima');
+      C.periksa('pengurus tidak bisa menghapus klaim dan meninggalkan buktinya', (await P.coba('hapus klaim saja', (db) => db.doc(G + '/klaim/m_1').delete(), 'u_0')) === 'permission-denied');
+      C.periksa('pengurus tidak bisa membuat bukti tanpa klaim', (await P.coba('bukti tanpa klaim', (db) => db.doc(G + '/klaim/m_2/bukti/foto').set(foto), 'u_0')) === 'permission-denied');
+      C.periksa('klien tidak bisa membuat bukti ber-ID selain foto', (await P.coba('bukti ID lain', (db) => db.doc(G + '/klaim/m_1/bukti/lain').set(foto), 'u_1')) === 'permission-denied');
+      C.periksa('collectionGroup bukti ditolak bahkan untuk Dev (tidak bisa mendaftar bukti arsip yatim)', (await P.coba('collectionGroup', (db) => db.collectionGroup('bukti').get(), DEV)) === 'permission-denied');
+      C.periksa('Dev BISA menghapus klaim tanpa buktinya (sumber bukti yatim)', (await P.coba('Dev hapus klaim saja', (db) => db.doc(G + '/klaim/m_1').delete(), DEV)) === 'diterima' && !!(await P.baca(M1)));
+    });
+  }
 
   C.tutup(judul, wajib);
 };

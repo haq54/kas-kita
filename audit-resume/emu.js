@@ -44,15 +44,13 @@ const bidang = (f) => Object.keys(f).reduce((a, k) => { a[k] = nilai(f[k]); retu
     tulis: (p, d) => admin((db) => db.doc(p).set(d)),
     hapus: (p) => admin((db) => db.doc(p).delete()),
     baca: async (p) => { const x = await ambil(p); return x ? bidang(x.fields || {}) : undefined; },
-    /* Alur klaim anggota (klaim + bukti dalam satu batch) sebagai pengguna terverifikasi, dengan Rules asli. */
-    ajukanKlaim: async (uid, mid) => {
+    /* Operasi klien sebagai pengguna tertentu, dengan Rules asli. */
+    sebagai: true,
+    coba: async (label, fn, uid) => {
       const db = env.authenticatedContext(uid, { email: uid + '@mail.test', email_verified: true }).firestore();
-      const k = db.doc(G + '/klaim/' + mid), b = db.batch();
-      b.set(k, { mid, uid, jumlah: 10000, tgl: '2026-12-27', ts: 1, status: 'pending', aid: 'a-' + mid + '-baru1' });
-      b.set(db.doc(G + '/klaim/' + mid + '/bukti/foto'), { data: 'y'.repeat(200), ts: 2 });
-      try { await b.commit(); return 'diterima'; } catch (e) { console.log(`[GALAT] klaim ${uid} :: code=${e.code} message=${String(e.message).replace(/\s+/g, ' ').slice(0, 200)}`); return e.code; }
+      try { await fn(db); return 'diterima'; } catch (e) { console.log(`[GALAT] ${label} (${uid}) :: code=${e.code} message=${String(e.message).replace(/\s+/g, ' ').slice(0, 160)}`); return e.code; }
     },
-    /* Map path -> {d, u=updateTime}. Cakupan: dokumen room, akses, 13 koleksi room (+ akses), audit room ini. Subkoleksi bukti tidak dibaca. */
+    /* Map path -> {d, u=updateTime}. Cakupan: dokumen room, akses, 13 koleksi room (+ akses), audit room ini. Subkoleksi bukti tidak masuk peta ini (diperiksa lewat baca()). */
     keadaan: async () => {
       const m = new Map();
       const masuk = (x) => m.set(x.name.split('/documents/')[1], { d: bidang(x.fields || {}), u: x.updateTime });
