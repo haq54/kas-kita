@@ -134,6 +134,10 @@ const SKRIP_AUDIT = fs.readFileSync(path.join(__dirname, 'audit-baca-saja.js'), 
     C.periksa('Dev: anggota terhapus lewat UI', h.tombol && !x.anggota);
     C.periksa('Dev: akun terverifikasi dan tautMid tertinggal (yatim)', !!x.akun && x.akun.status === 'terverifikasi' && x.akun.mid === 'm_2' && !!x.taut);
 
+    const aid = 'a-m_0-ABCDEFGHIJ0123456789', foto = { data: 'x'.repeat(200), ts: 1 };
+    await tulis(G + '/klaim/m_0/bukti/foto', foto);
+    await tulis(G + '/log/' + aid, { ts: 2, aksi: 'Setujui klaim', ket: 'uji', uid: 'uHost' });
+    await tulis(G + '/klaimArsip/' + aid + '/bukti/foto', foto);
     const p = await halaman(DEV, 'K2ROOMBB');
     let audit, sebelum, sesudah;
     const cap = () => admin(async (db) => { const m = []; for (const c of ['members', 'akun', 'tautMid', 'log']) (await db.collection(G + '/' + c).get()).forEach((d) => m.push(d.ref.path + '|' + d.updateTime.toMillis() + '.' + d.updateTime.nanoseconds)); return m.sort().join(); });
@@ -141,7 +145,8 @@ const SKRIP_AUDIT = fs.readFileSync(path.join(__dirname, 'audit-baca-saja.js'), 
     console.log('[AUDIT] ' + JSON.stringify(audit));
     const ada = (jenis, jalur) => audit.temuan.some((t) => t.room === K && t.jenis === jenis && t.path === jalur);
     C.periksa('audit baca-saja menemukan tautMid dan akun tanpa anggota', ada('tautMid-tanpa-anggota', 'tautMid/m_2') && ada('akun-tanpa-anggota', 'akun/u_2'));
-    C.periksa('audit: tidak ada temuan lain, tidak ada room gagal', audit.temuan.length === 2 && audit.gagal.length === 0);
+    C.periksa('audit baca-saja menemukan bukti klaim dan bukti arsip tanpa induk', ada('bukti-klaim-tanpa-induk', 'klaim/m_0/bukti/foto') && ada('bukti-arsip-tanpa-induk', 'klaimArsip/' + aid + '/bukti/foto'));
+    C.periksa('audit: tidak ada temuan lain, tidak ada room gagal', audit.temuan.length === 4 && audit.gagal.length === 0);
     C.periksa('audit tidak mengubah data room', sebelum === sesudah);
 
     const cadangan = await unduhCadangan();
