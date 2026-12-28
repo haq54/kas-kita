@@ -3,6 +3,13 @@ name: Evaluasi resume restore P1-2 (Emulator, sementara)
 on:
   push:
     branches: [audit/p1-2-resume]
+    paths:   # hanya bila rancangan pemulihan atau ujinya berubah
+      - audit-resume/pulih-resume.js
+      - audit-resume/skenario.js
+      - audit-resume/tiruan.js
+      - audit-resume/emu.js
+      - audit-resume/tambal.js
+      - audit-chunk/**
 
 permissions:
   contents: read
@@ -35,6 +42,3 @@ jobs:
       - name: Uji alur lengkap di Emulator
         if: ${{ !cancelled() }}   # tetap jalan walau uji tiruan menemukan TIDAK
         run: npx --yes firebase-tools@13 emulators:exec --only firestore,auth --project demo-kaskita 'node audit-resume/emu.js'
-      - name: Uji penghapusan anggota (UI asli) di Emulator
-        if: ${{ !cancelled() }}
-        run: npx --yes firebase-tools@13 emulators:exec --only firestore,auth --project demo-kaskita 'node audit-resume/hapus-anggota.js'

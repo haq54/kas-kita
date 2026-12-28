@@ -74,7 +74,7 @@ const TAMBALAN = `
   var C = window.__INTEG, fb = firebase;
   window.__komit = 0;
   var ia = fb.initializeApp;
-  fb.initializeApp = function (cfg) { return ia.call(fb, Object.assign({}, cfg, { projectId: C.project, apiKey: 'kunci-uji', authDomain: 'localhost', appId: '1:0:web:uji' })); };
+  fb.initializeApp = function (cfg, nama) { return ia.call(fb, Object.assign({}, cfg, { projectId: C.project, apiKey: 'kunci-uji', authDomain: 'localhost', appId: '1:0:web:uji' }), nama); };
   function bungkus(nama, hook) {
     var asli = fb[nama];
     var w = function () { var i = asli.apply(this, arguments); hook(i); return i; };
@@ -92,6 +92,7 @@ const TAMBALAN = `
   bungkus('auth', function (a) {
     if (a.__emu) return; a.__emu = 1;
     a.useEmulator(C.authUrl, { disableWarnings: true });
+    if (a.app.name !== '[DEFAULT]') return;   // instance tambahan (mis. skrip audit) tidak diisi masuk otomatis
     a.signInWithEmailAndPassword(C.email, C.sandi).catch(function (e) { console.error('MASUK-GAGAL ' + e.code); });
   });
 })();

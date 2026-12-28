@@ -9,7 +9,10 @@ const C = require('../audit-chunk/cek');
 const { DEV, K, room } = require('../audit-chunk/data');
 const { appResume } = require('./tambal');
 const G = 'groups/' + K;
-const SKRIP_AUDIT = fs.readFileSync(path.join(__dirname, 'audit-baca-saja.js'), 'utf8');
+const SKRIP_ASLI = fs.readFileSync(path.join(__dirname, 'audit-baca-saja.js'), 'utf8');
+const PENJAGA = "var PROYEK = 'kas-kelas-b3e65';";
+if (SKRIP_ASLI.split(PENJAGA).length !== 2) throw new Error('konstanta proyek tidak ditemukan tepat satu kali');
+const SKRIP_AUDIT = SKRIP_ASLI.replace(PENJAGA, `var PROYEK = '${H.PROJECT}';`);   // satu-satunya perubahan: proyek Emulator
 
 (async () => {
   const fsUp = H.hostPort('FIRESTORE_EMULATOR_HOST'), auth = H.hostPort('FIREBASE_AUTH_EMULATOR_HOST');
@@ -153,12 +156,22 @@ const SKRIP_AUDIT = fs.readFileSync(path.join(__dirname, 'audit-baca-saja.js'), 
       if (!m.length) throw new Error('tidak ada dokumen untuk dibandingkan');
       return m.sort().join();
     };
-    try { await p.tunggu('#role.dev'); sebelum = await cap(); audit = await p.evaluate(SKRIP_AUDIT); sesudah = await cap(); } finally { await p.tutup(); }
+    try {
+      await p.tunggu('#role.dev'); sebelum = await cap();
+      await p.evaluate(SKRIP_AUDIT);
+      audit = await p.evaluate(async (k) => {
+        const h = await window.auditP12.satuRoom(k);
+        const asli = (s) => s.split('/').map((x) => window.auditP12.asli(x) || x).join('/');
+        h.uji = (h.rooms[0].kejadian || []).flatMap((e) => e.temuan.map((t) => ({ jenis: t.jenis, status: t.status, path: asli(t.path) })));
+        return h;
+      }, K);
+      sesudah = await cap();
+    } finally { await p.tutup(); }
     console.log('[AUDIT] ' + JSON.stringify(audit));
-    const ada = (jenis, jalur) => audit.temuan.some((t) => t.room === K && t.jenis === jenis && t.path === jalur);
+    const ada = (jenis, jalur) => audit.uji.some((t) => t.status === 'terkonfirmasi' && t.jenis === jenis && t.path === jalur);
     C.periksa('audit baca-saja menemukan tautMid dan akun tanpa anggota', ada('tautMid-tanpa-anggota', 'tautMid/m_2') && ada('akun-tanpa-anggota', 'akun/u_2'));
     C.periksa('audit baca-saja menemukan bukti klaim dan bukti arsip tanpa induk', ada('bukti-klaim-tanpa-induk', 'klaim/m_0/bukti/foto') && ada('bukti-arsip-tanpa-induk', 'klaimArsip/' + aid + '/bukti/foto'));
-    C.periksa('audit: tidak ada temuan lain, tidak ada room gagal', audit.temuan.length === 4 && audit.gagal.length === 0);
+    C.periksa('audit: tidak ada temuan lain, status lengkap', audit.uji.length === 4 && audit.status === 'lengkap');
     C.periksa('audit tidak mengubah data room', sebelum === sesudah);
 
     const cadangan = await unduhCadangan();
