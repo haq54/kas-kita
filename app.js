@@ -1,8 +1,8 @@
 (function () {
   'use strict';
-  /* Rumus iuran ada di iuran.js (Tahap C) dan aturan kode + pengurai impor di kode.js (Tahap D), bukaLogin/tutupLogin di login.js (Tahap E1), render Laporan di laporan.js (Tahap E1b), dan render riwayat Catat di catat.js (Tahap E1c), semuanya dimuat sebelum app.js. Bila belum ada (index.html lama berpasangan dengan app.js baru saat pembaruan), muat ulang sekali. */
-  var IU = window.KaskitaIuran, KD = window.KaskitaKode, LP = window.KaskitaLaporan, LC = window.KaskitaCatat;
-  if (!IU || !KD || typeof bukaLogin !== 'function' || typeof tutupLogin !== 'function' || !LP || !LC) { try { if (!sessionStorage.getItem('__iu')) { sessionStorage.setItem('__iu', '1'); location.reload(); } } catch (e) {} return; }
+  /* Rumus iuran ada di iuran.js (Tahap C) dan aturan kode + pengurai impor di kode.js (Tahap D), bukaLogin/tutupLogin di login.js (Tahap E1), render Laporan di laporan.js (Tahap E1b), render riwayat Catat di catat.js (Tahap E1c), serta data cadangan/pemulihan di cadangan.js (Tahap B1), semuanya dimuat sebelum app.js. Bila belum ada (index.html lama berpasangan dengan app.js baru saat pembaruan), muat ulang sekali. */
+  var IU = window.KaskitaIuran, KD = window.KaskitaKode, LP = window.KaskitaLaporan, LC = window.KaskitaCatat, CD = window.KaskitaCadangan;
+  if (!IU || !KD || typeof bukaLogin !== 'function' || typeof tutupLogin !== 'function' || !LP || !LC || !CD) { try { if (!sessionStorage.getItem('__iu')) { sessionStorage.setItem('__iu', '1'); location.reload(); } } catch (e) {} return; }
   try { sessionStorage.removeItem('__iu'); } catch (e) {}
 
   /* =========================================================
@@ -12,7 +12,8 @@
    *   IIFE ini (baris 1 sampai penutup "})();" di akhir berkas) = seluruh aplikasi, BAGIAN 1-17. Semua state bersama adalah variabel tertutup
    *     di BAGIAN 2; bagian lain memanggil satu sama lain secara bebas (banyak saling-panggil), jadi bagian-bagian ini adalah PETA TANGGUNG JAWAB,
    *     bukan modul yang berdiri sendiri.
-   *   Berkas lain: catat.js (render riwayat dan opsi anggota tab Catat + editForm: KaskitaCatat, fungsi murni tanpa DOM/state, dimuat sebelum app.js, Tahap E1c);
+   *   Berkas lain: cadangan.js (isi file cadangan Host/Dev, pemeriksaan file, baca isi room, tulis pemulihan: KaskitaCadangan, tanpa DOM/state, dimuat sebelum app.js, Tahap B1);
+   *     catat.js (render riwayat dan opsi anggota tab Catat + editForm: KaskitaCatat, fungsi murni tanpa DOM/state, dimuat sebelum app.js, Tahap E1c);
    *     laporan.js (render tab Laporan: KaskitaLaporan.html(c), fungsi murni tanpa DOM/state, dimuat sebelum app.js, Tahap E1b);
    *     login.js (bukaLogin, tutupLogin; hanya DOM, dimuat sebelum app.js, Tahap E1);
    *     kode.js (aturan Kode Anggota, kode acak, bacaJumlah, parseImpor; murni, dimuat sebelum app.js, Tahap D);
@@ -956,7 +957,7 @@
   }
   function namaBerkas(ext) { return 'kas-' + (KODE || 'room').toLowerCase() + '-' + today() + '.' + ext; }
   function unduhCadangan() {
-    var isi = { versi: 2, room: RNAMA, kode: KODE, waktu: new Date().toISOString(), cfg: CFG, fitur: FITUR, bayar: BAYAR, members: M, pay: P, exp: X, log: LOG, iur: IUR, ipay: IP, iexp: IX };
+    var isi = CD.isiHost({ room: RNAMA, kode: KODE, waktu: new Date().toISOString(), cfg: CFG, fitur: FITUR, bayar: BAYAR, members: M, pay: P, exp: X, log: LOG, iur: IUR, ipay: IP, iexp: IX });
     unduh(namaBerkas('json'), JSON.stringify(isi, null, 1), 'application/json');
     var dm = $('#dmsg'); if (dm) dm.textContent = 'Cadangan diunduh: ' + M.length + ' anggota, ' + P.length + ' catatan kas, ' + X.length + ' catatan lain, ' + IUR.length + ' iuran bersama.';
   }
@@ -3999,9 +4000,8 @@
   /** Khusus Dev: daftar semua room (aturan Firestore menolak siapa pun selain Dev). */
   var DVLIST = null, dhKode = '', dvBuka = '', dvInfo = {}, dvPulih = null, dvGrup = {};   // dvGrup: grup pembuat yang dibuka/ditutup Dev
   var DOTS = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
-  var KOL_ID = ['akun', 'tautMid'];   // identitas: akun (UID -> anggota) dan tautMid (anggota -> UID)
+  var KOL = CD.KOL, KOL_ID = CD.KOL_ID;   // daftar koleksi yang dicadangkan ada di cadangan.js
   var KOL_BUKTI = ['klaim', 'klaimArsip'];   // punya subkoleksi bukti/foto; tidak ikut cadangan (foto besar, klaim bersifat sementara), tetap ikut dihapus
-  var KOL = ['members', 'pay', 'exp', 'log', 'cfg', 'iur', 'ipay', 'iexp'];   // 'akses/roles' dibaca/dihapus sebagai dokumen (aturan tidak mengizinkan list)
 
   /* ----- BAGIAN 14.3 · Panel Dev: riwayat, audit, daftar room, cadangan, pulihkan, hapus room ----- */
   /** Waktu catatan: dua baris tanpa koma, misalnya 24 Nov / 07.50. */
@@ -4048,19 +4048,6 @@
     }).catch(function () { var el = $('#dvAudit'); if (el) el.innerHTML = '<p class="err">Gagal memuat.</p>'; });
   }
 
-  /** Baca seluruh isi satu room. */
-  function muatInfo(kode) {
-    var root = fdb.collection('groups').doc(kode);
-    var KB = KOL.concat(KOL_ID);   // koleksi biasa + koleksi identitas (akun, tautMid)
-    return Promise.all([root.get(), root.collection('akses').doc('roles').get(), root.collection('akses').doc('pembuat').get()]
-      .concat(KB.map(function (c) { return root.collection(c).get(); }))).then(function (h) {
-      var o = { meta: h[0].exists ? h[0].data() : {} };
-      o.akses = h[1].exists ? [{ id: 'roles', d: h[1].data() }] : [];
-      o.pembuat = h[2].exists ? (h[2].data() || {}).uid || '' : '';   // UID pembuat ada di akses/pembuat, bukan di dokumen room
-      KB.forEach(function (c, i) { o[c] = h[i + 3].docs.map(function (d) { return { id: d.id, d: d.data() }; }); });
-      return o;
-    });
-  }
   function ringkas(o) {
     var lain = sum(o.exp.filter(function (x) { return x.d.kind === 'masuk'; }), function (x) { return x.d.jumlah; });
     var masuk = sum(o.pay, function (x) { return x.d.jumlah; }) + lain;
@@ -4169,7 +4156,7 @@
     dhKode = '';
     tampilSemuaRoom();
     if (dvBuka && !dvInfo[kode]) {
-      muatInfo(kode).then(function (o) { dvInfo[kode] = { s: ringkas(o) }; }, function () { dvInfo[kode] = { err: 1 }; })
+      CD.muatRoom(fdb, kode).then(function (o) { dvInfo[kode] = { s: ringkas(o) }; }, function () { dvInfo[kode] = { err: 1 }; })
         .then(function () { if (dvBuka === kode) tampilSemuaRoom(); });
     }
   }
@@ -4178,17 +4165,8 @@
   /** Cadangan satu room ke file JSON. */
   function unduhRoom(kode) {
     note('Menyiapkan cadangan…');
-    muatInfo(kode).then(function (o) {
-      var one = function (c) { return (o[c.n] || []).filter(function (x) { return c.id ? x.id === c.id : true; }); };
-      var isi = {
-        versi: 4, kode: kode, nama: o.meta.nama || kode, pembuat: o.pembuat || '', dibuat: o.meta.dibuat || 0, waktu: new Date().toISOString(),
-        akses: (one({ n: 'akses', id: 'roles' })[0] || {}).d || null,
-        cfg: (one({ n: 'cfg', id: 'main' })[0] || {}).d || null,
-        bayar: (one({ n: 'cfg', id: 'bayar' })[0] || {}).d || null,
-        fitur: (one({ n: 'cfg', id: 'fitur' })[0] || {}).d || null,
-        members: o.members, pay: o.pay, exp: o.exp, log: o.log, iur: o.iur, ipay: o.ipay, iexp: o.iexp,
-        akun: o.akun, tautMid: o.tautMid
-      };
+    CD.muatRoom(fdb, kode).then(function (o) {
+      var isi = CD.isiRoom(kode, o, new Date().toISOString());
       unduh('kas-' + kode.toLowerCase() + '-cadangan-' + today() + '.json', JSON.stringify(isi, null, 1), 'application/json');
       audit(kode, o.meta.nama, 'Unduh cadangan', o.members.length + ' anggota, ' + o.pay.length + ' catatan kas');
       note('Cadangan ' + kode + ' diunduh.');
@@ -4204,8 +4182,7 @@
     var fr = new FileReader();
     fr.onload = function () {
       try {
-        var d = JSON.parse(fr.result);
-        if ((d.versi !== 3 && d.versi !== 4) || !kodeSah(d.kode) || typeof d.nama !== 'string' || !Array.isArray(d.members)) throw new Error('x');
+        var d = CD.urai(fr.result, kodeSah);
         dvPulih = d;
         var ada = (DVLIST || []).some(function (r) { return r.kode === d.kode; });
         pv.innerHTML = '<div class="det"><p class="sm"><b>' + esc(d.nama) + '</b> (' + esc(d.kode) + ')<br>' + d.members.length + ' anggota, ' + (d.pay || []).length + ' catatan kas, ' + (d.exp || []).length + ' catatan lain, ' + (d.log || []).length + ' riwayat.</p>' +
@@ -4218,48 +4195,9 @@
   function pulihRoom() {
     var d = dvPulih, pm = $('#dvPm');
     if (!d || !pm) return;
-    var kode = d.kode, root = fdb.collection('groups').doc(kode);
+    var kode = d.kode;
     pm.className = 'sm'; pm.textContent = 'Memulihkan…';
-    root.collection('log').get().then(function (ls) {
-      var ada = {}; ls.docs.forEach(function (x) { ada[x.id] = 1; });
-      var ops = [[root, { nama: d.nama, dibuat: d.dibuat }]];   // dokumen room hanya nama dan dibuat (aturan)
-      if (d.pembuat) ops.push([root.collection('akses').doc('pembuat'), { uid: d.pembuat }]);
-      if (d.akses) ops.push([root.collection('akses').doc('roles'), d.akses]);
-      if (d.cfg) ops.push([root.collection('cfg').doc('main'), d.cfg]);
-      if (d.bayar) ops.push([root.collection('cfg').doc('bayar'), d.bayar]);
-      if (d.fitur) ops.push([root.collection('cfg').doc('fitur'), d.fitur]);
-      ['members', 'pay', 'exp', 'iur', 'ipay', 'iexp'].forEach(function (c) { (d[c] || []).forEach(function (x) { ops.push([root.collection(c).doc(x.id), x.d]); }); });
-      (d.log || []).forEach(function (x) { if (!ada[x.id]) delete x.d.srv; ops.push([root.collection('log').doc(x.id), x.d]); });
-      ops.push([fdb.collection('audit').doc(), { ts: Date.now(), kode: kode, nama: d.nama, aksi: 'Pulihkan room', ket: d.members.length + ' anggota' }]);
-      var p = Promise.resolve();
-      for (var i = 0; i < ops.length; i += 400) {
-        (function (potong) {
-          p = p.then(function () { var bt = fdb.batch(); potong.forEach(function (o) { bt.set(o[0], o[1]); }); return bt.commit(); });
-        })(ops.slice(i, i + 400));
-      }
-      // Identitas dipulihkan SETELAH anggota ada. Aturan tautMid memakai existsAfter(akun): pasangan akun+tautMid harus satu batch.
-      // 'oleh' diganti UID Dev karena aturan mewajibkan oleh == pemanggil. Hanya akun terverifikasi yang punya tautMid.
-      var tm = {}; (d.tautMid || []).forEach(function (x) { tm[x.id] = x.d; });
-      var pasang = [], tanpa = [];
-      (d.akun || []).forEach(function (a) {
-        var t = a.d && a.d.status === 'terverifikasi' && a.d.mid && tm[a.d.mid] && tm[a.d.mid].uid === a.id ? tm[a.d.mid] : null;
-        if (t) pasang.push([[root.collection('akun').doc(a.id), a.d], [root.collection('tautMid').doc(a.d.mid), { uid: t.uid, ts: t.ts, oleh: auth.currentUser.uid }]]);
-        else tanpa.push([root.collection('akun').doc(a.id), a.d]);
-      });
-      for (var j = 0; j < pasang.length; j += 100) {
-        (function (potong) {
-          p = p.then(function () { var bt = fdb.batch(); potong.forEach(function (pr) { pr.forEach(function (o) { bt.set(o[0], o[1]); }); }); return bt.commit(); });
-        })(pasang.slice(j, j + 100));
-      }
-      p = p.then(function () {
-        var q = Promise.resolve();
-        for (var k = 0; k < tanpa.length; k += 400) {
-          (function (potong) { q = q.then(function () { var b2 = fdb.batch(); potong.forEach(function (o) { b2.set(o[0], o[1]); }); return b2.commit(); }); })(tanpa.slice(k, k + 400));
-        }
-        return q;
-      });
-      return p.then(function () { return ops.length + pasang.length * 2 + tanpa.length; });
-    }).then(function (n) {
+    CD.pulihkan(fdb, auth, d).then(function (n) {
       simpanRoom(kode, d.nama);
       if (!(DVLIST || []).some(function (r) { return r.kode === kode; })) { DVLIST = (DVLIST || []).concat([{ kode: kode, nama: d.nama, uid: d.pembuat || '', label: (d.akses && d.akses.label && d.akses.label[d.pembuat]) || '' }]); }
       dvGrup[d.pembuat || '-'] = true;   // room yang baru dipulihkan langsung terlihat

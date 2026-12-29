@@ -3,6 +3,8 @@
  "IfStatement: if (typeof module !== 'undefined' && module.expo",
  "IfStatement: if (typeof module !== 'undefined' && module.expo",
  "IfStatement: if (typeof module !== 'undefined' && module.expo",
+ "IfStatement: if (typeof module !== 'undefined' && module.expo",
+ "ExpressionStatement: root.KaskitaCadangan = api;",
  "IfStatement: if (!IU || !KD || typeof bukaLogin !== 'function",
  "TryStatement: try { sessionStorage.removeItem('__iu'); } catch",
  "VariableDeclaration: var sortBy = (function () { try { var v = localS",
