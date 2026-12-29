@@ -5,12 +5,15 @@
 - Berkas versi 2 dari data di memori: `log` hanya 100 terakhir; tanpa `akun`, `tautMid`, `akses`, pembuat, klaim, arsip, foto.
 - Pemulihan menolaknya (uji app, tes 45 V3). Yang bisa memulihkan hanya Dev, dengan berkas v3 atau v4.
 
-## Batas hak Host bila memulihkan sendiri (baca Rules; uji ditulis, BELUM TERVERIFIKASI)
+## Batas hak Host bila memulihkan sendiri
 
-- Tidak bisa membuat `akun` milik orang lain, jadi penautan anggota tidak kembali.
-- Tidak bisa membuat `log` atas nama pelaku lain.
-- `ipay` pada iuran yang sudah ditutup ditolak; `pay` untuk diri sendiri ditolak kecuali Host tunggal; Host harus tertaut dulu.
-- Room berkode lama (6 atau 7 karakter) yang sudah terhapus tidak bisa dibuat ulang oleh non-Dev.
+"Emulator" = terverifikasi (GitHub Actions "Uji Firestore Rules" run #48, commit a7dd9af).
+
+- Tidak bisa membuat `akun` milik orang lain, jadi penautan anggota tidak kembali (Emulator).
+- Tidak bisa membuat `log` atas nama pelaku lain (Emulator).
+- `ipay` pada iuran yang sudah ditutup ditolak (Emulator); `pay` untuk diri sendiri ditolak kecuali Host tunggal, dan Host harus
+  tertaut dulu (baca Rules).
+- Room berkode lama (6 atau 7 karakter) yang sudah terhapus tidak bisa dibuat ulang oleh non-Dev (Emulator, kode 6 karakter).
 - Klaim, arsip, foto, atribusi: sama dengan batasan Dev, lihat `matriks-pemulihan.md`.
 
 ## Perbandingan

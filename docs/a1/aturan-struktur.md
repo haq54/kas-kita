@@ -7,7 +7,7 @@ Status: aturan kerja untuk perubahan berikutnya. Tidak ada data atau kode yang d
 1. Field baru bersifat **opsional**. Pembaca memberi nilai bawaan bila field tidak ada.
 2. **Rules lebih dulu.** Rules harus menerima field baru sebelum aplikasi menulisnya, dan dokumen yang sudah memuat field itu
    tidak boleh lagi diubah dengan Rules lama: `hasOnly` menolak seluruh pembaruan bila dokumen hasil gabungan memuat field asing
-   (uji Rules "aturan struktur", BELUM TERVERIFIKASI di Emulator).
+   (uji Rules "aturan struktur" pada `members` dan `cfg/main`, terverifikasi di Emulator, run #48).
 3. Konsekuensi untuk urutan rilis: deploy Rules, baru aplikasi. Saat mundur: mundurkan aplikasi, **jangan** mundurkan Rules
    bila data berfield baru sudah ada.
 4. Aplikasi versi lama bisa tetap aktif. Jangan mengubah arti field lama atau menghapusnya.

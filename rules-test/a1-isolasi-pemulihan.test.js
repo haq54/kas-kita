@@ -3,8 +3,9 @@
  * Roadmap A1: isolasi antar-room, bentuk data lama, dan kemampuan menulis ulang data, di bawah firestore.rules SAAT INI.
  * Data sintetis. Berkas terpisah memakai projectId sendiri (demo-kaskita-a1) karena node --test menjalankan berkas secara
  * paralel dan clearFirestore() bersifat per project.
- * STATUS: ditulis dari pembacaan Rules dan BELUM pernah dijalankan di Emulator. Bila ada yang gagal, periksa dulu apakah
- * harapan atau Rules yang keliru; jangan mengubah harapan hanya agar lulus.
+ * STATUS: terverifikasi di Firebase Emulator (GitHub Actions "Uji Firestore Rules" run #48, commit a7dd9af:
+ * 191 lulus, 0 gagal = 153 tes lama + 38 tes berkas ini). Berlaku untuk operasi yang diuji dan firestore.rules pada commit itu.
+ * Bila kelak ada yang gagal, periksa dulu apakah harapan atau Rules yang keliru; jangan mengubah harapan hanya agar lulus.
  */
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
 const { readFileSync } = require('node:fs');
