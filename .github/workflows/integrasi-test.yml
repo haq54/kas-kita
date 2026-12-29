@@ -3,7 +3,7 @@ name: Uji Integrasi SDK
 # Firebase SDK asli + Emulator (Firestore, Auth) + Chromium. Tidak memakai Firebase produksi.
 on:
   pull_request:
-    paths: ['integrasi-test/**', 'firebase.json', 'firestore.rules', 'app.js', 'index.html', '.github/workflows/integrasi-test.yml']
+    paths: ['integrasi-test/**', 'firebase.json', 'firestore.rules', 'app.js', 'cadangan.js', 'index.html', '.github/workflows/integrasi-test.yml']
   workflow_dispatch:
 
 permissions:

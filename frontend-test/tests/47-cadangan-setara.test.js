@@ -11,7 +11,8 @@ const hasil = {}, errs = [];
 (async () => {
   const br = await chromium.launch();
   async function hal(seed, uid, kode) {
-    const ctx = await konteks(br, { acceptDownloads: true, serviceWorkers: 'block' }), p = await ctx.newPage();
+    // zona waktu peramban dipatok: nama berkas cadangan memakai tanggal lokal
+    const ctx = await konteks(br, { acceptDownloads: true, serviceWorkers: 'block', timezoneId: 'Asia/Jakarta' }), p = await ctx.newPage();
     p.on('pageerror', (e) => errs.push(String(e)));
     await p.clock.setFixedTime(new Date('2026-12-29T08:00:00+07:00'));
     await p.addInitScript(({ seed, uid }) => { let s = 1; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647;
