@@ -1,7 +1,13 @@
-# Checkpoint B1 · Ekstraksi modul cadangan dan pemulihan (29 Desember 2026)
+# Checkpoint B1 · Ekstraksi modul cadangan dan pemulihan (diperbarui 30 Desember 2026)
 
-Status: implementasi dan revisi hasil evaluasi selesai, teruji lokal; **menunggu keputusan push**. Belum di-push, belum ada PR, merge, atau deploy. A2 belum dimulai.
-Branch `refactor/b1-modul-cadangan`, dibuat dari `test/a1-data-acuan` (1356352).
+Status: **sudah di-push, kedua workflow lulus, siap diajukan lewat PR, belum digabungkan.** Belum ada PR, merge, atau deploy. A2 belum dimulai.
+
+- Branch `refactor/b1-modul-cadangan`.
+- Ekstraksi awal: `87b2f7f3ab89c7c27122c162cca801c8f1ad8a05` (`87b2f7f`).
+- Revisi (commit kode/tes terakhir, yang diuji CI): `f65b3e1ca990a8cd1565cd2483f15dea79aad434` (`f65b3e1`). Sesudahnya hanya pembaruan checkpoint ini.
+- Dasar: A1 sampai `1356352017ddb4be1073aa4b3bc368f7e43aaaa3` (leluhur branch ini). `main`: `6349c8fddc684023c5cddab5383a8366d09b915a`.
+- B1 ekstraksi struktural: logika cadangan/pemulihan pindah ke `cadangan.js`, dipanggil dari `app.js`. DOM, state antarmuka, unduhan, dan pesan tetap di `app.js`.
+- B1 **tidak** mengoptimalkan jumlah Reads/Writes/Deletes Firestore; itu lingkup tahap C.
 
 ## Yang dipindah ke `cadangan.js` (window.KaskitaCadangan)
 
@@ -33,39 +39,51 @@ Dua butir terakhir menyimpang dari daftar fungsi di rencana B1 (`docs/roadmap`, 
   `.github/workflows/integrasi-test.yml` (`cadangan.js` ditambahkan ke `paths`).
 - Tidak diubah: `firestore.rules`, skema data, format file cadangan.
 
-## Hasil tes (lokal, Firebase tiruan)
+## Hasil tes
 
-- Sebelum: 1068 lulus, 0 gagal.
-- Sesudah: 1076 lulus, 0 gagal (tambahan: tes 12 dua pemeriksaan, tes 47 enam).
-- Di tengah pekerjaan tes 17 sempat 5 gagal karena probe masih memakai `?v=149`; lulus setelah nomor dinaikkan.
-- Tes 47: acuan direkam dari kode 1356352; kode baru menghasilkan sidik yang sama (8 bentuk room, satu room besar, file yang ditolak, batch ditolak).
+Tiga jenis bukti ini berbeda dan tidak saling menggantikan.
+
+### 1. Kesetaraan kode lama dan baru (frontend, Firebase tiruan; Rules tidak ditegakkan)
+
+- Lokal: sebelum 1068 lulus, sesudah 1076 lulus, 0 gagal (tambahan: tes 12 dua pemeriksaan, tes 47 enam).
+- CI "Uji Frontend" #89 (run ID 52638980443, manual) pada `f65b3e1`: success, **1076 lulus, 0 gagal**. Tes 47: 6 lulus, 0 gagal.
+  Tes pemuatan modul (12) dan Service Worker (17, 18) juga lulus.
+- Tes 47: acuan direkam dari kode `1356352` (8 bentuk room, satu room besar, file yang ditolak, batch ditolak).
+  Zona waktu peramban dipatok `Asia/Jakarta`, karena nama berkas memakai tanggal lokal; **perilaku tanggal tidak terverifikasi untuk seluruh zona waktu**.
   Jangan rekam ulang agar lulus; rekam ulang hanya bila perilaku sengaja diubah (misalnya A2).
+- `kesiapan.test.js` mode `STUB=1` (lokal): 29 lulus pada kode lama dan baru.
 
-## Revisi sesudah evaluasi
+### 2. Integrasi dengan Firebase Emulator dan Rules
 
-- `integrasi-test.yml`: perubahan `cadangan.js` sekarang memicu tes integrasi pada PR.
-- Tes 47 dijalankan oleh `frontend-test.yml`, **bukan** `integrasi-test.yml`: `npm test` -> `run.js` -> semua `tests/*.test.js`;
-  `paths` memuat `*.js` (termasuk `cadangan.js`) dan `frontend-test/**`.
-- Tes 47 ternyata bergantung zona waktu (gagal 2 pemeriksaan dengan `TZ=America/New_York`, karena nama berkas memakai tanggal lokal).
-  Zona peramban dipatok ke `Asia/Jakarta`; data acuan tidak berubah. Lulus dengan TZ UTC, Asia/Jakarta, America/New_York,
-  juga terhadap kode lama 1356352, dan gagal bila potongan batch di `cadangan.js` sengaja diubah.
-- Hasil: frontend 1076 lulus, 0 gagal (sama dengan sebelum revisi). `kesiapan.test.js` mode `STUB=1`: 29 lulus pada kode lama dan baru.
+- CI "Uji Integrasi SDK" #78 (run ID 52638984842, manual) pada `f65b3e1`: success, **82 lulus, 0 gagal**.
+- Node 20, Java Temurin 21, Auth Emulator dan Firestore Emulator, project `demo-kaskita`. Pemeriksaan "SDK diarahkan ke proyek uji" lulus,
+  permintaan ke luar diblokir, Emulator dihentikan normal.
+- Skenario cadangan Dev -> hapus room -> pulihkan (L8, L9) lulus pada satu room lama bulanan: isi `members`, `pay`, `cfg`, `akun`, `tautMid`
+  sama (field `oleh` pada `tautMid` dikecualikan: menjadi Dev yang memulihkan), dan angka rekap sama persis.
+- Koleksi `exp` ikut dibandingkan oleh tes itu, tetapi data uji tidak berisi pengeluaran, jadi **pemulihan pengeluaran belum terbukti**.
 
-## Keputusan cakupan
+### 3. Firebase produksi
 
-Ekspor CSV, cetak laporan, salin rekap, dan `hapusRoom` tetap di `app.js`: di luar batas ekstraksi yang disepakati.
+Tidak diuji. Tidak ada operasi ke produksi.
 
-## Belum diuji / keterbatasan
+## Belum terverifikasi
 
-- Tes Rules (Emulator) tidak dijalankan ulang: Rules tidak berubah, dan hasil A1 (run #49) berlaku untuk Rules yang sama.
-- Kode hasil ekstraksi belum diuji terhadap Emulator atau Firebase nyata, dan belum di peramban pengguna.
-- Kesetaraan bukan bukti bahwa cadangan lengkap atau pemulihan aman; itu sasaran A2. Keterbatasan lama (lihat `docs/a1/`) masih berlaku.
-- CI belum berjalan pada branch ini. `frontend-test.yml` dan `integrasi-test.yml` hanya terpicu oleh PR atau dijalankan manual; push saja tidak menjalankannya.
-- Tes integrasi dengan SDK asli + Emulator tidak dijalankan (Emulator dan paketnya tidak tersedia di sini). Mode `STUB=1` tidak menegakkan Rules.
-- Pada uji dengan server tiruan, elemen pesan hasil pulih tidak ditemukan sesudah pemulihan selesai, sama sebelum dan sesudah. Penyebab belum diperiksa.
+- **Lulusnya B1 bukan bukti cadangan sudah lengkap atau pemulihan sudah aman**; itu sasaran A2.
+- Di Emulator belum diuji: pengeluaran, riwayat, iuran bersama, data peran, room besar (lebih dari 400 dokumen).
+- Perilaku di peramban pengguna dan terhadap Firebase produksi.
+- Temuan keamanan yang dicatat di A1 belum diperbaiki (rincian di luar repo publik). Keterbatasan `docs/a1/` masih berlaku.
+- Pada uji dengan server tiruan, elemen pesan hasil pulih tidak ditemukan sesudah pemulihan selesai; sudah begitu sebelum ekstraksi. Penyebab belum diperiksa; tidak diperbaiki di B1.
+- Tes Rules (`rules-test`) tidak dijalankan ulang pada B1: Rules tidak berubah dari yang diuji di A1 #49.
 
-## Langkah berikutnya
+## Langkah berikutnya (rencana, belum diizinkan untuk dilaksanakan)
 
-1. Keputusan Haqi soal push branch (belum diizinkan).
-2. Sesudah push: jalankan workflow frontend dan integrasi secara manual pada branch ini (atau lewat PR bila diizinkan), lalu putuskan urutan merge A1 dan B1.
-3. A2 belum dimulai.
+1. Ajukan PR A1 `test/a1-data-acuan` -> `main`.
+2. Evaluasi diff dan hasil pemeriksaan PR A1.
+3. Tunggu persetujuan sebelum merge A1. Pakai merge commit (bukan squash/rebase) agar commit A1 tetap dikenali sebagai leluhur B1.
+4. Sesudah A1 di `main`, perbarui basis B1 bila perlu tanpa mengubah commit yang sudah ada.
+5. Ajukan PR B1 `refactor/b1-modul-cadangan` -> `main`.
+6. Pastikan diff PR B1 hanya berisi perubahan B1.
+7. Evaluasi CI dan diff, lalu minta persetujuan merge B1.
+8. Sesudah merge B1, periksa deployment GitHub Pages (merge ke `main` = deploy).
+9. Di lingkungan pengguna: cek unduh cadangan dan pembaruan aplikasi. Uji pulih hanya di room uji.
+10. A2 baru dimulai sesudah B1 selesai dan kondisi deployment diperiksa.
