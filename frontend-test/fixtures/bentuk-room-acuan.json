@@ -1,0 +1,187 @@
+{
+ "baru-bulanan": {
+  "csv": [
+   "\"Nama\",\"Status\",\"Mulai ditagih\",\"Total dibayar\",\"Total ditagih\",\"Kurang\",\"Bayar di muka\"",
+   "\"Andi\",\"Belum lunas\",\"2026-10\",\"15000\",\"30000\",\"15000\",\"0\"",
+   "\"Host\",\"Lunas\",\"2026-11\",\"30000\",\"20000\",\"0\",\"10000\""
+  ],
+  "pulihV4": {
+   "hilang": [
+    "klaim/m1",
+    "klaim/m1/bukti/foto",
+    "klaimArsip/a-m1-old00001",
+    "klaimArsip/a-m1-old00001/bukti/foto",
+    "logPelaku/l1"
+   ],
+   "berubah": [
+    "log/l1",
+    "tautMid/m1",
+    "tautMid/mHost"
+   ]
+  }
+ },
+ "lama-tanpa-pembuat": {
+  "csv": [
+   "\"Nama\",\"Status\",\"Mulai ditagih\",\"Total dibayar\",\"Total ditagih\",\"Kurang\",\"Bayar di muka\"",
+   "\"Andi\",\"Belum lunas\",\"2026-10\",\"15000\",\"30000\",\"15000\",\"0\"",
+   "\"Host\",\"Lunas\",\"2026-11\",\"30000\",\"20000\",\"0\",\"10000\""
+  ],
+  "pulihV4": {
+   "hilang": [
+    "klaim/m1",
+    "klaim/m1/bukti/foto",
+    "klaimArsip/a-m1-old00001",
+    "klaimArsip/a-m1-old00001/bukti/foto"
+   ],
+   "berubah": [
+    "tautMid/m1",
+    "tautMid/mHost"
+   ]
+  }
+ },
+ "lama-kode-6": {
+  "csv": [
+   "\"Nama\",\"Status\",\"Mulai ditagih\",\"Total dibayar\",\"Total ditagih\",\"Kurang\",\"Bayar di muka\"",
+   "\"Andi\",\"Belum lunas\",\"2026-10\",\"15000\",\"30000\",\"15000\",\"0\"",
+   "\"Host\",\"Lunas\",\"2026-11\",\"30000\",\"20000\",\"0\",\"10000\""
+  ],
+  "pulihV4": {
+   "hilang": [
+    "logPelaku/l1"
+   ],
+   "berubah": [
+    "log/l1",
+    "tautMid/mHost"
+   ]
+  }
+ },
+ "mingguan-mulai-bulan": {
+  "csv": [
+   "\"Nama\",\"Status\",\"Mulai ditagih\",\"Total dibayar\",\"Total ditagih\",\"Kurang\",\"Bayar di muka\"",
+   "\"Andi\",\"Belum lunas\",\"2026-12-07\",\"15000\",\"40000\",\"25000\",\"0\"",
+   "\"Host\",\"Lunas\",\"2026-12-14\",\"30000\",\"30000\",\"0\",\"0\""
+  ],
+  "pulihV4": {
+   "hilang": [
+    "klaim/m1",
+    "klaim/m1/bukti/foto",
+    "klaimArsip/a-m1-old00001",
+    "klaimArsip/a-m1-old00001/bukti/foto",
+    "logPelaku/l1"
+   ],
+   "berubah": [
+    "log/l1",
+    "tautMid/m1",
+    "tautMid/mHost"
+   ]
+  }
+ },
+ "kelompok": {
+  "csv": [
+   "\"Nama\",\"Status\",\"Mulai ditagih\",\"Total dibayar\",\"Total ditagih\",\"Kurang\",\"Bayar di muka\",\"Orang terbayar Des 2026\"",
+   "\"Host\",\"Host (Pengelola)\",\"\",\"0\",\"0\",\"0\",\"0\",\"=\"\"-\"\"\"",
+   "\"Regu Dua\",\"Lunas\",\"2026-11\",\"20000\",\"20000\",\"0\",\"0\",\"=\"\"1/1\"\"\"",
+   "\"Regu Satu\",\"Belum lunas\",\"2026-10\",\"15000\",\"100000\",\"85000\",\"0\",\"=\"\"0/4\"\"\""
+  ],
+  "pulihV4": {
+   "hilang": [
+    "klaim/m1",
+    "klaim/m1/bukti/foto",
+    "klaimArsip/a-m1-old00001",
+    "klaimArsip/a-m1-old00001/bukti/foto",
+    "logPelaku/l1"
+   ],
+   "berubah": [
+    "log/l1",
+    "tautMid/m1",
+    "tautMid/mHost"
+   ]
+  }
+ },
+ "tarif-naik-nonaktif": {
+  "csv": [
+   "\"Nama\",\"Status\",\"Mulai ditagih\",\"Total dibayar\",\"Total ditagih\",\"Kurang\",\"Bayar di muka\"",
+   "\"Andi\",\"Belum lunas\",\"2026-10\",\"15000\",\"35000\",\"20000\",\"0\"",
+   "\"Budi\",\"Nonaktif\",\"2026-10\",\"30000\",\"20000\",\"0\",\"0\""
+  ],
+  "pulihV4": {
+   "hilang": [
+    "klaim/m1",
+    "klaim/m1/bukti/foto",
+    "klaimArsip/a-m1-old00001",
+    "klaimArsip/a-m1-old00001/bukti/foto",
+    "logPelaku/l1"
+   ],
+   "berubah": [
+    "log/l1",
+    "tautMid/m1",
+    "tautMid/mHost"
+   ]
+  }
+ },
+ "fitur-iuran": {
+  "csv": [
+   "\"Nama\",\"Status\",\"Mulai ditagih\",\"Total dibayar\",\"Total ditagih\",\"Kurang\",\"Bayar di muka\"",
+   "\"Andi\",\"Belum lunas\",\"2026-10\",\"15000\",\"30000\",\"15000\",\"0\"",
+   "\"Host\",\"Lunas\",\"2026-11\",\"30000\",\"20000\",\"0\",\"10000\""
+  ],
+  "pulihV4": {
+   "hilang": [
+    "klaim/m1",
+    "klaim/m1/bukti/foto",
+    "klaimArsip/a-m1-old00001",
+    "klaimArsip/a-m1-old00001/bukti/foto",
+    "logPelaku/l1"
+   ],
+   "berubah": [
+    "log/l1",
+    "tautMid/m1",
+    "tautMid/mHost"
+   ]
+  }
+ },
+ "lengkap": {
+  "csv": [
+   "\"Nama\",\"Status\",\"Mulai ditagih\",\"Total dibayar\",\"Total ditagih\",\"Kurang\",\"Bayar di muka\"",
+   "\"Andi\",\"Belum lunas\",\"2026-10\",\"15000\",\"30000\",\"15000\",\"0\"",
+   "\"Citra\",\"Belum lunas\",\"2026-12\",\"0\",\"10000\",\"10000\",\"0\"",
+   "\"Host\",\"Lunas\",\"2026-11\",\"30000\",\"20000\",\"0\",\"10000\""
+  ],
+  "pulihV4": {
+   "hilang": [
+    "klaim/m1",
+    "klaim/m1/bukti/foto",
+    "klaimArsip/a-m1-old00001",
+    "klaimArsip/a-m1-old00001/bukti/foto",
+    "logPelaku/l1"
+   ],
+   "berubah": [
+    "log/l1",
+    "tautMid/m1",
+    "tautMid/mHost"
+   ]
+  }
+ },
+ "yatim": {
+  "csv": [
+   "\"Nama\",\"Status\",\"Mulai ditagih\",\"Total dibayar\",\"Total ditagih\",\"Kurang\",\"Bayar di muka\"",
+   "\"Andi\",\"Belum lunas\",\"2026-10\",\"15000\",\"30000\",\"15000\",\"0\"",
+   "\"Host\",\"Lunas\",\"2026-11\",\"30000\",\"20000\",\"0\",\"10000\""
+  ],
+  "pulihV4": {
+   "hilang": [
+    "klaim/m1",
+    "klaim/m1/bukti/foto",
+    "klaimArsip/a-m1-old00001",
+    "klaimArsip/a-m1-old00001/bukti/foto",
+    "logPelaku/l1"
+   ],
+   "berubah": [
+    "log/l1",
+    "tautMid/m1",
+    "tautMid/mHilang",
+    "tautMid/mHost"
+   ]
+  }
+ }
+}

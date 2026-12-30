@@ -126,3 +126,8 @@ Perubahan hanya di frontend; Rules dan skema tidak berubah.
   aktif (lewat itu, yang tidak penuh digabung dan dibaca ulang). Ganti akun atau room memuat ulang halaman.
 - Batasan yang diterima: `nama` adalah nama di daftar anggota (pengurus bisa mengubahnya, termasuk namanya sendiri); dalam 5 menit sesudah log diterima server,
   pemiliknya masih bisa menambahkan atribusi (dengan peran yang berlaku saat itu); Dev bisa menghapus. Atribusi tidak ikut cadangan room.
+
+## 12. Aturan struktur data (roadmap A1)
+
+Field baru harus opsional dengan nilai bawaan, dan Rules harus menerimanya **sebelum** aplikasi menulisnya. Jangan mengubah arti
+field lama; tidak ada migrasi paksa. Rincian dan data uji: `docs/a1/aturan-struktur.md`.
