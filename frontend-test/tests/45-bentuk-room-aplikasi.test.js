@@ -96,7 +96,10 @@ async function pulihkan(br, berkas) {
         if (k.startsWith('log/')) delete a.srv; else if (k.startsWith('tautMid/')) { delete a.oleh; delete b.oleh; } else return false;
         return urut(a) === urut(b);
       }), beda.join(', '));
-    cek(nama + ' 9 room lain tidak berubah oleh pemulihan', Object.keys(r.lain).every((k) => urut(r.st[k]) === urut(r.lain[k])));
+    // Selain data lama room lain yang harus utuh, tidak boleh ada dokumen BARU di luar isi room yang dipulihkan (kecuali jejak audit Dev).
+    const asing = Object.keys(r.st).filter((k) => !(k in r.lain) && !(k in seed) && !k.startsWith('audit/'));
+    cek(nama + ' 9 pemulihan tidak mengubah room lain dan tidak menambah dokumen asing',
+      Object.keys(r.lain).every((k) => urut(r.st[k]) === urut(r.lain[k])) && asing.length === 0, asing.join(', '));
     cek(nama + ' 10 tanpa galat JavaScript saat pulih', r.errs.length === 0, r.errs.join(' || '));
   }
 

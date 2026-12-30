@@ -85,6 +85,16 @@ const BENTUK = {
     'iexp/y1': { iid: 'i1', tgl: '2026-12-11', ket: 'Sablon', jumlah: 20000, ts: 3 }
   }) },
 
+  /* Data yang ditulis aplikasi sekarang tetapi tidak ada di bentuk lain: cara bayar, pengaturan kode anggota, akun yang masih
+   * menunggu (tanpa tautMid), anggota yang diaktifkan lagi (selesai: null) hasil impor (batch), dan riwayat ber-kat. */
+  'lengkap': { kode: 'L9K4J2HD', isi: ubah(dasar(), {
+    'cfg/main': { base: 10000, naik: [], periode: 'bulan', tipeAnggota: 'individu', kodeLabel: 'NIM', kodeTampil: true, kodeDigit: 3, kodeJenis: 'angka' },
+    'cfg/bayar': { dompet: 'Bank', nomor: '123456', an: 'Kas Sintetis', ts: 9 },
+    'members/m2': anggota('Citra', '4', '2026-12', { selesai: null, batch: 10 }),
+    'akun/uTunggu': { uid: 'uTunggu', status: 'menunggu', nim: '4', namaAkun: 'N uTunggu', email: 'uTunggu@mail.test', ts: 1 },
+    'log/l1': { ts: 6, aksi: 'Kas masuk', ket: 'Andi', kat: 'kas', uid: 'uHost', srv: 6 }
+  }) },
+
   /* Data yatim: pembayaran, iuran, dan akun yang menunjuk anggota yang sudah tidak ada. */
   'yatim': { kode: 'Y8U2I4OP', isi: ubah(dasar(), {
     'cfg/fitur': { kas: true, iuran: true },
@@ -104,6 +114,7 @@ const HARAPAN = {
   'kelompok':             { saldo: 32000, anggota: { m1: [15000, 100000, 85000, 0], m2: [20000, 20000, 0, 0] } },
   'tarif-naik-nonaktif':  { saldo: 42000, anggota: { m1: [15000, 35000, 20000, 0], mHost: [30000, 20000, 0, 0] } },
   'fitur-iuran':          { saldo: 42000, anggota: { m1: [15000, 30000, 15000, 0], mHost: [30000, 20000, 0, 10000] } },
+  'lengkap':              { saldo: 42000, anggota: { m1: [15000, 30000, 15000, 0], mHost: [30000, 20000, 0, 10000], m2: [0, 10000, 10000, 0] } },
   'yatim':                { saldo: 49000, anggota: { m1: [15000, 30000, 15000, 0], mHost: [30000, 20000, 0, 10000] } }
 };
 

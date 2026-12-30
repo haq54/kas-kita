@@ -3,8 +3,8 @@
  * Roadmap A1: isolasi antar-room, bentuk data lama, dan kemampuan menulis ulang data, di bawah firestore.rules SAAT INI.
  * Data sintetis. Berkas terpisah memakai projectId sendiri (demo-kaskita-a1) karena node --test menjalankan berkas secara
  * paralel dan clearFirestore() bersifat per project.
- * STATUS: terverifikasi di Firebase Emulator (GitHub Actions "Uji Firestore Rules" run #48, commit a7dd9af:
- * 191 lulus, 0 gagal = 153 tes lama + 38 tes berkas ini). Berlaku untuk operasi yang diuji dan firestore.rules pada commit itu.
+ * Hasil run terakhir di Firebase Emulator dicatat di docs/a1/checkpoint.md. Berlaku untuk operasi yang diuji dan
+ * firestore.rules pada commit yang diuji.
  * Bila kelak ada yang gagal, periksa dulu apakah harapan atau Rules yang keliru; jangan mengubah harapan hanya agar lulus.
  */
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
@@ -136,6 +136,64 @@ test('isolasi tulis: anggota room A tidak bisa mengirim klaim di room B; anggota
   await assertSucceeds(kirim('bAng'));
 });
 
+// Penolakan hanya membuktikan isolasi bila operasi yang SAMA berhasil untuk pihak yang berhak. Di tes di atas, sebagian operasi
+// identitas ditolak untuk siapa pun (klaim tanpa arsip, tautMid tanpa cabut akun), jadi di sini dipakai bentuk yang sah.
+const putusB = (u) => {
+  const db = ctx(u), b = db.batch();
+  b.set(db.doc(R(B, 'klaimArsip/a-m1-k0001')), { mid: 'm1', uid: 'bAng', jumlah: 1000, tgl: '2026-12-01', ts: 1, status: 'ditolak', putus: 2, foto: false, oleh: u });
+  b.delete(db.doc(R(B, 'klaim/m1/bukti/foto')));
+  b.delete(db.doc(R(B, 'klaim/m1')));
+  return b.commit();
+};
+const cabutB = (u) => {
+  const db = ctx(u), b = db.batch();
+  b.set(db.doc(R(B, 'akun/bAng')), { uid: 'bAng', status: 'perlu-ulang', nim: '1', namaAkun: 'N', email: em('bAng'), ts: 1, oleh: u, tsPutus: 2 });
+  b.delete(db.doc(R(B, 'tautMid/m1')));
+  return b.commit();
+};
+const IDENTITAS = [
+  ['putuskan klaim', putusB],
+  ['cabut tautan akun', cabutB],
+  ['hapus akun yang menunggu', (u) => ctx(u).doc(R(B, 'akun/bTunggu')).delete()],
+  ['hapus foto arsip lama', (u) => ctx(u).doc(R(B, 'klaimArsip/a-m1-lama01/bukti/foto')).delete()],
+  ['hapus arsip', (u) => ctx(u).doc(R(B, 'klaimArsip/a-m1-lama01')).delete()]
+];
+for (const [nama, op] of IDENTITAS) {
+  test('isolasi identitas: ' + nama + ' di room B ditolak untuk pelaku room A, berhasil untuk Host B', async () => {
+    for (const uid of PELAKU_A) await assertFails(op(uid));
+    await assertSucceeds(op('bHost'));
+  });
+}
+test('isolasi identitas: atribusi room B tidak bisa dihapus pelaku room A; hanya Dev', async () => {
+  for (const uid of PELAKU_A) await assertFails(ctx(uid).doc(R(B, 'logPelaku/l1')).delete());
+  await assertSucceeds(ctx(DEV).doc(R(B, 'logPelaku/l1')).delete());
+});
+const LAIN = [
+  ['menambah pengurus', (u) => ctx(u).doc(R(B, 'akses/roles')).update({ [u === 'bHost' ? 'bBaru' : u]: 'bendahara' })],
+  ['ubah pay', (u) => ctx(u).doc(R(B, 'pay/p1')).update({ jumlah: 2000 })],
+  ['ubah exp', (u) => ctx(u).doc(R(B, 'exp/x1')).update({ jumlah: 2000 })],
+  ['hapus ipay', (u) => ctx(u).doc(R(B, 'ipay/q1')).delete()],
+  ['hapus iexp', (u) => ctx(u).doc(R(B, 'iexp/y1')).delete()],
+  ['hapus iur', (u) => ctx(u).doc(R(B, 'iur/i1')).delete()],
+  ['hapus cfg/bayar', (u) => ctx(u).doc(R(B, 'cfg/bayar')).delete()]
+];
+for (const [nama, op] of LAIN) {
+  test('isolasi tulis: ' + nama + ' di room B ditolak untuk pelaku room A, berhasil untuk Host B', async () => {
+    for (const uid of PELAKU_A) await assertFails(op(uid));
+    await assertSucceeds(op('bHost'));
+  });
+}
+test('tanpa login: tidak bisa membaca atau menulis data room mana pun', async () => {
+  const db = env.unauthenticatedContext().firestore();
+  for (const k of [A, B]) {
+    await assertFails(db.doc(R(k)).get());
+    for (const d of BACA_DOK) await assertFails(db.doc(R(k, d)).get());
+    for (const c of BACA_KOL) await assertFails(db.collection(R(k, c)).get());
+    await assertFails(db.doc(R(k, 'pay/pAnon')).set({ mid: 'm1', jumlah: 1000, tgl: '2026-12-02', ts: 2 }));
+    await assertFails(db.doc(R(k, 'pay/p1')).delete());
+  }
+});
+
 // ---------------------------------------------------------------- 3. Bentuk data lama
 test('lama: kode 6 karakter, tanpa akses/pembuat, log tanpa uid: tetap terbaca dan bisa dicatat', async () => {
   await seed(async (db) => {
@@ -175,6 +233,37 @@ test('aturan struktur: field yang belum ada di daftar Rules membuat dokumen dito
   const db = ctx('aHost');
   await assertFails(db.doc(R(A, 'members/m2')).update({ nama: 'Ganti' }));
   await assertFails(db.doc(R(A, 'cfg/main')).update({ base: 20000 }));
+});
+
+// Nilai hilang, null, atau bertipe salah. Dasar tabel di docs/a1/aturan-struktur.md.
+test('nilai tidak sah: field wajib hilang, null, atau salah tipe ditolak untuk pengurus', async () => {
+  const db = ctx('aHost'), pay = { mid: 'm1', ...uang };
+  await assertSucceeds(db.doc(R(A, 'pay/pSah')).set(pay));
+  await assertSucceeds(db.doc(R(A, 'members/mSah')).set({ nama: 'Sah' }));
+  for (const [path, d] of [
+    ['pay/q', { ...pay, jumlah: '1000' }], ['pay/q', { ...pay, jumlah: null }], ['pay/q', { ...pay, jumlah: 0 }],
+    ['pay/q', { mid: 'm1', jumlah: 1000, ts: 2 }], ['pay/q', { ...pay, tgl: '2 Des' }],
+    ['members/q', { nim: '1' }], ['members/q', { nama: null }], ['members/q', { nama: 'x', nim: null }],
+    ['members/q', { nama: 'x', jumlah: null }], ['members/q', { nama: 'x', asing: 1 }],
+    ['cfg/main', { naik: [] }], ['cfg/main', { base: '10000', naik: [] }], ['cfg/main', { base: 10000, naik: [], periode: null }]
+  ]) await assertFails(db.doc(R(A, path)).set(d));
+});
+test('dicatat apa adanya: Rules tidak memeriksa tipe mulai, aktif, selesai; Dev melewati pemeriksaan bentuk', async () => {
+  await assertSucceeds(ctx('aHost').doc(R(A, 'members/mAneh')).set({ nama: 'x', mulai: 5, aktif: 'ya', selesai: null }));
+  await assertSucceeds(ctx(DEV).doc(R(A, 'pay/pDev')).set({ jumlah: 'x' }));
+});
+// Pemulihan tidak membuka akses: sisa peran dari room yang terhapus tidak berlaku, dan pelaku room lain tetap ditolak.
+test('pulih: room terhapus yang masih menyisakan peran tidak bisa dibaca atau ditulis non-Dev', async () => {
+  await seed(async (db) => {
+    await db.doc(R('Y7W6V5TS', 'akses/roles')).set({ yHost: 'host', label: {} });
+    await db.doc(R('Y7W6V5TS', 'members/m1')).set(member());
+  });
+  for (const uid of ['yHost', 'aHost']) {
+    const db = ctx(uid);
+    await assertFails(db.doc(R('Y7W6V5TS', 'members/m1')).get());
+    await assertFails(db.doc(R('Y7W6V5TS', 'pay/p1')).set({ mid: 'm1', ...uang }));
+  }
+  await assertSucceeds(ctx(DEV).doc(R('Y7W6V5TS', 'pay/p1')).set({ mid: 'm1', ...uang }));
 });
 
 // ---------------------------------------------------------------- 4. Pemulihan sesudah room dihapus: apa yang boleh ditulis ulang Dev

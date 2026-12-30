@@ -19,4 +19,14 @@ Object.keys(BENTUK).forEach((nama) => {
   });
   cek(nama + ': hitungan tidak mengubah data masukan', JSON.stringify(isi) === asli);
 });
+
+// Field opsional yang hilang atau null: nilai bawaan pembaca (dipakai tabel di docs/a1/aturan-struktur.md).
+const kini = '2026-12';
+const r = (cfg, m) => { const h = IU.hitung(cfg, Object.assign({ id: 'a' }, m), [], [], kini); return [h.tagih, h.kurang]; };
+const sama = (nama, dapat, harap) => cek('bawaan: ' + nama, JSON.stringify(dapat) === JSON.stringify(harap), JSON.stringify(dapat));
+sama('cfg kosong = 10000 per bulan, individu', r({}, { mulai: '2026-11' }), [20000, 20000]);
+sama('aktif hilang atau null = aktif', [r({}, { mulai: '2026-12' }), r({}, { mulai: '2026-12', aktif: null })], [[10000, 10000], [10000, 10000]]);
+sama('selesai null = ditagih sampai periode berjalan', r({}, { mulai: '2026-11', aktif: true, selesai: null }), [20000, 20000]);
+sama('mulai hilang, null, atau string kosong = tidak ada tagihan', [r({}, {}), r({}, { mulai: null }), r({}, { mulai: '' })], [[0, 0], [0, 0], [0, 0]]);
+sama('jumlah hilang, null, atau [] di room kelompok = 1 orang', [undefined, null, []].map((j) => r({ tipeAnggota: 'kelompok' }, { mulai: '2026-12', jumlah: j })), [[10000, 10000], [10000, 10000], [10000, 10000]]);
 selesai();
