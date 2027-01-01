@@ -1,6 +1,6 @@
 const { fs, BASE, cek, selesai, tenang, tungguTeks, buka, konteks } = require('../helpers');
 const K = 'K1ROOMAA', R = 'groups/' + K + '/';
-const FOTOSEED = 'data:image/png;base64,' + 'A'.repeat(200);
+const FOTOSEED = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAoUlEQVR4nGNgkLeLrZm96+YPcbPQksmbLn7g1/PN6V51ksEyonza1iufhQwD8vvWnnnNpemR3rb0yGMmhqKJG86/49XxzupccfwZq4pzUuOC/ff+ylgzrD71kkPdLbVl8aGHKKYyPGFWckyon7f3zm8pFFMZZG2iq2buuP5N1CQYxVSGsNIpmy99FND3y+1BMZWhf93ZN9xanhnty46imAoAl+ReAW82GTcAAAAASUVORK5CYII=';
 (async () => {
   const { br, ctx } = await buka();
   const errs = [];
@@ -78,7 +78,7 @@ const FOTOSEED = 'data:image/png;base64,' + 'A'.repeat(200);
   await page.evaluate((R) => {
     const s = window.__store;
     s[R + 'klaim/mBen'] = { mid: 'mBen', uid: 'uBen', jumlah: 10000, tgl: '2026-12-14', ts: 2, status: 'pending', aid: 'a-mBen-seed0001' };
-    s[R + 'klaim/mBen/bukti/foto'] = { data: 'data:image/png;base64,' + 'A'.repeat(200), ts: 2 };
+    s[R + 'klaim/mBen/bukti/foto'] = { data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAoUlEQVR4nGNgkLeLrZm96+YPcbPQksmbLn7g1/PN6V51ksEyonza1iufhQwD8vvWnnnNpemR3rb0yGMmhqKJG86/49XxzupccfwZq4pzUuOC/ff+ylgzrD71kkPdLbVl8aGHKKYyPGFWckyon7f3zm8pFFMZZG2iq2buuP5N1CQYxVSGsNIpmy99FND3y+1BMZWhf93ZN9xanhnty46imAoAl+ReAW82GTcAAAAASUVORK5CYII=', ts: 2 };
     sessionStorage.setItem('__st', JSON.stringify(s));
     window.__notify();
   }, R);

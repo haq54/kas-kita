@@ -1896,6 +1896,7 @@
       '<div class="card"><h2>Pengeluaran terakhir</h2>' +
         (pengeluaran || '<p class="sm">Belum ada pengeluaran.</p>') +
       '</div>';
+    pasangBukti();
   }
 
   /** Room yang belum punya anggota selain pengurus itu sendiri: tunjukkan apa yang dilakukan lebih dulu. */
@@ -1982,6 +1983,48 @@
   }
 
   function refArsip(id) { return fdb.collection('groups').doc(KODE).collection('klaimArsip').doc(id); }
+  /** Berkas utuh sampai penanda akhirnya? Perlu dicek sendiri: browser tetap "berhasil" memuat JPEG/PNG yang terpotong.
+   *  JPEG: segmen dilompati sampai SOS (agar FFD9 milik thumbnail EXIF tidak terhitung), lalu harus ada FFD9. Data tambahan
+   *  sesudah penanda akhir dibiarkan, karena sebagian kamera menambahkannya. */
+  function gambarUtuh(d) {
+    if (d.indexOf('\x89PNG\r\n\x1A\n') === 0) return d.indexOf('IEND\xAE\x42\x60\x82', 8) > 0;
+    if (d.indexOf('RIFF') === 0 && d.indexOf('WEBP') === 8)
+      return d.length - 8 >= d.charCodeAt(4) + d.charCodeAt(5) * 256 + d.charCodeAt(6) * 65536 + d.charCodeAt(7) * 16777216;
+    if (d.indexOf('\xFF\xD8\xFF') !== 0) return false;
+    var i = 2, t;
+    while (i + 3 < d.length && d.charCodeAt(i) === 0xFF) {
+      t = d.charCodeAt(i + 1);
+      if (t === 0xFF) { i++; continue; }
+      if (t === 0xDA) return d.indexOf('\xFF\xD9', i + 2) > 0;
+      i += 2 + d.charCodeAt(i + 2) * 256 + d.charCodeAt(i + 3);
+    }
+    return false;
+  }
+  /** Bukti berasal dari pengguna lain: hanya data URL JPEG/PNG/WebP base64 yang utuh yang boleh ditampilkan. Awalan MIME bisa
+   *  dikarang, jadi isinya yang diperiksa. Jangan pernah menyambung nilainya ke teks HTML. */
+  function buktiSah(s) {
+    var m = typeof s === 'string' && /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+\/]+={0,2})$/.exec(s), d;
+    if (!m) return false;
+    try { d = atob(m[1]); } catch (e) { return false; }
+    return gambarUtuh(d);
+  }
+  var BUKTI_RUSAK = 'Bukti tidak bisa ditampilkan (bukan gambar JPEG, PNG, atau WebP).';
+  /** Isi sumber setiap gambar bukti di kartu klaim lewat properti DOM, sesudah HTML-nya terpasang. Tombol Setujui milik
+   *  klaim itu baru aktif setelah gambarnya termuat; bila gagal, tombolnya dibuang dan Tolak tetap ada. */
+  function pasangBukti() {
+    var tombol = document.querySelectorAll('#sum [data-a="kset"]');
+    [].forEach.call(document.querySelectorAll('#sum img[data-bukti]'), function (im) {
+      var id = im.getAttribute('data-bukti');
+      var setuju = [].filter.call(tombol, function (t) { return t.getAttribute('data-id') === id; })[0];
+      im.onload = function () { if (setuju) setuju.disabled = false; };
+      im.onerror = function () {
+        var p = document.createElement('div'); p.className = 'alert red'; p.textContent = BUKTI_RUSAK;
+        if (setuju) setuju.remove();
+        im.replaceWith(p);
+      };
+      im.src = kBukti[id];
+    });
+  }
   /** Ambil foto bukti klaim (dari cache atau server). Kosong bila fotonya memang tidak ada; gagal jaringan membatalkan proses. */
   function ambilBukti(id, cb) {
     if (kBukti[id]) { cb(kBukti[id]); return; }
@@ -2023,10 +2066,12 @@
   function popupBukti(id) {
     refArsip(id).collection('bukti').doc('foto').get().then(function (s) {
       if (!s.exists) { if (AR[id]) AR[id].foto = false; note('Bukti sudah kedaluwarsa.'); fill(); return; }
+      if (!buktiSah(s.data().data)) { note(BUKTI_RUSAK, 'red'); return; }
       var o = document.createElement('div');
       o.id = 'pbk'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Bukti transfer');
       o.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px';
       o.innerHTML = '<img alt="Bukti transfer" style="max-width:100%;max-height:80%;border-radius:8px"><span style="color:#fff;font-size:13px">Ketuk di mana saja untuk menutup</span>';
+      o.firstChild.onerror = function () { o.parentNode && o.parentNode.removeChild(o); note(BUKTI_RUSAK, 'red'); };
       o.firstChild.src = s.data().data;
       o.addEventListener('click', function () { o.parentNode && o.parentNode.removeChild(o); });
       document.body.appendChild(o);
@@ -2057,15 +2102,16 @@
     var adaLain = AKUNS.some(function (a) { return a.id !== me && a.status === 'terverifikasi' && ROLES[a.id]; });
     var rows = K.slice().sort(function (a, b) { return a.ts - b.ts; }).map(function (x) {
       var m = M.filter(function (a) { return a.id === x.id; })[0];
-      var terbuka = klBuka === x.id && kBukti[x.id];
+      var terbuka = klBuka === x.id && kBukti[x.id], sah = terbuka && buktiSah(kBukti[x.id]);
       return '<div class="kv"><span><b>' + esc(m ? m.nama : 'Anggota dihapus') + '</b><br><small class="sm">' + rp(x.jumlah) + ' &middot; tgl ' + esc(x.tgl) + '</small></span>' +
         '<span class="acts"><button class="btn ghost sm2" type="button" data-a="klb" data-id="' + esc(x.id) + '">' + (klBuka === x.id ? 'Tutup' : 'Bukti') + '</button></span></div>' +
         (terbuka   /* Setujui dan Tolak baru muncul setelah bukti terbuka, di bawah gambarnya */
-          ? '<img alt="Bukti transfer" src="' + kBukti[x.id] + '" style="max-width:100%;border-radius:8px;margin:6px 0">' +
+          ? (sah ? '<img alt="Bukti transfer" data-bukti="' + esc(x.id) + '" style="max-width:100%;border-radius:8px;margin:6px 0">'
+              : '<div class="alert red">' + BUKTI_RUSAK + '</div>') +
             (!tertaut ? '<p class="sm">Akunmu belum tertaut ke data anggota, jadi kamu belum bisa menyetujui atau menolak klaim. Tautkan dulu di Pengaturan &gt; Akun.</p>' :
             (x.uid === me && !solo && !isDev) ? '<p class="sm">Ini klaimmu sendiri. Pengurus lain yang harus menyetujui atau menolaknya.' +
               (adaLain ? '' : ' Saat ini belum ada yang akunnya tertaut: minta mereka mengajukan penautan, lalu setujui di Kelola room &gt; Penautan akun.') + '</p>' :
-            '<div class="row"><button class="btn" type="button" data-a="kset" data-id="' + esc(x.id) + '">Setujui</button>' +
+            '<div class="row">' + (sah ? '<button class="btn" type="button" data-a="kset" data-id="' + esc(x.id) + '" disabled>Setujui</button>' : '') +
             '<button class="btn ghost del" type="button" data-a="ktol" data-id="' + esc(x.id) + '">' + (armed === 'kt' + x.id ? 'Yakin?' : 'Tolak') + '</button></div>')
           : '');
     }).join('');

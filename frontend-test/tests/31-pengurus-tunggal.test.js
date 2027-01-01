@@ -14,7 +14,7 @@ function seed({ ben, hostTaut = true, benTaut = true } = {}) {
     [R + 'members/m1']: { nama: 'Andi', nim: '3', mulai: '2026-01', aktif: true, ts: 1 },
     [R + 'akun/uA']: akun('uA', 'm1', '3'), [R + 'tautMid/m1']: { uid: 'uA', ts: 1, oleh: 'uHost' },
     [R + 'klaim/m1']: { mid: 'm1', uid: 'uA', jumlah: 10000, tgl: '2026-12-20', ts: 3, status: 'pending', aid: 'a-m1-seed0001' },
-    [R + 'klaim/m1/bukti/foto']: { data: 'data:image/png;base64,' + 'A'.repeat(200), ts: 3 },
+    [R + 'klaim/m1/bukti/foto']: { data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAoUlEQVR4nGNgkLeLrZm96+YPcbPQksmbLn7g1/PN6V51ksEyonza1iufhQwD8vvWnnnNpemR3rb0yGMmhqKJG86/49XxzupccfwZq4pzUuOC/ff+ylgzrD71kkPdLbVl8aGHKKYyPGFWckyon7f3zm8pFFMZZG2iq2buuP5N1CQYxVSGsNIpmy99FND3y+1BMZWhf93ZN9xanhnty46imAoAl+ReAW82GTcAAAAASUVORK5CYII=', ts: 3 },
   };
   if (hostTaut) { s[R + 'akun/uHost'] = akun('uHost', 'mHost', '1'); s[R + 'tautMid/mHost'] = { uid: 'uHost', ts: 1, oleh: 'uHost' }; }
   if (ben && benTaut) { s[R + 'akun/' + BEN] = akun(BEN, 'mBen', '2'); s[R + 'tautMid/mBen'] = { uid: BEN, ts: 1, oleh: 'uHost' }; }
@@ -72,7 +72,7 @@ function seed({ ben, hostTaut = true, benTaut = true } = {}) {
   await x.ctx.close();
 
   /* C: dua pengurus, klaim milik Host sendiri */
-  const milikHost = (s) => { delete s[R + 'klaim/m1']; delete s[R + 'klaim/m1/bukti/foto']; s[R + 'klaim/mHost'] = { mid: 'mHost', uid: 'uHost', jumlah: 10000, tgl: '2026-12-20', ts: 3, status: 'pending', aid: 'a-mHost-seed0001' }; s[R + 'klaim/mHost/bukti/foto'] = { data: 'data:image/png;base64,' + 'A'.repeat(200), ts: 3 }; return s; };
+  const milikHost = (s) => { delete s[R + 'klaim/m1']; delete s[R + 'klaim/m1/bukti/foto']; s[R + 'klaim/mHost'] = { mid: 'mHost', uid: 'uHost', jumlah: 10000, tgl: '2026-12-20', ts: 3, status: 'pending', aid: 'a-mHost-seed0001' }; s[R + 'klaim/mHost/bukti/foto'] = { data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAoUlEQVR4nGNgkLeLrZm96+YPcbPQksmbLn7g1/PN6V51ksEyonza1iufhQwD8vvWnnnNpemR3rb0yGMmhqKJG86/49XxzupccfwZq4pzUuOC/ff+ylgzrD71kkPdLbVl8aGHKKYyPGFWckyon7f3zm8pFFMZZG2iq2buuP5N1CQYxVSGsNIpmy99FND3y+1BMZWhf93ZN9xanhnty46imAoAl+ReAW82GTcAAAAASUVORK5CYII=', ts: 3 }; return s; };
   x = await buka(milikHost(seed({ ben: true })));
   await ev(x.p, '[data-a="klb"]'); t = await teks(x.p);
   cek('C1 ada Bendahara tertaut: Host tidak bisa memutus klaimnya sendiri', (await n(x.p, '[data-a="kset"]')) === 0 && /Pengurus lain yang harus/.test(t) && !/belum ada yang akunnya tertaut/.test(t), t);
