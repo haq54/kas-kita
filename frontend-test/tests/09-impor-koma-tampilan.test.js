@@ -5,6 +5,8 @@ const { fs, BASE, cek, selesai, tenang, tungguTeks, buka, konteks } = require('.
   p.on('pageerror', (e) => errs.push(String(e)));
   await p.addInitScript(() => { sessionStorage.setItem('__uid', 'uHost'); window.__clip = null;
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.__clip = t; return Promise.resolve(); } }, configurable: true }); });
+  // Jam tetap: G5 memeriksa label periode berjalan ("Des 2026"), jadi tidak boleh bergantung pada tanggal saat uji dijalankan.
+  await p.clock.setFixedTime(new Date('2026-12-15T12:00:00'));
   await p.goto(BASE + ''); await tenang(p);
   await p.fill('#rn', 'Angkatan 26'); await p.selectOption('#rta', 'kelompok'); await p.selectOption('#rp', 'bulan'); await p.fill('#rb', '10000');
   // Membuat room memicu muat ulang oleh aplikasi sendiri (pilihRoom -> muatUlang). Tunggu muat ulang itu, jangan memanggil p.reload() yang berbalapan dengannya (ERR_ABORTED).
