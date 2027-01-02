@@ -81,7 +81,7 @@ const BELUM = /belum terkonfirmasi server/i;
   await x.ctx.close();
 
   /* ---- keputusan klaim ---- */
-  const dgnKlaim = Object.assign({}, seed, { [R + 'klaim/m1']: klaim, [R + 'klaim/m1/bukti/foto']: { data: 'data:image/png;base64,' + 'A'.repeat(200), ts: 3 } });
+  const dgnKlaim = Object.assign({}, seed, { [R + 'klaim/m1']: klaim, [R + 'klaim/m1/bukti/foto']: { data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAoUlEQVR4nGNgkLeLrZm96+YPcbPQksmbLn7g1/PN6V51ksEyonza1iufhQwD8vvWnnnNpemR3rb0yGMmhqKJG86/49XxzupccfwZq4pzUuOC/ff+ylgzrD71kkPdLbVl8aGHKKYyPGFWckyon7f3zm8pFFMZZG2iq2buuP5N1CQYxVSGsNIpmy99FND3y+1BMZWhf93ZN9xanhnty46imAoAl+ReAW82GTcAAAAASUVORK5CYII=', ts: 3 } });
   x = await buka('uBen', dgnKlaim);
   await ev(x.p, '[data-a="klb"]'); await net(x.p, false); await ev(x.p, '[data-a="kset"]');
   cek('D1 setujui saat offline: spanduk belum terkonfirmasi', (await tampil(x.p)) && BELUM.test(await spanduk(x.p)), await spanduk(x.p));
